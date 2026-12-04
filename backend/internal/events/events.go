@@ -1,0 +1,52 @@
+// Package events defines NATS subjects and payloads shared by API and worker.
+package events
+
+import "github.com/google/uuid"
+
+const (
+	SubjectCompanySubmitted = "hrms.company.submitted"
+	SubjectCompanyApproved  = "hrms.company.approved"
+	SubjectCompanyRejected  = "hrms.company.rejected"
+	// ConsumerFilter selects every company lifecycle event.
+	ConsumerFilter = "hrms.company.*"
+)
+
+// CompanyEvent is the payload of all hrms.company.* subjects. It deliberately
+// carries only what the notifier needs (no PAN, no GST certificate location).
+type CompanyEvent struct {
+	CompanyID    uuid.UUID `json:"company_id"`
+	CompanyCode  string    `json:"company_code"`
+	LegalName    string    `json:"legal_name"`
+	GSTIN        string    `json:"gstin"`
+	AdminName    string    `json:"admin_name"`
+	AdminEmail   string    `json:"admin_email"`
+	ContactEmail string    `json:"contact_email"`
+	Reason       string    `json:"reason,omitempty"`
+}
+
+const (
+	SubjectAttLate         = "hrms.attendance.late"
+	SubjectAttReminder     = "hrms.attendance.checkout_reminder"
+	SubjectAttAutoAbsent   = "hrms.attendance.auto_absent"
+	SubjectAttRegRequested = "hrms.attendance.reg_requested"
+	SubjectAttRegDecided   = "hrms.attendance.reg_decided"
+	// AttendanceFilter selects every attendance event.
+	AttendanceFilter = "hrms.attendance.*"
+)
+
+// AttendanceEvent is the payload of all hrms.attendance.* subjects. To is resolved
+// when the event is raised (employee, supervisor, admins per the D12 matrix).
+type AttendanceEvent struct {
+	CompanyID    uuid.UUID `json:"company_id"`
+	EmployeeID   uuid.UUID `json:"employee_id"`
+	EmpCode      string    `json:"emp_code"`
+	EmployeeName string    `json:"employee_name"`
+	BusinessDate string    `json:"business_date"`
+	CheckInAt    string    `json:"check_in_at,omitempty"`
+	DeadlineAt   string    `json:"deadline_at,omitempty"`
+	LateMin      int       `json:"late_min,omitempty"`
+	Decision     string    `json:"decision,omitempty"` // APPROVED | REJECTED
+	Remarks      string    `json:"remarks,omitempty"`
+	Reason       string    `json:"reason,omitempty"`
+	To           []string  `json:"to"`
+}

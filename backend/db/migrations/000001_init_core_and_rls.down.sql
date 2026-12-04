@@ -1,0 +1,20 @@
+-- 000001_init_core_and_rls.down.sql
+DROP TABLE IF EXISTS outbox_events;
+DROP TABLE IF EXISTS audit_logs;
+DROP FUNCTION IF EXISTS audit_logs_immutable();
+DROP TABLE IF EXISTS role_permissions;
+DROP TABLE IF EXISTS permissions;
+DROP TABLE IF EXISTS user_sessions;
+ALTER TABLE IF EXISTS companies DROP CONSTRAINT IF EXISTS companies_approved_by_fk;
+DROP TABLE IF EXISTS users;
+DROP TABLE IF EXISTS companies;
+DROP FUNCTION IF EXISTS touch_updated_at();
+DROP FUNCTION IF EXISTS set_tenant_context(uuid, uuid, text, boolean);
+DROP FUNCTION IF EXISTS app_is_platform();
+DROP FUNCTION IF EXISTS app_user_role();
+DROP FUNCTION IF EXISTS app_user_id();
+DROP FUNCTION IF EXISTS app_company_id();
+DROP TYPE IF EXISTS actor_type;
+DROP TYPE IF EXISTS user_status;
+DROP TYPE IF EXISTS user_role;
+DROP TYPE IF EXISTS company_status;
