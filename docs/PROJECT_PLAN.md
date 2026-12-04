@@ -5,6 +5,7 @@ Repo: `D:\HRMS` (local) -> `https://github.com/SandeepHemba/HRMS` (remote; nothi
 Contract: *Software Development Agreement – HRMS* (PDF in `D:\HRMS`, git-ignored: contains party/commercial data).
 
 ## 1. Assumptions / open items (resolve W1)
+> Q1–Q14 answered in [DECISIONS.md](DECISIONS.md) (proposed, pending Client confirmation). Hard gates: **D5** payroll sample data, **D6** HR/CA statutory sign-off. Still open: SMTP, hosting, PDF branding, coordinator/UAT turnaround, languages, bulk import.
 | # | Item | Default if unanswered |
 |---|---|---|
 | Q1 | Client's previous app: company sign-up + GST screens/fields  | std GSTIN form + state-code validation; admin approval of sign-up |

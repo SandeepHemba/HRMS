@@ -284,3 +284,21 @@ CREATE TABLE audit_log (
 | RBAC/auth | §2.1 |
 
 Est. ~170 tables. DDL authored per-module in migrations during M1–M4 (see PROJECT_PLAN).
+
+
+## Implemented schema (migrations 000001-000003) - deltas from the catalogue above
+The catalogue is the long-range design; what is actually built differs as follows.
+
+| Area | As built |
+|---|---|
+| Tenancy | Every tenant table: `company_id`, RLS ENABLE+FORCE, policy `app_is_platform() OR company_id = app_company_id()`. Child tables use composite FKs `(company_id, id)` so a row can never point at another tenant's master. |
+| Users (D1, D3) | Single `users` table (`company_id NULL` = PLATFORM_ADMIN); email/mobile/employee_code all optional but at least one required; unique per company. `must_change_password`, TOTP columns, lockout counters. |
+| Companies (D1) | `legal_name`, `trade_name`, GSTIN/PAN/state CHECKs (PAN = GSTIN[3:12]), GST certificate object key, status `DRAFT/PENDING_APPROVAL/ACTIVE/REJECTED/SUSPENDED`, `employee_id_template`, `employee_id_reset_yearly`, `auto_absent_hours` (default 24), `checkout_reminder_hours` (default 22). |
+| Employee ID (D4) | `employee_id_sequences(company_id, scope_key, year, next_val)`; `scope_key` is the rendered template without the sequence; `year = 0` unless reset yearly. Replaces the per-designation counter. |
+| Masters | `departments`, `designations` (`id_prefix` feeds `{DESG}`), `locations` (`capture_gps`, D10), `shifts` (`is_overnight` generated, `weekly_off smallint[]`). |
+| Employees | `employees` linked 1:1 to `users`; status `ACTIVE/ON_NOTICE/SUSPENDED/EXITED` with `exit_date` CHECK; `supervisor_id` self-FK, cycle-checked in the service. |
+| Attendance (D10, D11) | `att_sessions` (state `OPEN/CLOSED/AUTO_ABSENT/REGULARIZED`, `deadline_at`/`reminder_at` fixed at check-in, partial unique index = one open session per employee, partial index on `deadline_at WHERE state='OPEN'` for the monitor), `att_daily` (`PRESENT/HALF_DAY/ABSENT/AUTO_ABSENT`), `att_regularizations`, `att_auto_absent_log`. No selfie/geofence columns. |
+| Audit | `audit_logs` append-only (trigger + no UPDATE/DELETE grant), written in the same transaction as the change. |
+| Outbox | `outbox_events` -> NATS JetStream (`Nats-Msg-Id` dedupe). |
+
+Still to design when their modules start: leave, payroll and statutory masters (D5-D9), loans/expenses, inventory (D13-D14), pay-cycle settings, notification matrix table (D12 defaults are currently code constants).
