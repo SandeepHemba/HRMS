@@ -1,0 +1,17 @@
+# local / secrets
+.env
+.env.*
+!.env.example
+*.pem
+# contract & commercial docs (private)
+*.pdf
+# build
+node_modules/
+dist/
+bin/
+*.log
+.venv/
+__pycache__/
+.idea/
+.vscode/
+.DS_Store
