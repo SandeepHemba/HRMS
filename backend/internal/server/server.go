@@ -15,6 +15,7 @@ import (
 	"github.com/SandeepHemba/HRMS/backend/internal/company"
 	"github.com/SandeepHemba/HRMS/backend/internal/config"
 	"github.com/SandeepHemba/HRMS/backend/internal/employee"
+	"github.com/SandeepHemba/HRMS/backend/internal/leave"
 	"github.com/SandeepHemba/HRMS/backend/internal/middleware"
 	"github.com/SandeepHemba/HRMS/backend/internal/org"
 	"github.com/SandeepHemba/HRMS/backend/internal/platform/postgres"
@@ -33,6 +34,7 @@ type Deps struct {
 	Org        *org.Service
 	Employee   *employee.Service
 	Attendance *attendance.Service
+	Leave      *leave.Service
 	// Readiness probes beyond Postgres/Redis (NATS, MinIO). Optional.
 	Probes map[string]func(context.Context) bool
 }
@@ -87,5 +89,6 @@ func New(d Deps) (*gin.Engine, error) {
 	(&org.Handler{Svc: d.Org}).Routes(v1, mw)
 	(&employee.Handler{Svc: d.Employee}).Routes(v1, mw)
 	(&attendance.Handler{Svc: d.Attendance}).Routes(v1, mw)
+	(&leave.Handler{Svc: d.Leave}).Routes(v1, mw)
 	return r, nil
 }

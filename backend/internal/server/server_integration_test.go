@@ -24,6 +24,7 @@ import (
 	"github.com/SandeepHemba/HRMS/backend/internal/company"
 	"github.com/SandeepHemba/HRMS/backend/internal/config"
 	"github.com/SandeepHemba/HRMS/backend/internal/employee"
+	"github.com/SandeepHemba/HRMS/backend/internal/leave"
 	"github.com/SandeepHemba/HRMS/backend/internal/org"
 	"github.com/SandeepHemba/HRMS/backend/internal/platform/crypto"
 	"github.com/SandeepHemba/HRMS/backend/internal/platform/redis"
@@ -87,7 +88,8 @@ func newAPIOpts(t *testing.T, tweak func(*config.Config)) *api {
 		Company:    &company.Service{DB: env.App, Store: fakeStore{}, Auth: as, Cfg: cfg.Onboarding, Log: log},
 		Org:        &org.Service{DB: env.App},
 		Employee:   &employee.Service{DB: env.App, Auth: as, Redis: rc},
-		Attendance: att})
+		Attendance: att,
+		Leave:      &leave.Service{DB: env.App, Now: clk.now}})
 	if err != nil {
 		t.Fatal(err)
 	}

@@ -16,6 +16,7 @@ import (
 	"github.com/SandeepHemba/HRMS/backend/internal/config"
 	"github.com/SandeepHemba/HRMS/backend/internal/db"
 	"github.com/SandeepHemba/HRMS/backend/internal/events"
+	"github.com/SandeepHemba/HRMS/backend/internal/leave"
 	"github.com/SandeepHemba/HRMS/backend/internal/notify"
 	"github.com/SandeepHemba/HRMS/backend/internal/outbox"
 	"github.com/SandeepHemba/HRMS/backend/internal/platform/logger"
@@ -73,6 +74,13 @@ func run() error {
 	if err != nil {
 		return err
 	}
+	leaveNotifier := &notify.LeaveNotifier{Mailer: notify.NewMailer(cfg.SMTP, log), Log: log, PublicURL: cfg.PublicURL}
+	lc, err := nc.Consume(ctx, "notify-leave", []string{events.LeaveFilter}, 8, leaveNotifier.Handle)
+	if err != nil {
+		return err
+	}
+	accrual := &leave.Accrual{DB: pg, Log: log, Interval: cfg.Leave.AccrualInterval}
+	spawn(func() { accrual.Run(ctx) })
 	monitor := &attendance.Monitor{DB: pg, Log: log, Interval: cfg.Attendance.MonitorInterval}
 	spawn(func() { monitor.Run(ctx) })
 
@@ -83,6 +91,7 @@ func run() error {
 	log.Info("shutdown signal received, draining")
 	cc.Stop()
 	ac.Stop()
+	lc.Stop()
 	wg.Wait()
 	if err := nc.Drain(); err != nil {
 		log.Error("nats drain", "error", err)

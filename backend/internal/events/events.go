@@ -50,3 +50,26 @@ type AttendanceEvent struct {
 	Reason       string    `json:"reason,omitempty"`
 	To           []string  `json:"to"`
 }
+
+const (
+	SubjectLeaveRequested = "hrms.leave.requested"
+	SubjectLeaveDecided   = "hrms.leave.decided"
+	// LeaveFilter selects every leave event.
+	LeaveFilter = "hrms.leave.*"
+)
+
+// LeaveEvent is the payload of hrms.leave.* subjects.
+type LeaveEvent struct {
+	CompanyID    uuid.UUID `json:"company_id"`
+	EmployeeID   uuid.UUID `json:"employee_id"`
+	EmpCode      string    `json:"emp_code"`
+	EmployeeName string    `json:"employee_name"`
+	LeaveType    string    `json:"leave_type"`
+	FromDate     string    `json:"from_date"`
+	ToDate       string    `json:"to_date"`
+	Days         float64   `json:"days"`
+	Reason       string    `json:"reason,omitempty"`
+	Decision     string    `json:"decision,omitempty"` // APPROVED | REJECTED | CANCELLED
+	Remarks      string    `json:"remarks,omitempty"`
+	To           []string  `json:"to"`
+}

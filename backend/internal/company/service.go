@@ -446,6 +446,11 @@ func (s *Service) Decide(ctx context.Context, p middleware.Principal, id uuid.UU
 			}
 			return err
 		}
+		if approve {
+			if err := q.SeedDefaultLeaveTypes(ctx, id); err != nil {
+				return err
+			}
+		}
 		admin, err := q.GetCompanyAdmin(ctx, &id)
 		if err != nil {
 			return err

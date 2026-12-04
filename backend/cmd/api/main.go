@@ -16,6 +16,7 @@ import (
 	"github.com/SandeepHemba/HRMS/backend/internal/company"
 	"github.com/SandeepHemba/HRMS/backend/internal/config"
 	"github.com/SandeepHemba/HRMS/backend/internal/employee"
+	"github.com/SandeepHemba/HRMS/backend/internal/leave"
 	"github.com/SandeepHemba/HRMS/backend/internal/org"
 	"github.com/SandeepHemba/HRMS/backend/internal/platform/crypto"
 	"github.com/SandeepHemba/HRMS/backend/internal/platform/logger"
@@ -113,9 +114,10 @@ func run() error {
 	orgSvc := &org.Service{DB: pg}
 	empSvc := &employee.Service{DB: pg, Auth: authSvc, Redis: rc}
 	attSvc := &attendance.Service{DB: pg}
+	leaveSvc := &leave.Service{DB: pg}
 	companySvc := &company.Service{DB: pg, Store: store, Auth: authSvc, Cfg: cfg.Onboarding, Log: log}
 	r, err := server.New(server.Deps{
-		Cfg: cfg, Log: log, PG: pg, Redis: rc, Tokens: tokens, Auth: authSvc, Company: companySvc, Org: orgSvc, Employee: empSvc, Attendance: attSvc,
+		Cfg: cfg, Log: log, PG: pg, Redis: rc, Tokens: tokens, Auth: authSvc, Company: companySvc, Org: orgSvc, Employee: empSvc, Attendance: attSvc, Leave: leaveSvc,
 		Probes: map[string]func(context.Context) bool{
 			"nats":  func(context.Context) bool { return nc.Healthy() },
 			"minio": store.Healthy,

@@ -72,6 +72,7 @@ const (
 	AttDayStatusHALFDAY    AttDayStatus = "HALF_DAY"
 	AttDayStatusABSENT     AttDayStatus = "ABSENT"
 	AttDayStatusAUTOABSENT AttDayStatus = "AUTO_ABSENT"
+	AttDayStatusLEAVE      AttDayStatus = "LEAVE"
 )
 
 func (e *AttDayStatus) Scan(src interface{}) error {
@@ -114,7 +115,8 @@ func (e AttDayStatus) Valid() bool {
 	case AttDayStatusPRESENT,
 		AttDayStatusHALFDAY,
 		AttDayStatusABSENT,
-		AttDayStatusAUTOABSENT:
+		AttDayStatusAUTOABSENT,
+		AttDayStatusLEAVE:
 		return true
 	}
 	return false
@@ -335,6 +337,277 @@ func (e Gender) Valid() bool {
 	case GenderMALE,
 		GenderFEMALE,
 		GenderOTHER:
+		return true
+	}
+	return false
+}
+
+type HolidayKind string
+
+const (
+	HolidayKindPUBLIC   HolidayKind = "PUBLIC"
+	HolidayKindOPTIONAL HolidayKind = "OPTIONAL"
+)
+
+func (e *HolidayKind) Scan(src interface{}) error {
+	switch s := src.(type) {
+	case []byte:
+		*e = HolidayKind(s)
+	case string:
+		*e = HolidayKind(s)
+	default:
+		return fmt.Errorf("unsupported scan type for HolidayKind: %T", src)
+	}
+	return nil
+}
+
+type NullHolidayKind struct {
+	HolidayKind HolidayKind
+	Valid       bool // Valid is true if HolidayKind is not NULL
+}
+
+// Scan implements the Scanner interface.
+func (ns *NullHolidayKind) Scan(value interface{}) error {
+	if value == nil {
+		ns.HolidayKind, ns.Valid = "", false
+		return nil
+	}
+	ns.Valid = true
+	return ns.HolidayKind.Scan(value)
+}
+
+// Value implements the driver Valuer interface.
+func (ns NullHolidayKind) Value() (driver.Value, error) {
+	if !ns.Valid {
+		return nil, nil
+	}
+	return string(ns.HolidayKind), nil
+}
+
+func (e HolidayKind) Valid() bool {
+	switch e {
+	case HolidayKindPUBLIC,
+		HolidayKindOPTIONAL:
+		return true
+	}
+	return false
+}
+
+type LeaveAccrual string
+
+const (
+	LeaveAccrualYEARLY  LeaveAccrual = "YEARLY"
+	LeaveAccrualMONTHLY LeaveAccrual = "MONTHLY"
+	LeaveAccrualNONE    LeaveAccrual = "NONE"
+)
+
+func (e *LeaveAccrual) Scan(src interface{}) error {
+	switch s := src.(type) {
+	case []byte:
+		*e = LeaveAccrual(s)
+	case string:
+		*e = LeaveAccrual(s)
+	default:
+		return fmt.Errorf("unsupported scan type for LeaveAccrual: %T", src)
+	}
+	return nil
+}
+
+type NullLeaveAccrual struct {
+	LeaveAccrual LeaveAccrual
+	Valid        bool // Valid is true if LeaveAccrual is not NULL
+}
+
+// Scan implements the Scanner interface.
+func (ns *NullLeaveAccrual) Scan(value interface{}) error {
+	if value == nil {
+		ns.LeaveAccrual, ns.Valid = "", false
+		return nil
+	}
+	ns.Valid = true
+	return ns.LeaveAccrual.Scan(value)
+}
+
+// Value implements the driver Valuer interface.
+func (ns NullLeaveAccrual) Value() (driver.Value, error) {
+	if !ns.Valid {
+		return nil, nil
+	}
+	return string(ns.LeaveAccrual), nil
+}
+
+func (e LeaveAccrual) Valid() bool {
+	switch e {
+	case LeaveAccrualYEARLY,
+		LeaveAccrualMONTHLY,
+		LeaveAccrualNONE:
+		return true
+	}
+	return false
+}
+
+type LeaveHalf string
+
+const (
+	LeaveHalfNONE   LeaveHalf = "NONE"
+	LeaveHalfFIRST  LeaveHalf = "FIRST"
+	LeaveHalfSECOND LeaveHalf = "SECOND"
+)
+
+func (e *LeaveHalf) Scan(src interface{}) error {
+	switch s := src.(type) {
+	case []byte:
+		*e = LeaveHalf(s)
+	case string:
+		*e = LeaveHalf(s)
+	default:
+		return fmt.Errorf("unsupported scan type for LeaveHalf: %T", src)
+	}
+	return nil
+}
+
+type NullLeaveHalf struct {
+	LeaveHalf LeaveHalf
+	Valid     bool // Valid is true if LeaveHalf is not NULL
+}
+
+// Scan implements the Scanner interface.
+func (ns *NullLeaveHalf) Scan(value interface{}) error {
+	if value == nil {
+		ns.LeaveHalf, ns.Valid = "", false
+		return nil
+	}
+	ns.Valid = true
+	return ns.LeaveHalf.Scan(value)
+}
+
+// Value implements the driver Valuer interface.
+func (ns NullLeaveHalf) Value() (driver.Value, error) {
+	if !ns.Valid {
+		return nil, nil
+	}
+	return string(ns.LeaveHalf), nil
+}
+
+func (e LeaveHalf) Valid() bool {
+	switch e {
+	case LeaveHalfNONE,
+		LeaveHalfFIRST,
+		LeaveHalfSECOND:
+		return true
+	}
+	return false
+}
+
+type LeaveStatus string
+
+const (
+	LeaveStatusPENDING   LeaveStatus = "PENDING"
+	LeaveStatusAPPROVED  LeaveStatus = "APPROVED"
+	LeaveStatusREJECTED  LeaveStatus = "REJECTED"
+	LeaveStatusCANCELLED LeaveStatus = "CANCELLED"
+)
+
+func (e *LeaveStatus) Scan(src interface{}) error {
+	switch s := src.(type) {
+	case []byte:
+		*e = LeaveStatus(s)
+	case string:
+		*e = LeaveStatus(s)
+	default:
+		return fmt.Errorf("unsupported scan type for LeaveStatus: %T", src)
+	}
+	return nil
+}
+
+type NullLeaveStatus struct {
+	LeaveStatus LeaveStatus
+	Valid       bool // Valid is true if LeaveStatus is not NULL
+}
+
+// Scan implements the Scanner interface.
+func (ns *NullLeaveStatus) Scan(value interface{}) error {
+	if value == nil {
+		ns.LeaveStatus, ns.Valid = "", false
+		return nil
+	}
+	ns.Valid = true
+	return ns.LeaveStatus.Scan(value)
+}
+
+// Value implements the driver Valuer interface.
+func (ns NullLeaveStatus) Value() (driver.Value, error) {
+	if !ns.Valid {
+		return nil, nil
+	}
+	return string(ns.LeaveStatus), nil
+}
+
+func (e LeaveStatus) Valid() bool {
+	switch e {
+	case LeaveStatusPENDING,
+		LeaveStatusAPPROVED,
+		LeaveStatusREJECTED,
+		LeaveStatusCANCELLED:
+		return true
+	}
+	return false
+}
+
+type LeaveTxn string
+
+const (
+	LeaveTxnACCRUAL LeaveTxn = "ACCRUAL"
+	LeaveTxnCARRYIN LeaveTxn = "CARRY_IN"
+	LeaveTxnLAPSE   LeaveTxn = "LAPSE"
+	LeaveTxnDEBIT   LeaveTxn = "DEBIT"
+	LeaveTxnCREDIT  LeaveTxn = "CREDIT"
+	LeaveTxnADJUST  LeaveTxn = "ADJUST"
+)
+
+func (e *LeaveTxn) Scan(src interface{}) error {
+	switch s := src.(type) {
+	case []byte:
+		*e = LeaveTxn(s)
+	case string:
+		*e = LeaveTxn(s)
+	default:
+		return fmt.Errorf("unsupported scan type for LeaveTxn: %T", src)
+	}
+	return nil
+}
+
+type NullLeaveTxn struct {
+	LeaveTxn LeaveTxn
+	Valid    bool // Valid is true if LeaveTxn is not NULL
+}
+
+// Scan implements the Scanner interface.
+func (ns *NullLeaveTxn) Scan(value interface{}) error {
+	if value == nil {
+		ns.LeaveTxn, ns.Valid = "", false
+		return nil
+	}
+	ns.Valid = true
+	return ns.LeaveTxn.Scan(value)
+}
+
+// Value implements the driver Valuer interface.
+func (ns NullLeaveTxn) Value() (driver.Value, error) {
+	if !ns.Valid {
+		return nil, nil
+	}
+	return string(ns.LeaveTxn), nil
+}
+
+func (e LeaveTxn) Valid() bool {
+	switch e {
+	case LeaveTxnACCRUAL,
+		LeaveTxnCARRYIN,
+		LeaveTxnLAPSE,
+		LeaveTxnDEBIT,
+		LeaveTxnCREDIT,
+		LeaveTxnADJUST:
 		return true
 	}
 	return false
@@ -677,6 +950,78 @@ type EmployeeIDSequence struct {
 	ScopeKey  string
 	Year      int32
 	NextVal   int64
+}
+
+type Holiday struct {
+	ID          uuid.UUID
+	CompanyID   uuid.UUID
+	HolidayDate time.Time
+	Name        string
+	Kind        HolidayKind
+	LocationID  *uuid.UUID
+	CreatedAt   time.Time
+}
+
+type LeaveApplication struct {
+	ID          uuid.UUID
+	CompanyID   uuid.UUID
+	EmployeeID  uuid.UUID
+	LeaveTypeID uuid.UUID
+	FromDate    time.Time
+	ToDate      time.Time
+	HalfDay     LeaveHalf
+	Days        float64
+	Reason      string
+	Status      LeaveStatus
+	DecidedBy   *uuid.UUID
+	DecidedAt   *time.Time
+	Remarks     *string
+	CreatedAt   time.Time
+	UpdatedAt   time.Time
+}
+
+type LeaveDay struct {
+	ID            uuid.UUID
+	CompanyID     uuid.UUID
+	ApplicationID uuid.UUID
+	EmployeeID    uuid.UUID
+	Day           time.Time
+	Slot          int16
+	Active        bool
+}
+
+type LeaveLedger struct {
+	ID            uuid.UUID
+	CompanyID     uuid.UUID
+	EmployeeID    uuid.UUID
+	LeaveTypeID   uuid.UUID
+	Year          int32
+	Txn           LeaveTxn
+	Period        int16
+	Qty           float64
+	ApplicationID *uuid.UUID
+	Note          *string
+	CreatedBy     *uuid.UUID
+	CreatedAt     time.Time
+}
+
+type LeaveType struct {
+	ID                 uuid.UUID
+	CompanyID          uuid.UUID
+	Code               string
+	Name               string
+	Paid               bool
+	Tracked            bool
+	Accrual            LeaveAccrual
+	AnnualDays         float64
+	CarryForwardMax    float64
+	HalfDayAllowed     bool
+	Gender             *Gender
+	MaxConsecutiveDays *int32
+	CountWeeklyOffs    bool
+	Active             bool
+	CreatedAt          time.Time
+	UpdatedAt          time.Time
 }
 
 type Location struct {

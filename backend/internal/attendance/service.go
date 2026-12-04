@@ -20,6 +20,7 @@ import (
 	"github.com/SandeepHemba/HRMS/backend/internal/org"
 	"github.com/SandeepHemba/HRMS/backend/internal/outbox"
 	"github.com/SandeepHemba/HRMS/backend/internal/platform/postgres"
+	recip "github.com/SandeepHemba/HRMS/backend/internal/recipients"
 )
 
 const (
@@ -133,6 +134,11 @@ func recompute(ctx context.Context, q *db.Queries, companyID, empID uuid.UUID, d
 	default:
 		st = db.AttDayStatusABSENT
 	}
+	if (st == db.AttDayStatusABSENT || st == db.AttDayStatusAUTOABSENT) && sum.WorkedMin == 0 {
+		if n, err := q.CountLeaveSlots(ctx, db.CountLeaveSlotsParams{EmployeeID: empID, Day: date}); err == nil && n >= 2 {
+			st = db.AttDayStatusLEAVE // approved full-day leave outranks absence
+		}
+	}
 	var first, last *time.Time
 	if sum.FirstIn.Unix() > 0 {
 		first = &sum.FirstIn
@@ -144,40 +150,8 @@ func recompute(ctx context.Context, q *db.Queries, companyID, empID uuid.UUID, d
 		FirstIn: first, LastOut: last, WorkedMin: sum.WorkedMin, LateMin: sum.LateMin})
 }
 
-// recipients resolves who hears about an employee's attendance event (D3 fallback:
-// no employee e-mail => the supervisor's address stands in).
 func recipients(ctx context.Context, q *db.Queries, emp db.Employee, toEmployee, toSupervisor, toAdmins bool) []string {
-	seen := map[string]bool{}
-	var out []string
-	add := func(a *string) {
-		if a != nil && *a != "" && !seen[*a] {
-			seen[*a] = true
-			out = append(out, *a)
-		}
-	}
-	var supEmail *string
-	if sup, err := q.EmployeeSupervisorUser(ctx, emp.ID); err == nil && sup.Email != "" {
-		e := sup.Email
-		supEmail = &e
-	}
-	if toEmployee {
-		if emp.Email != nil && *emp.Email != "" {
-			add(emp.Email)
-		} else {
-			add(supEmail)
-		}
-	}
-	if toSupervisor {
-		add(supEmail)
-	}
-	if toAdmins {
-		if admins, err := q.ListCompanyAdminEmails(ctx, &emp.CompanyID); err == nil {
-			for i := range admins {
-				add(&admins[i])
-			}
-		}
-	}
-	return out
+	return recip.Resolve(ctx, q, emp, toEmployee, toSupervisor, toAdmins)
 }
 
 func baseEvent(emp db.Employee, date time.Time) events.AttendanceEvent {

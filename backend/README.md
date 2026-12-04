@@ -18,6 +18,8 @@ internal/
   org/               departments, designations, locations, shifts
   employee/          employee master, ID generator, login account + temporary password, lifecycle
   attendance/        check-in/out sessions, 24 h auto-absent monitor, daily roll-up, regularization
+  leave/             leave types, holiday calendar, applications (half-day slots), balance ledger, accrual job
+  recipients/        who is notified for an employee event (employee, supervisor, admins; supervisor fallback)
   notify/            SMTP mailer + company and attendance e-mails
   server/            router assembly (httptest-able)
   db/                sqlc output (generated, committed)
@@ -78,6 +80,9 @@ All responses use the error envelope `{"error":{"code","message","details","requ
 | Org masters (`org.read` / `org.manage`) | `GET/POST /org/{departments,designations,locations,shifts}` - `PUT /org/<kind>/:id` |
 | Employees | `GET /employees/me` - `GET /employees` (`q`, `status`, `department_id`, `supervisor_id`, `page`, `page_size`) - `GET /employees/:id` - `POST /employees` - `PUT /employees/:id` - `POST /employees/:id/status` - `POST /employees/:id/reset-password` |
 | Attendance | `POST /attendance/check-in` - `POST /attendance/check-out` - `GET /attendance/today` - `GET /attendance/me` - `GET /attendance/team` - `GET /attendance/auto-absent` |
+| Leave types / holidays | `GET/POST /leave/types` - `PUT /leave/types/:id` - `GET/POST /leave/holidays?year=` - `DELETE /leave/holidays/:id` |
+| Leave requests | `POST /leave/applications/preview` - `POST/GET /leave/applications` - `POST .../:id/{approve,reject,cancel}` |
+| Leave balances | `GET /leave/balances?year=&employee_id=` - `POST /leave/balances/adjust` (admin) |
 | Regularization | `GET/POST /attendance/regularizations` - `POST .../:id/{approve,reject,cancel}` |
 
 Behaviour worth knowing
@@ -90,4 +95,11 @@ Behaviour worth knowing
 - **Regularization**: employee requests within 14 days, supervisor (own reports) or admin decides, never the requester. Approval adds a `REGULARIZED` session, recomputes the day and marks the auto-absent log corrected.
 - **Presigned downloads** are signed for `MINIO_PUBLIC_ENDPOINT` (browser-reachable), while the API talks to MinIO on `MINIO_ENDPOINT`.
 
-Not built yet (planned): check-in reminder / missing-attendance / daily and monthly summary notifications from the D12 matrix, bulk employee import, leave, payroll.
+Leave
+- **Types** are per company (CL, SL, EL, LWP are seeded on company approval): paid or not, tracked (balance enforced) or unlimited, `YEARLY` / `MONTHLY` accrual, carry-forward cap, half days, gender restriction, max consecutive days, optional sandwich rule (weekly offs between two leave days count).
+- **Counting**: public holidays are never charged; weekly offs come from the employee's shift; a request cannot span two calendar years or be back-dated more than 30 days.
+- **Balance** is an append-only ledger (`leave_ledger`, updates and deletes blocked by trigger). Applying reserves the days at once (DEBIT), rejecting or cancelling credits them back, so pending requests can never over-commit a balance. Overlap is impossible by construction (unique half-day slot per employee and date).
+- **Accrual job** (worker, hourly, idempotent): yearly grants pro-rated by joining month to the nearest half day, monthly accrual caught up to the current month, and at year end the old balance is lapsed and up to `carry_forward_max` is carried in.
+- **Approval** mirrors regularization: direct supervisor or admin, never the requester. Approved full days write `LEAVE` rows into the attendance roll-up; cancelling removes them. The owner can cancel pending requests and approved ones that have not started; the admin can cancel any live one with a reason.
+
+Not built yet (planned): check-in reminder / missing-attendance / daily and monthly summary notifications from the D12 matrix, bulk employee import, supporting documents on leave (e.g. medical certificates), leave encashment, payroll.

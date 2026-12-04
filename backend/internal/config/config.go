@@ -28,6 +28,7 @@ type Config struct {
 	Bootstrap   Bootstrap
 	Onboarding  Onboarding
 	Attendance  Attendance
+	Leave       Leave
 	PublicURL   string // used in e-mail links
 	PlatformOps string // address that receives "new company awaiting approval" notices (optional)
 }
@@ -35,6 +36,11 @@ type Config struct {
 // Attendance configures the worker's 24 h monitor.
 type Attendance struct {
 	MonitorInterval time.Duration
+}
+
+// Leave configures the worker's accrual job.
+type Leave struct {
+	AccrualInterval time.Duration
 }
 
 type HTTP struct {
@@ -244,6 +250,8 @@ func load(get func(string) string) (*Config, error) {
 	}
 
 	c.Attendance = Attendance{MonitorInterval: dur("ATTENDANCE_MONITOR_INTERVAL", 30*time.Second)}
+
+	c.Leave = Leave{AccrualInterval: dur("LEAVE_ACCRUAL_INTERVAL", time.Hour)}
 
 	enforced := map[string]bool{}
 	for _, r := range list("TOTP_ENFORCED_ROLES", []string{"PLATFORM_ADMIN", "COMPANY_ADMIN"}) {

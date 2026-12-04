@@ -194,6 +194,10 @@ func TestOnboardingEndToEnd(t *testing.T) {
 	if _, err := s.Decide(ctx, plat, list[0].ID, true, ""); err == nil {
 		t.Fatal("double decision accepted")
 	}
+	var seeded int
+	if err := env.Owner.QueryRow(ctx, `SELECT count(*) FROM leave_types WHERE company_id=$1`, list[0].ID).Scan(&seeded); err != nil || seeded != 4 {
+		t.Fatalf("approval should seed the 4 default leave types, got %d (%v)", seeded, err)
+	}
 	_ = env.Owner.QueryRow(ctx, `SELECT count(*) FROM outbox_events WHERE subject='hrms.company.approved'`).Scan(&ob)
 	if ob != 1 {
 		t.Fatal("approval event missing")

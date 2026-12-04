@@ -286,7 +286,7 @@ CREATE TABLE audit_log (
 Est. ~170 tables. DDL authored per-module in migrations during M1–M4 (see PROJECT_PLAN).
 
 
-## Implemented schema (migrations 000001-000003) - deltas from the catalogue above
+## Implemented schema (migrations 000001-000004) - deltas from the catalogue above
 The catalogue is the long-range design; what is actually built differs as follows.
 
 | Area | As built |
@@ -298,7 +298,8 @@ The catalogue is the long-range design; what is actually built differs as follow
 | Masters | `departments`, `designations` (`id_prefix` feeds `{DESG}`), `locations` (`capture_gps`, D10), `shifts` (`is_overnight` generated, `weekly_off smallint[]`). |
 | Employees | `employees` linked 1:1 to `users`; status `ACTIVE/ON_NOTICE/SUSPENDED/EXITED` with `exit_date` CHECK; `supervisor_id` self-FK, cycle-checked in the service. |
 | Attendance (D10, D11) | `att_sessions` (state `OPEN/CLOSED/AUTO_ABSENT/REGULARIZED`, `deadline_at`/`reminder_at` fixed at check-in, partial unique index = one open session per employee, partial index on `deadline_at WHERE state='OPEN'` for the monitor), `att_daily` (`PRESENT/HALF_DAY/ABSENT/AUTO_ABSENT`), `att_regularizations`, `att_auto_absent_log`. No selfie/geofence columns. |
+| Leave | `leave_types` (tracked/unlimited, `YEARLY`/`MONTHLY`/`NONE` accrual, carry cap, sandwich flag), `holidays` (`PUBLIC` charged to nobody, `OPTIONAL` informational; company-wide or per location), `leave_applications`, `leave_days` (one row per half-day slot; partial unique index prevents overlap), `leave_ledger` (append-only, balance = SUM(qty); partial unique index on grant rows makes accrual idempotent). `att_day_status` gained `LEAVE`. `seed_default_leave_types(company)` runs on approval. |
 | Audit | `audit_logs` append-only (trigger + no UPDATE/DELETE grant), written in the same transaction as the change. |
 | Outbox | `outbox_events` -> NATS JetStream (`Nats-Msg-Id` dedupe). |
 
-Still to design when their modules start: leave, payroll and statutory masters (D5-D9), loans/expenses, inventory (D13-D14), pay-cycle settings, notification matrix table (D12 defaults are currently code constants).
+Still to design when their modules start: payroll and statutory masters (D5-D9), loans/expenses, inventory (D13-D14), pay-cycle settings, notification matrix table (D12 defaults are currently code constants).
