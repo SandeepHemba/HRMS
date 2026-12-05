@@ -181,6 +181,41 @@ func (h *Handler) Routes(rg *gin.RouterGroup, mw *middleware.Auth) {
 		v, err := h.Svc.Return(c.Request.Context(), p(c), id, in)
 		respond(c, 200, v, err)
 	})
+	a.POST("/allocations/:id/damage-loss", issue, func(c *gin.Context) {
+		id, ok := pid(c)
+		if !ok {
+			return
+		}
+		var in DamageLossInput
+		if err := httpx.Bind(c, &in); err != nil {
+			httpx.Fail(c, err)
+			return
+		}
+		v, err := h.Svc.DamageLoss(c.Request.Context(), p(c), id, in)
+		respond(c, 200, v, err)
+	})
+	a.POST("/allocations/:id/exchange", issue, func(c *gin.Context) {
+		id, ok := pid(c)
+		if !ok {
+			return
+		}
+		var in ExchangeInput
+		if err := httpx.Bind(c, &in); err != nil {
+			httpx.Fail(c, err)
+			return
+		}
+		v, err := h.Svc.Exchange(c.Request.Context(), p(c), id, in)
+		respond(c, 201, v, err)
+	})
+	a.POST("/stock/write-offs", issue, func(c *gin.Context) {
+		var in WriteOffInput
+		if err := httpx.Bind(c, &in); err != nil {
+			httpx.Fail(c, err)
+			return
+		}
+		v, err := h.Svc.WriteOff(c.Request.Context(), p(c), in)
+		respond(c, 201, v, err)
+	})
 	a.GET("/employees/:id/sizes", either, list(func(c *gin.Context) (any, error) {
 		id, err := uuid.Parse(c.Param("id"))
 		if err != nil {

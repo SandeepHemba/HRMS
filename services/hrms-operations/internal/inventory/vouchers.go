@@ -14,7 +14,7 @@ import (
 	"github.com/SandeepHemba/HRMS/shared/middleware"
 )
 
-var voucherPrefix = map[string]string{"PURCHASE": "PUR", "SALE": "SAL", "ISSUE": "ISS", "RETURN": "RET", "RECEIPT": "REC", "PAYMENT": "PAY", "ADJUSTMENT": "ADJ"}
+var voucherPrefix = map[string]string{"PURCHASE": "PUR", "SALE": "SAL", "ISSUE": "ISS", "RETURN": "RET", "RECEIPT": "REC", "PAYMENT": "PAY", "ADJUSTMENT": "ADJ", "EXCHANGE": "EXC", "DAMAGE_LOSS": "DML"}
 
 type lineDraft struct {
 	ItemID uuid.UUID
@@ -200,7 +200,13 @@ func postVoucher(ctx context.Context, tx pgx.Tx, cid uuid.UUID, d voucherDraft) 
 			return v, err
 		}
 		if d.StoreID != nil && d.Lines[i].Sign != 0 {
-			txn := map[string]string{"PURCHASE": "RECEIPT", "SALE": "ISSUE", "ISSUE": "ISSUE", "RETURN": "RETURN", "ADJUSTMENT": "ADJUSTMENT"}[d.Type]
+			txn := map[string]string{"PURCHASE": "RECEIPT", "SALE": "ISSUE", "ISSUE": "ISSUE", "RETURN": "RETURN", "ADJUSTMENT": "ADJUSTMENT", "DAMAGE_LOSS": "DAMAGE"}[d.Type]
+			if d.Type == "EXCHANGE" { // one voucher moves stock both ways: the returned unit in, the new unit out
+				txn = "ISSUE"
+				if d.Lines[i].Sign > 0 {
+					txn = "RETURN"
+				}
+			}
 			sup := ""
 			if d.Type == "PURCHASE" && partyName != nil {
 				sup = *partyName
