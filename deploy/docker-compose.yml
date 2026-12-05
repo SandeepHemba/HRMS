@@ -31,6 +31,8 @@ x-app-env: &app-env
   SMTP_FROM: ${SMTP_FROM:-HRMS <no-reply@localhost>}
   SMTP_STARTTLS: ${SMTP_STARTTLS:-true}
   PLATFORM_OPS_EMAIL: ${PLATFORM_OPS_EMAIL:-}
+  # services sit behind hrms-gateway: trust its X-Forwarded-For (private docker ranges only)
+  TRUSTED_PROXIES: ${TRUSTED_PROXIES:-172.16.0.0/12,10.0.0.0/8,192.168.0.0/16}
 
 services:
   postgres:
@@ -52,16 +54,42 @@ services:
     logging: *logging
     restart: unless-stopped
 
-  migrate:
+  migrate-identity:
     image: migrate/migrate:v4.18.1
     command:
       - -path=/migrations
-      - -database=postgres://${POSTGRES_OWNER_USER:-hrms_owner}:${POSTGRES_OWNER_PASSWORD}@postgres:5432/${POSTGRES_DB:-hrms}?sslmode=disable
+      - -database=postgres://${POSTGRES_OWNER_USER:-hrms_owner}:${POSTGRES_OWNER_PASSWORD}@postgres:5432/${POSTGRES_DB:-hrms}?sslmode=disable&x-migrations-table=schema_migrations_identity
       - up
     volumes:
-      - ../backend/db/migrations:/migrations:ro
+      - ../services/hrms-identity/migrations:/migrations:ro
     depends_on:
       postgres: { condition: service_healthy }
+    networks: [backend]
+    restart: "no"
+
+  migrate-workforce:
+    image: migrate/migrate:v4.18.1
+    command:
+      - -path=/migrations
+      - -database=postgres://${POSTGRES_OWNER_USER:-hrms_owner}:${POSTGRES_OWNER_PASSWORD}@postgres:5432/${POSTGRES_DB:-hrms}?sslmode=disable&x-migrations-table=schema_migrations_workforce
+      - up
+    volumes:
+      - ../services/hrms-workforce/migrations:/migrations:ro
+    depends_on:
+      migrate-identity: { condition: service_completed_successfully }
+    networks: [backend]
+    restart: "no"
+
+  migrate-time:
+    image: migrate/migrate:v4.18.1
+    command:
+      - -path=/migrations
+      - -database=postgres://${POSTGRES_OWNER_USER:-hrms_owner}:${POSTGRES_OWNER_PASSWORD}@postgres:5432/${POSTGRES_DB:-hrms}?sslmode=disable&x-migrations-table=schema_migrations_time
+      - up
+    volumes:
+      - ../services/hrms-time/migrations:/migrations:ro
+    depends_on:
+      migrate-workforce: { condition: service_completed_successfully }
     networks: [backend]
     restart: "no"
 
@@ -110,19 +138,18 @@ services:
     logging: *logging
     restart: unless-stopped
 
-  api:
-    build: { context: ../backend, target: api }
+  hrms-identity:
+    build: { context: .., dockerfile: services/hrms-identity/Dockerfile }
     environment:
       <<: *app-env
-      HTTP_ADDR: ":8080"
+      HTTP_ADDR: ":8081"
     depends_on:
-      migrate: { condition: service_completed_successfully }
+      migrate-time: { condition: service_completed_successfully }
       redis: { condition: service_healthy }
       nats: { condition: service_healthy }
       minio: { condition: service_healthy }
-    ports: ["${HTTP_PORT:-8080}:8080"]
     healthcheck:
-      test: ["CMD", "/app/api", "healthcheck"]
+      test: ["CMD", "/app/server", "healthcheck"]
       interval: 10s
       timeout: 3s
       retries: 6
@@ -134,13 +161,94 @@ services:
     logging: *logging
     restart: unless-stopped
 
-  worker:
-    build: { context: ../backend, target: worker }
-    environment: *app-env
+  hrms-workforce:
+    build: { context: .., dockerfile: services/hrms-workforce/Dockerfile }
+    environment:
+      <<: *app-env
+      HTTP_ADDR: ":8082"
     depends_on:
-      migrate: { condition: service_completed_successfully }
+      migrate-time: { condition: service_completed_successfully }
       redis: { condition: service_healthy }
       nats: { condition: service_healthy }
+    healthcheck:
+      test: ["CMD", "/app/server", "healthcheck"]
+      interval: 10s
+      timeout: 3s
+      retries: 6
+      start_period: 10s
+    read_only: true
+    cap_drop: [ALL]
+    security_opt: ["no-new-privileges:true"]
+    networks: [backend]
+    logging: *logging
+    restart: unless-stopped
+
+  hrms-time:
+    build: { context: .., dockerfile: services/hrms-time/Dockerfile }
+    environment:
+      <<: *app-env
+      HTTP_ADDR: ":8083"
+    depends_on:
+      migrate-time: { condition: service_completed_successfully }
+      redis: { condition: service_healthy }
+      nats: { condition: service_healthy }
+    healthcheck:
+      test: ["CMD", "/app/server", "healthcheck"]
+      interval: 10s
+      timeout: 3s
+      retries: 6
+      start_period: 10s
+    read_only: true
+    cap_drop: [ALL]
+    security_opt: ["no-new-privileges:true"]
+    networks: [backend]
+    logging: *logging
+    restart: unless-stopped
+
+  hrms-platform:
+    build: { context: .., dockerfile: services/hrms-platform/Dockerfile }
+    environment:
+      <<: *app-env
+      HTTP_ADDR: ":8084"
+    depends_on:
+      migrate-time: { condition: service_completed_successfully }
+      redis: { condition: service_healthy }
+      nats: { condition: service_healthy }
+    healthcheck:
+      test: ["CMD", "/app/server", "healthcheck"]
+      interval: 10s
+      timeout: 3s
+      retries: 6
+      start_period: 10s
+    read_only: true
+    cap_drop: [ALL]
+    security_opt: ["no-new-privileges:true"]
+    networks: [backend]
+    logging: *logging
+    restart: unless-stopped
+
+  hrms-gateway:
+    build: { context: .., dockerfile: services/hrms-gateway/Dockerfile }
+    # The edge gets no secrets and no datastore credentials: only HTTP/CORS settings.
+    environment:
+      APP_ENV: ${APP_ENV:-development}
+      LOG_LEVEL: ${LOG_LEVEL:-info}
+      HTTP_ADDR: ":8080"
+      CORS_ALLOWED_ORIGINS: ${CORS_ALLOWED_ORIGINS:-}
+      IDENTITY_URL: http://hrms-identity:8081
+      WORKFORCE_URL: http://hrms-workforce:8082
+      TIME_URL: http://hrms-time:8083
+    depends_on:
+      hrms-identity: { condition: service_healthy }
+      hrms-workforce: { condition: service_healthy }
+      hrms-time: { condition: service_healthy }
+    ports: ["${HTTP_PORT:-8080}:8080"]
+    healthcheck:
+      test: ["CMD", "/app/server", "healthcheck"]
+      interval: 10s
+      timeout: 3s
+      retries: 6
+      start_period: 5s
     read_only: true
     cap_drop: [ALL]
     security_opt: ["no-new-privileges:true"]

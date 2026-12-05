@@ -1,7 +1,0 @@
-.git
-.env
-.env.*
-!.env.example
-bin/
-*.md
-**/*_test.go

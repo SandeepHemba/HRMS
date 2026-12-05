@@ -40,15 +40,15 @@ Contract: *Software Development Agreement – HRMS* (PDF in `D:\HRMS`, git-ignor
 
 ## 2. Architecture
 ```
-Browser (React SPA, Vite) ──HTTPS──> Nginx/Caddy ──> hrms-api (Go/Gin)
+Browser (React SPA, Vite) ──HTTPS──> Nginx/Caddy ──> hrms-gateway ──> identity | workforce | time | payroll | operations (Go/Gin)
                                                     ├─ pgx pool ─> PostgreSQL 17 (RLS, audit trg)
                                                     ├─ Redis (sessions denylist, role/perm cache, rate-limit, asynq-style queues, locks)
                                                     ├─ NATS JetStream (events)
                                                     └─ MinIO (files, payslips, exports)
-hrms-worker (Go) ── NATS consumers + scheduler (leader-locked via Redis/pg advisory)
+hrms-platform (Go) ── outbox relay + NATS consumers + housekeeping; hrms-time runs its own monitor/accrual jobs (SKIP LOCKED / idempotent, safe with several replicas)
 scripts/python (aux: report builders, data seeders, statutory rule importers, ops scripts)
 ```
-- **Modular monolith** (P9): 2 binaries from one module: `cmd/api`, `cmd/worker`. Packages `internal/<module>` w/ `handler|service|repo|dto|routes`; modules talk via interfaces + NATS events, no cross-module table writes.
+- **Service-oriented monorepo** (decision A1 in `docs/DECISIONS.md`, supersedes the monolith): `hrms-gateway`, `hrms-identity`, `hrms-workforce`, `hrms-time`, `hrms-payroll`, `hrms-operations`, `hrms-platform` + `hrms-web`; one Go module per service plus `shared/`. Packages `internal/<module>` w/ `handler|service`; services react to each other through NATS events and write only their own tables.
 - Data access: sqlc (pgx/v5) per module `db/queries/<module>/*.sql`; migrations golang-migrate.
 - Layers: handler (bind/validate/authz) → service (tx, rules, audit reason) → repo (sqlc).
 - Tx helper: `WithTenantTx(ctx, companyID, userID, fn)` sets `app.company_id`, `app.user_id`, `app.request_id` → RLS + audit trigger.
@@ -84,7 +84,9 @@ scripts/python (aux: report builders, data seeders, statutory rule importers, op
 ## 3. Repo layout (target)
 ```
 hrms-platform/
-  backend/{cmd/{api,worker,migrate},internal/{platform,iam,company,masters,employee,attendance,leave,payroll,statutory,loan,expense,perf,insurance,fnf,inventory,notify,audit,workflow,files,report,dashboard},db/{migrations,queries,seeds},pkg,sqlc.yaml,Makefile,.golangci.yml}
+  shared/{config,boot,server,platform,middleware,httpx,audit,outbox,token,identity,events,recipients,db,queries,sqlc.yaml}
+  services/{hrms-gateway,hrms-identity,hrms-workforce,hrms-time,hrms-payroll,hrms-operations,hrms-platform,hrms-web}/{cmd/server,app,internal/<module>,migrations,Dockerfile}
+  tests/e2e
   frontend/{src/{app,routes,features/{admin,supervisor,employee,shared},components/{ui,table,form},lib/{api,auth,permissions},styles},index.html,vite.config.ts,tailwind.config.ts}
   scripts/{python/{seed_statutory.py,import_employees.py?,gen_demo_data.py},sh}
   deploy/{docker/{api.Dockerfile,worker.Dockerfile,web.Dockerfile},docker-compose.yml,docker-compose.dev.yml,nginx/,env.example,backup/}
@@ -172,8 +174,8 @@ Legend: BE backend · FE frontend · DB · QA · OPS · DOC. Exit = gate to next
 ## 9. Deliverables map
 | # | Deliverable | Where |
 |---|---|---|
-| 1 | Web app, 3 dashboards | `frontend/`, `backend/` |
-| 2 | Integrated DB | `backend/db/migrations`, `docs/DATABASE_DESIGN.md` |
+| 1 | Web app, 3 dashboards | `services/hrms-web/`, `services/hrms-*` |
+| 2 | Integrated DB | `services/*/migrations`, `docs/DATABASE_DESIGN.md` |
 | 3 | RBAC | `iam`, permission matrix doc |
 | 4 | All scope modules + tests | §4 |
 | 5 | Docker deployment | `deploy/` |

@@ -286,7 +286,7 @@ CREATE TABLE audit_log (
 Est. ~170 tables. DDL authored per-module in migrations during M1–M4 (see PROJECT_PLAN).
 
 
-## Implemented schema (migrations 000001-000004) - deltas from the catalogue above
+## Implemented schema (identity 000001-000002, workforce 000001, time 000001-000002) - deltas from the catalogue above
 The catalogue is the long-range design; what is actually built differs as follows.
 
 | Area | As built |

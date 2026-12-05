@@ -22,3 +22,9 @@ Q15–Q20 still open (SMTP provider, hosting spec, PDF branding, Client coordina
 ## Doc deltas to apply (tracked)
 - DATABASE_DESIGN: D1 (platform admin, trade_name, cert), D3 (nullable email, login_id, mobile), D4 (`m_id_sequences`), D8 (pay-cycle, arrears), D9 (fields), D10 (gps), D13/D14 (columns).
 - PROJECT_PLAN: Q1–Q14 closed per above; add D5/D6 hard gates to W1 intake and W11; notification defaults seed in W10.
+
+## Architecture decision (supersedes ADR 1 "modular monolith")
+**A1 — Service-oriented monorepo.** Seven backend services plus the web app, grouped by business domain: `hrms-gateway` (edge), `hrms-identity` (auth, tenancy, onboarding), `hrms-workforce` (org + employees), `hrms-time` (attendance + leave), `hrms-payroll` (payroll, statutory, loans, expenses, F&F), `hrms-operations` (uniform/inventory, performance, insurance, announcements, tickets), `hrms-platform` (notifications, files, scheduler, reports/export, search) and `hrms-web`. Built so far: gateway, identity, workforce, time, platform; payroll and operations are created when their phases start.
+- One Go module per service plus `shared/`; own Dockerfile, migrations folder and version table; one PostgreSQL with RLS.
+- Gateway = routing and edge security only; services re-verify the JWT and session.
+- Reads of reference data across services stay in the caller's transaction (row-lock correctness); each service writes only its own tables; reactions across services use NATS events.

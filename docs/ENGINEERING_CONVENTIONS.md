@@ -48,7 +48,7 @@ Adopted patterns (A#) and design rules to avoid known pitfalls (P#). Referenced 
 | P6 | Role enum in CHECK; role rename needed data migration | permission tables (`roles`,`permissions`,`role_permissions`,`user_roles`) |
 | P7 | Async-only audit; nullable actor; no before/after | audit in same tx (trigger), then outbox mirror; REVOKE UPDATE/DELETE; monthly partitions |
 | P8 | Logs, scan output, venvs, env files near repo | `.gitignore`, pre-commit secret/large-file hooks |
-| P9 | Too many services for team size | **modular monolith**: `api` + `worker` binaries |
+| P9 | Too many services for team size | **domain-grouped services** (7, not one per module): gateway, identity, workforce, time, payroll, operations, platform; see decision A1 |
 | P10 | Fail-open authz when dependency disabled | deny by default |
 | P11 | Docs scattered/stale | single `docs/`, ADR index, link-check in CI |
 | P12 | Seeds/backfills mixed with schema | `db/seeds` idempotent; data-fix migrations labelled |
