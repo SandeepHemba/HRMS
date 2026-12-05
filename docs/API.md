@@ -129,3 +129,20 @@ Admin (`/api/v1/admin/payroll`, `payroll.*` permissions)
 Employee (`/api/v1/payroll`, `payroll.self.view`): `GET /my-structure` - `GET /my-payslips` - `GET /my-payslips/:id` - `GET /my-payslips/:id/pdf` (`{url,expires_at,filename}`, presigned MinIO) - `GET/POST /my-tax-declaration` (`{regime, financial_year?, declarations{sec_80c_paise,sec_80d_paise,nps_80ccd1b_paise,hra_rent_annual_paise,hra_metro,other_paise}}`).
 
 Run lifecycle: `POST /runs` -> DRAFT (re-POST regenerates) -> `/process` -> PROCESSED (freezes attendance) -> `/lock` -> LOCKED (payslip PDFs at `{company_id}/payslips/{year}/{month}/{employee_code}.pdf`, `hrms.payroll.payslip_ready` events, arrears applied) -> `/mark-paid` -> PAID. One open run at a time; settings/heads/statutory/tax edits are blocked while a run is open. Attendance edits inside a processed/locked cutoff window queue arrears into the next run.
+
+### Payroll UI (`services/hrms-web`, `src/pages/payroll/`)
+| Route | Role | Screen |
+|---|---|---|
+| `/admin/payroll/setup` | COMPANY_ADMIN | Tabs: pay-cycle settings; salary heads with formula builder (insert head codes, validate against a sample value); statutory rules (JSON editor, paise); tax slabs and regime parameters per financial year |
+| `/admin/payroll/salary` | COMPANY_ADMIN | Employee list; dialog with salary structure (components, effective date, preview before save, revision history) and payroll profile (PAN, UAN, ESIC, state, bank; account number is write-only, only the last 4 digits come back) |
+| `/admin/payroll/runs` | COMPANY_ADMIN | Run list and 2-step New run wizard (month/year, then a non-persisting preview with totals and skipped employees) |
+| `/admin/payroll/runs/:id` | COMPANY_ADMIN | Totals, per-employee table and breakup, Process / Re-process / Lock / Mark paid with confirmation, Reports menu (register, statutory, TDS 24Q as CSV or XLSX) |
+| `/admin/payroll/tds` | COMPANY_ADMIN | Declaration queue (default pending); verify, or reject with required remarks |
+| `/employee/payslips` | EMPLOYEE, SUPERVISOR | Payslip cards, breakup dialog, PDF via presigned link |
+| `/employee/salary` | EMPLOYEE, SUPERVISOR | Own salary structure and tax declaration (regime, 80C, 80D, NPS, rent, metro flag) with a NEW vs OLD tax comparison |
+
+Frontend notes
+- API client and types: `src/lib/api/payroll.ts`. Money helpers: `src/lib/money.ts` (display from paise, rupee strings parsed to paise with integer maths, no floats).
+- Report downloads use `fetch` with the bearer token and save a blob; a plain link would not carry the token.
+- Payslip PDFs open through the presigned MinIO URL (`MINIO_PUBLIC_ENDPOINT`), which expires shortly.
+- Layout verified at 1440 and 320 px: no horizontal scroll on any payroll page or dialog.

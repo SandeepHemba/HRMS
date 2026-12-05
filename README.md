@@ -10,7 +10,7 @@ services/
   hrms-workforce/   org masters, employees
   hrms-time/        attendance, leave (+ monitor, accrual, default-leave-type jobs)
   hrms-platform/    outbox relay, notification consumers, housekeeping
-  hrms-web/         React frontend (to be scaffolded)
+  hrms-web/         React frontend (auth, masters, employees, attendance, leave, payroll)
 shared/             libraries every service imports (config, db, middleware, outbox, ...)
 tests/              cross-service integration tests (gateway + all services)
 deploy/  docs/  scripts/  frontend/ (legacy placeholder)
