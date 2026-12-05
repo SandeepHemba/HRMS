@@ -11,6 +11,7 @@ import (
 	"encoding/json"
 	"fmt"
 	"io"
+	"strconv"
 	"time"
 
 	"github.com/google/uuid"
@@ -99,3 +100,5 @@ func financialYear(year, month int) (fy string, start time.Time) {
 	}
 	return fmt.Sprintf("%d-%02d", y, (y+1)%100), time.Date(y, 4, 1, 0, 0, 0, 0, time.UTC)
 }
+
+func itoa(n int) string { return strconv.Itoa(n) }

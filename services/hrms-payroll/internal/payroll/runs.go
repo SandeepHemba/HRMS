@@ -177,6 +177,11 @@ func (s *Service) CreateRun(ctx context.Context, p middleware.Principal, in RunI
 		if _, err := tx.Exec(ctx, `UPDATE inv_salary_recoveries SET reserved_paise=0, payroll_run_id=NULL WHERE company_id=$1 AND payroll_run_id=$2 AND status='PENDING'`, cid, rid); err != nil {
 			return err
 		}
+		for _, t := range []string{"loan_repayment_schedule", "finance_recoveries"} {
+			if _, err := tx.Exec(ctx, `UPDATE `+t+` SET reserved_paise=0, payroll_run_id=NULL WHERE company_id=$1 AND payroll_run_id=$2 AND status='PENDING'`, cid, rid); err != nil {
+				return err
+			}
+		}
 		if !existing {
 			// the run row must exist before arrears can reference it
 			if _, err := tx.Exec(ctx, `INSERT INTO payroll_runs (id, company_id, pay_month, pay_year, cutoff_start_date, cutoff_end_date, status)
@@ -439,6 +444,23 @@ func (s *Service) LockRun(ctx context.Context, p middleware.Principal, id uuid.U
 			}
 		}
 		if _, err := tx.Exec(ctx, `UPDATE inv_salary_recoveries SET recovered_paise = recovered_paise + reserved_paise, reserved_paise = 0,
+				status = CASE WHEN recovered_paise + reserved_paise >= amount_paise THEN 'DEDUCTED' ELSE 'PENDING' END, payroll_run_id = NULL
+			WHERE company_id=$1 AND payroll_run_id=$2 AND status='PENDING'`, cid, id); err != nil {
+			return err
+		}
+		// Loan instalments: the loan balance falls by what this run deducted; a loan with nothing left closes.
+		if _, err := tx.Exec(ctx, `UPDATE employee_loans l SET outstanding_paise = l.outstanding_paise - x.r,
+				status = CASE WHEN l.outstanding_paise - x.r <= 0 THEN 'CLOSED' ELSE l.status END, closed_at = CASE WHEN l.outstanding_paise - x.r <= 0 THEN now() ELSE l.closed_at END
+			FROM (SELECT loan_id, sum(reserved_paise) r FROM loan_repayment_schedule WHERE company_id=$1 AND payroll_run_id=$2 AND reserved_paise > 0 GROUP BY loan_id) x
+			WHERE l.id = x.loan_id AND l.company_id=$1`, cid, id); err != nil {
+			return err
+		}
+		if _, err := tx.Exec(ctx, `UPDATE loan_repayment_schedule SET paid_paise = paid_paise + reserved_paise, reserved_paise = 0,
+				status = CASE WHEN paid_paise + reserved_paise >= emi_paise THEN 'DEDUCTED' ELSE 'PENDING' END, payroll_run_id = NULL
+			WHERE company_id=$1 AND payroll_run_id=$2 AND status='PENDING'`, cid, id); err != nil {
+			return err
+		}
+		if _, err := tx.Exec(ctx, `UPDATE finance_recoveries SET recovered_paise = recovered_paise + reserved_paise, reserved_paise = 0,
 				status = CASE WHEN recovered_paise + reserved_paise >= amount_paise THEN 'DEDUCTED' ELSE 'PENDING' END, payroll_run_id = NULL
 			WHERE company_id=$1 AND payroll_run_id=$2 AND status='PENDING'`, cid, id); err != nil {
 			return err

@@ -343,6 +343,49 @@ func (s *Service) compute(ctx context.Context, tx pgx.Tx, cid uuid.UUID, month, 
 	}
 	ur.Close()
 
+	// Loan instalments and program-advance recoveries feed LOAN_DED: due or overdue instalments of
+	// running loans first, then recoveries, oldest first. Whole rows are reserved FIFO up to what the
+	// engine actually deducts.
+	type lrow struct {
+		table   string
+		id      uuid.UUID
+		balance int64
+	}
+	loanBy := map[uuid.UUID][]lrow{}
+	lr, err = tx.Query(ctx, `SELECT s.id, s.employee_id, s.emi_paise - s.paid_paise FROM loan_repayment_schedule s JOIN employee_loans l ON l.id = s.loan_id
+		WHERE s.company_id=$1 AND s.status='PENDING' AND l.status='DISBURSED' AND s.emi_paise > s.paid_paise AND (s.due_year*12 + s.due_month) <= ($3::int*12 + $4::int)
+		AND (s.payroll_run_id IS NULL OR s.payroll_run_id IS NOT DISTINCT FROM $2) ORDER BY s.due_year, s.due_month, s.installment_no`, cid, reserve, year, month)
+	if err != nil {
+		return nil, err
+	}
+	for lr.Next() {
+		var r lrow
+		var eid uuid.UUID
+		r.table = "loan_repayment_schedule"
+		if err := lr.Scan(&r.id, &eid, &r.balance); err != nil {
+			lr.Close()
+			return nil, err
+		}
+		loanBy[eid] = append(loanBy[eid], r)
+	}
+	lr.Close()
+	fr, err := tx.Query(ctx, `SELECT id, employee_id, amount_paise - recovered_paise FROM finance_recoveries
+		WHERE company_id=$1 AND status='PENDING' AND amount_paise > recovered_paise AND (payroll_run_id IS NULL OR payroll_run_id IS NOT DISTINCT FROM $2) ORDER BY created_at`, cid, reserve)
+	if err != nil {
+		return nil, err
+	}
+	for fr.Next() {
+		var r lrow
+		var eid uuid.UUID
+		r.table = "finance_recoveries"
+		if err := fr.Scan(&r.id, &eid, &r.balance); err != nil {
+			fr.Close()
+			return nil, err
+		}
+		loanBy[eid] = append(loanBy[eid], r)
+	}
+	fr.Close()
+
 	statCache := map[string]engine.Statutory{}
 	regimeCache := map[string]engine.RegimeConfig{}
 
@@ -456,6 +499,9 @@ func (s *Service) compute(ctx context.Context, tx pgx.Tx, cid uuid.UUID, month, 
 		for _, r := range recBy[e.ID] {
 			in.Uniform += r.balance
 		}
+		for _, r := range loanBy[e.ID] {
+			in.Loan += r.balance
+		}
 		if net >= 0 {
 			in.ArrearsPaise = net
 		} else {
@@ -501,6 +547,24 @@ func (s *Service) compute(ctx context.Context, tx pgx.Tx, cid uuid.UUID, month, 
 				}
 				left -= take
 				if _, err := tx.Exec(ctx, `UPDATE inv_salary_recoveries SET reserved_paise=$2::bigint, payroll_run_id=CASE WHEN $2::bigint > 0 THEN $3::uuid ELSE NULL END WHERE id=$1`, r.id, take, *reserve); err != nil {
+					return nil, err
+				}
+			}
+		}
+		if reserve != nil {
+			var left int64
+			for _, l := range res.Lines {
+				if l.Code == "LOAN_DED" {
+					left = l.Amount
+				}
+			}
+			for _, r := range loanBy[e.ID] {
+				take := r.balance
+				if take > left {
+					take = left
+				}
+				left -= take
+				if _, err := tx.Exec(ctx, `UPDATE `+r.table+` SET reserved_paise=$2::bigint, payroll_run_id=CASE WHEN $2::bigint > 0 THEN $3::uuid ELSE NULL END WHERE id=$1`, r.id, take, *reserve); err != nil {
 					return nil, err
 				}
 			}

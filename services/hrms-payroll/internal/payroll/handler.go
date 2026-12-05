@@ -67,6 +67,8 @@ func (h *Handler) Routes(rg *gin.RouterGroup, mw *middleware.Auth) {
 	e.GET("/my-payslips/:id/pdf", h.myPayslipPDF)
 	e.GET("/my-tax-declaration", h.myDecl)
 	e.POST("/my-tax-declaration", h.submitDecl)
+
+	h.FinanceRoutes(rg, mw)
 }
 
 func pid(c *gin.Context, name string) (uuid.UUID, bool) {
