@@ -395,8 +395,8 @@ func (s *Service) List(ctx context.Context, p middleware.Principal, lp ListParam
 	if lp.Page < 1 {
 		lp.Page = 1
 	}
-	if lp.Size < 1 || lp.Size > 100 {
-		lp.Size = 25
+	if lp.Size < 1 || lp.Size > httpx.MaxPageSize {
+		lp.Size = httpx.DefaultPageSize
 	}
 	args := db.ListEmployeeRowsParams{DepartmentID: lp.DepartmentID, SupervisorID: lp.SupervisorID,
 		PageSize: int32(lp.Size), PageOffset: int32((lp.Page - 1) * lp.Size)}

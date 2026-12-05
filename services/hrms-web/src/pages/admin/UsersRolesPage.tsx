@@ -24,7 +24,7 @@ function Users() {
   const [role, setRole] = useState(''); const [locked, setLocked] = useState(''); const [text, setText] = useState('')
   const [dlg, setDlg] = useState<{ kind: 'role' | 'reset' | 'totp'; u: AdminUser } | null>(null)
   const [newRole, setNewRole] = useState('EMPLOYEE'); const [temp, setTemp] = useState<string | null>(null)
-  const q = useQuery({ queryKey: ['admin', 'users', role, locked, text], queryFn: () => adminApi.users({ role: role || undefined, locked: locked === 'yes' || undefined, q: text || undefined, page_size: 200 }) })
+  const q = useQuery({ queryKey: ['admin', 'users', role, locked, text], queryFn: () => adminApi.users({ role: role || undefined, locked: locked === 'yes' || undefined, q: text || undefined, page_size: 100 }) })
   const done = (m: string) => { toast.success(m); void qc.invalidateQueries({ queryKey: ['admin'] }) }
   const setRoleM = useMutation({ mutationFn: () => adminApi.setRole(dlg!.u.id, newRole), onSuccess: () => { done('Role updated; the user was signed out'); setDlg(null) }, onError: toast.error })
   const unlock = useMutation({ mutationFn: (id: string) => adminApi.unlock(id), onSuccess: () => done('Account unlocked'), onError: toast.error })

@@ -92,8 +92,11 @@ func (h *Handler) step2(c *gin.Context) {
 }
 
 func (h *Handler) list(c *gin.Context) {
-	limit := clampInt(c.Query("limit"), 1, 100, 25)
-	offset := clampInt(c.Query("offset"), 0, 1_000_000, 0)
+	limit, offset, perr := pageLimitOffset(c)
+	if perr != nil {
+		httpx.Fail(c, perr)
+		return
+	}
 	out, err := h.Svc.List(c.Request.Context(), middleware.PrincipalFrom(c), c.Query("status"), int32(limit), int32(offset))
 	if err != nil {
 		httpx.Fail(c, err)
@@ -166,4 +169,24 @@ func clampInt(s string, lo, hi, def int) int {
 		return def
 	}
 	return max(lo, min(hi, n))
+}
+
+// pageLimitOffset reads limit (default 20, capped at 100) and offset (default 0); malformed or negative values are rejected.
+func pageLimitOffset(c *gin.Context) (limit, offset int, err error) {
+	limit, offset = httpx.DefaultPageSize, 0
+	if raw := c.Query("limit"); raw != "" {
+		n, e := strconv.Atoi(raw)
+		if e != nil || n < 1 {
+			return 0, 0, httpx.BadRequest("limit must be a positive whole number")
+		}
+		limit = min(n, httpx.MaxPageSize)
+	}
+	if raw := c.Query("offset"); raw != "" {
+		n, e := strconv.Atoi(raw)
+		if e != nil || n < 0 {
+			return 0, 0, httpx.BadRequest("offset must be zero or a positive whole number")
+		}
+		offset = min(n, 1_000_000)
+	}
+	return
 }

@@ -4,13 +4,20 @@ package httpx
 
 import (
 	"errors"
+	"strconv"
 	"log/slog"
 	"net/http"
 	"net/netip"
 
 	"github.com/gin-gonic/gin"
+	"github.com/gin-gonic/gin/binding"
 	"github.com/go-playground/validator/v10"
 )
+
+func init() {
+	// Reject JSON bodies carrying fields the endpoint does not define (mass-assignment guard).
+	binding.EnableDecoderDisallowUnknownFields = true
+}
 
 type Code string
 
@@ -148,3 +155,36 @@ func ClientIP(c *gin.Context) *netip.Addr {
 }
 
 func ClaimsKey() string { return claimsKey }
+
+// Pagination limits shared by every list endpoint.
+const (
+	DefaultPageSize = 20
+	MaxPageSize     = 100
+)
+
+// PageParams reads page and page_size from the query string. Missing values take the defaults
+// (page 1, 20 rows); a size above MaxPageSize is capped; non-numeric, zero or negative values
+// are rejected with 400.
+func PageParams(c *gin.Context) (page, size int, err error) {
+	page, size = 1, DefaultPageSize
+	read := func(key string, dst *int, max int) error {
+		raw := c.Query(key)
+		if raw == "" {
+			return nil
+		}
+		n, e := strconv.Atoi(raw)
+		if e != nil || n < 1 {
+			return BadRequest(key + " must be a positive whole number")
+		}
+		if n > max {
+			n = max
+		}
+		*dst = n
+		return nil
+	}
+	if err = read("page", &page, 1_000_000); err != nil {
+		return
+	}
+	err = read("page_size", &size, MaxPageSize)
+	return
+}

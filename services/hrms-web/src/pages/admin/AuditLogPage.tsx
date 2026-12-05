@@ -22,7 +22,7 @@ export function AuditLogPage() {
   const [sel, setSel] = useState<AuditRow | null>(null)
   const set = (p: Partial<typeof f>) => { setF({ ...f, ...p }); setPage(1) }
   const facets = useQuery({ queryKey: ['admin', 'audit-facets'], queryFn: adminApi.auditFacets })
-  const users = useQuery({ queryKey: ['admin', 'users', '', '', ''], queryFn: () => adminApi.users({ page_size: 200 }) })
+  const users = useQuery({ queryKey: ['admin', 'users', '', '', ''], queryFn: () => adminApi.users({ page_size: 100 }) })
   const q = useQuery({ queryKey: ['admin', 'audit', f, page], queryFn: () => adminApi.audit({ from_date: f.from || undefined, to_date: f.to || undefined, actor_user_id: f.actor || undefined,
     entity_type: f.entity || undefined, action: f.action || undefined, q: f.q || undefined, page, page_size: PAGE }), placeholderData: (p) => p })
   const total = q.data?.total ?? 0

@@ -51,6 +51,8 @@ type HTTP struct {
 	IdleTimeout       time.Duration
 	ShutdownTimeout   time.Duration
 	MaxBodyBytes      int64
+	// MaxUploadBytes bounds multipart bodies (file plus framing); JSON bodies use MaxBodyBytes.
+	MaxUploadBytes    int64
 	CORSOrigins       []string
 	TrustedProxies    []string
 }
@@ -221,7 +223,8 @@ func loadWith(get func(string) string, edge bool) (*Config, error) {
 		WriteTimeout:      dur("HTTP_WRITE_TIMEOUT", 60*time.Second),
 		IdleTimeout:       dur("HTTP_IDLE_TIMEOUT", 120*time.Second),
 		ShutdownTimeout:   dur("HTTP_SHUTDOWN_TIMEOUT", 20*time.Second),
-		MaxBodyBytes:      int64(integer("HTTP_MAX_BODY_BYTES", 8<<20)),
+		MaxBodyBytes:      int64(integer("HTTP_MAX_BODY_BYTES", 1<<20)),
+		MaxUploadBytes:    int64(integer("HTTP_MAX_UPLOAD_BYTES", 5<<20+512<<10)),
 		CORSOrigins:       list("CORS_ALLOWED_ORIGINS", nil),
 		TrustedProxies:    list("TRUSTED_PROXIES", nil),
 	}
@@ -350,8 +353,8 @@ func (c *Config) validate(errs *[]error) {
 	if c.HTTP.MaxBodyBytes < 1<<10 {
 		add("HTTP_MAX_BODY_BYTES too small")
 	}
-	if c.Onboarding.MaxCertBytes > c.HTTP.MaxBodyBytes {
-		add("GST_CERT_MAX_BYTES must not exceed HTTP_MAX_BODY_BYTES")
+	if c.Onboarding.MaxCertBytes > c.HTTP.MaxUploadBytes {
+		add("GST_CERT_MAX_BYTES must not exceed HTTP_MAX_UPLOAD_BYTES")
 	}
 	if (c.Bootstrap.PlatformAdminEmail == "") != (c.Bootstrap.PlatformAdminPassword == "") {
 		add("BOOTSTRAP_PLATFORM_ADMIN_EMAIL and BOOTSTRAP_PLATFORM_ADMIN_PASSWORD must be set together")

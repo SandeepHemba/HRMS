@@ -69,8 +69,8 @@ func page(p, s int) (int, int) {
 	if p < 1 {
 		p = 1
 	}
-	if s < 1 || s > 200 {
-		s = 50
+	if s < 1 || s > httpx.MaxPageSize {
+		s = httpx.DefaultPageSize
 	}
 	return p, s
 }

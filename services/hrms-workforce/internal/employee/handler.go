@@ -2,7 +2,6 @@ package employee
 
 import (
 	"net/http"
-	"strconv"
 
 	"github.com/gin-gonic/gin"
 	"github.com/google/uuid"
@@ -60,8 +59,11 @@ func (h *Handler) list(c *gin.Context) {
 	if !ok {
 		return
 	}
-	page, _ := strconv.Atoi(c.Query("page"))
-	size, _ := strconv.Atoi(c.Query("page_size"))
+	page, size, perr := httpx.PageParams(c)
+	if perr != nil {
+		httpx.Fail(c, perr)
+		return
+	}
 	out, err := h.Svc.List(c.Request.Context(), middleware.PrincipalFrom(c), ListParams{
 		Status: c.Query("status"), DepartmentID: dep, SupervisorID: sup, Q: c.Query("q"), Page: page, Size: size})
 	if err != nil {

@@ -2,7 +2,6 @@ package admin
 
 import (
 	"net/http"
-	"strconv"
 	"time"
 
 	"github.com/gin-gonic/gin"
@@ -37,8 +36,11 @@ func pid(c *gin.Context) (uuid.UUID, bool) {
 }
 
 func (h *Handler) users(c *gin.Context) {
-	pg, _ := strconv.Atoi(c.Query("page"))
-	sz, _ := strconv.Atoi(c.Query("page_size"))
+	pg, sz, perr := httpx.PageParams(c)
+	if perr != nil {
+		httpx.Fail(c, perr)
+		return
+	}
 	out, err := h.Svc.ListUsers(c.Request.Context(), middleware.PrincipalFrom(c), UserFilter{Q: c.Query("q"), Role: c.Query("role"), Status: c.Query("status"),
 		Locked: c.Query("locked") == "true", Page: pg, Size: sz})
 	respond(c, http.StatusOK, out, err)
@@ -147,8 +149,11 @@ func (h *Handler) audit(c *gin.Context) {
 		}
 		actor = &id
 	}
-	pg, _ := strconv.Atoi(c.Query("page"))
-	sz, _ := strconv.Atoi(c.Query("page_size"))
+	pg, sz, perr := httpx.PageParams(c)
+	if perr != nil {
+		httpx.Fail(c, perr)
+		return
+	}
 	out, err := h.Svc.AuditLogs(c.Request.Context(), middleware.PrincipalFrom(c), AuditFilter{From: from, To: to, ActorID: actor, EntityType: c.Query("entity_type"),
 		Action: c.Query("action"), EntID: c.Query("entity_id"), Q: c.Query("q"), Page: pg, Size: sz})
 	respond(c, http.StatusOK, out, err)

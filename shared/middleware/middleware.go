@@ -145,9 +145,14 @@ func CORS(origins []string) gin.HandlerFunc {
 	}
 }
 
-// BodyLimit caps request bodies; oversize bodies fail with 413 when read.
-func BodyLimit(max int64) gin.HandlerFunc {
+// BodyLimit caps request bodies; oversize bodies fail with 413 when read. JSON and other
+// bodies use max; multipart (file upload) bodies use the larger uploadMax.
+func BodyLimit(max, uploadMax int64) gin.HandlerFunc {
 	return func(c *gin.Context) {
+		max := max
+		if strings.HasPrefix(strings.ToLower(c.GetHeader("Content-Type")), "multipart/form-data") && uploadMax > max {
+			max = uploadMax
+		}
 		if c.Request.ContentLength > max {
 			httpx.Fail(c, httpx.New(http.StatusRequestEntityTooLarge, httpx.CodeTooLarge, "request body too large"))
 			return
