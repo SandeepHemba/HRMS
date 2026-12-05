@@ -22,6 +22,11 @@ import { PlatformDashboard } from '@/pages/platform/PlatformDashboard'
 import { ApprovalsPage } from '@/pages/shared/ApprovalsPage'
 import { ProfilePage } from '@/pages/shared/ProfilePage'
 import { TeamAttendancePage } from '@/pages/shared/TeamAttendancePage'
+import { PayrollSetupPage } from '@/pages/payroll/PayrollSetupPage'
+import { SalaryFixationPage } from '@/pages/payroll/SalaryFixationPage'
+import { PayrollRunsPage, RunDetailPage } from '@/pages/payroll/PayrollRunsPage'
+import { TdsQueuePage } from '@/pages/payroll/TdsQueuePage'
+import { MyPayslipsPage, MySalaryPage } from '@/pages/payroll/MyPayrollPages'
 import { TeamPage } from '@/pages/supervisor/TeamPage'
 
 function Home() {
@@ -61,6 +66,11 @@ export function App() {
           <Route path="/admin/attendance" element={<TeamAttendancePage title="Attendance" />} />
           <Route path="/admin/approvals" element={<ApprovalsPage />} />
           <Route path="/admin/leave-types" element={<LeaveTypesPage />} />
+          <Route path="/admin/payroll/setup" element={<PayrollSetupPage />} />
+          <Route path="/admin/payroll/salary" element={<SalaryFixationPage />} />
+          <Route path="/admin/payroll/runs" element={<PayrollRunsPage />} />
+          <Route path="/admin/payroll/runs/:id" element={<RunDetailPage />} />
+          <Route path="/admin/payroll/tds" element={<TdsQueuePage />} />
         </Route>
 
         <Route element={<RoleGuard roles={['SUPERVISOR']} />}>
@@ -76,6 +86,8 @@ export function App() {
           <Route path="/employee/attendance" element={<MyAttendancePage />} />
           <Route path="/employee/leave" element={<MyLeavePage />} />
           <Route path="/employee/profile" element={<ProfilePage self />} />
+          <Route path="/employee/payslips" element={<MyPayslipsPage />} />
+          <Route path="/employee/salary" element={<MySalaryPage />} />
         </Route>
       </Route>
 

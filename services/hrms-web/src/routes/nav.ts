@@ -1,6 +1,6 @@
 import {
   Building2, CalendarCheck, CalendarDays, CalendarRange, ClipboardCheck, ClipboardList, Clock, FileCheck2, Fingerprint, LayoutDashboard,
-  MapPin, Network, Settings2, ShieldCheck, Timer, UserCog, UserRound, Users, Briefcase, type LucideIcon,
+  MapPin, Network, Settings2, ShieldCheck, Timer, UserCog, UserRound, Users, Briefcase, Banknote, Calculator, ReceiptText, Wallet, type LucideIcon,
 } from 'lucide-react'
 import type { Role } from '@/lib/api/types'
 
@@ -9,6 +9,8 @@ export interface NavItem { label: string; to?: string; icon: LucideIcon; childre
 const employeeSelf: NavItem[] = [
   { label: 'My Attendance', to: '/employee/attendance', icon: Fingerprint },
   { label: 'My Leave', to: '/employee/leave', icon: CalendarDays },
+  { label: 'My Payslips', to: '/employee/payslips', icon: ReceiptText },
+  { label: 'My Salary & Tax', to: '/employee/salary', icon: Wallet },
   { label: 'My Profile', to: '/employee/profile', icon: UserRound },
 ]
 
@@ -33,6 +35,12 @@ const NAV: Record<Role, NavItem[]> = {
     { label: 'Attendance', to: '/admin/attendance', icon: ClipboardList },
     { label: 'Approvals', to: '/admin/approvals', icon: FileCheck2 },
     { label: 'Leave Types', to: '/admin/leave-types', icon: CalendarCheck },
+    { label: 'Payroll', icon: Banknote, children: [
+      { label: 'Setup', to: '/admin/payroll/setup', icon: Settings2 },
+      { label: 'Salary Fixation', to: '/admin/payroll/salary', icon: Wallet },
+      { label: 'Payroll Runs', to: '/admin/payroll/runs', icon: Calculator },
+      { label: 'TDS Declarations', to: '/admin/payroll/tds', icon: FileCheck2 },
+    ] },
   ],
   SUPERVISOR: [
     { label: 'Dashboard', to: '/supervisor', icon: LayoutDashboard },
@@ -42,6 +50,8 @@ const NAV: Record<Role, NavItem[]> = {
     { label: 'Self Service', icon: UserCog, children: [
       { label: 'My Attendance', to: '/employee/attendance', icon: Timer },
       { label: 'My Leave', to: '/employee/leave', icon: CalendarDays },
+      { label: 'My Payslips', to: '/employee/payslips', icon: ReceiptText },
+      { label: 'My Salary & Tax', to: '/employee/salary', icon: Wallet },
       { label: 'My Profile', to: '/employee/profile', icon: UserRound },
     ] },
   ],

@@ -1,0 +1,79 @@
+import { sessionStore } from '@/lib/auth/session'
+import { ApiError } from './errors'
+import { http } from './client'
+
+export interface Settings { id: string; location_id: string | null; days_basis: string; rounding_mode: string; attendance_cutoff_day: number; default_tax_regime: 'NEW' | 'OLD'; ot_multiplier_bp: number }
+export interface Head {
+  id: string; code: string; name: string; head_type: 'EARNING' | 'DEDUCTION' | 'EMPLOYER_CONTRIBUTION'; calculation_type: 'FIXED' | 'PERCENTAGE_OF_HEAD' | 'FORMULA' | 'STATUTORY'
+  formula_expression: string | null; is_taxable: boolean; is_pf_wage: boolean; is_esi_wage: boolean; is_pt_wage: boolean; rounding_mode: string | null
+  display_order: number; is_system: boolean; is_active: boolean
+}
+export interface HeadInput { code?: string; name: string; head_type: string; calculation_type: string; formula_expression?: string | null; is_taxable?: boolean; is_pf_wage?: boolean; is_esi_wage?: boolean; is_pt_wage?: boolean; rounding_mode?: string | null; display_order?: number; is_active?: boolean }
+export interface FormulaCheck { valid: boolean; error?: string; references: string[]; unknown_heads: string[]; result_paise?: number }
+export interface Statutory { id: string; config_type: string; state_code: string; area_code: string; effective_from: string; effective_to: string | null; rules_json: unknown }
+export interface Slab { id: string; financial_year: string; regime: 'NEW' | 'OLD'; from_paise: number; to_paise: number | null; rate_bp: number }
+export interface TaxParams { financial_year: string; regime: 'NEW' | 'OLD'; std_deduction_paise: number; rebate_limit_paise: number; rebate_max_paise: number; marginal_relief: boolean; cess_bp: number }
+export interface Line { code: string; name: string; type: 'EARNING' | 'DEDUCTION' | 'EMPLOYER_CONTRIBUTION' | string; amount_paise: number; note?: string }
+export interface Component { head_id?: string; head_code: string; head_name?: string; amount_paise: number; formula_override?: string | null }
+export interface Structure { id: string; effective_from: string; effective_to: string | null; annual_ctc_paise: number; monthly_gross_paise: number; monthly_net_paise: number; note: string | null; components?: Component[] }
+export interface Preview { monthly_gross_paise: number; monthly_deductions_paise: number; monthly_net_paise: number; employer_contribution_paise: number; annual_ctc_paise: number; lines: Line[]; warnings: string[] }
+export interface StructureDoc { employee_id: string; current: Structure | null; history: Structure[]; preview?: Preview }
+export interface Profile { employee_id: string; pan: string | null; uan: string | null; esic_no: string | null; state_code: string | null; bank_name: string | null; bank_account_last4: string | null; ifsc: string | null }
+export interface DeclDoc { sec_80c_paise: number; sec_80d_paise: number; nps_80ccd1b_paise: number; hra_rent_annual_paise: number; hra_metro: boolean; other_paise: number; hra_exemption_paise?: number }
+export interface Decl { id: string; employee_id: string; emp_code?: string; employee_name?: string; financial_year: string; regime: 'NEW' | 'OLD'; declarations: DeclDoc; verified: DeclDoc; declared_total_paise: number; verified_total_paise: number; verification_status: 'PENDING' | 'VERIFIED' | 'REJECTED'; remarks: string | null; updated_at: string }
+export interface Projection { regime: string; annual_taxable_gross_paise: number; taxable_income_paise: number; annual_tax_paise: number; monthly_tds_paise: number }
+export interface MyDecl { financial_year: string; declaration: Decl | null; projection: Projection[]; has_structure: boolean }
+export interface Run { id: string; pay_month: number; pay_year: number; cutoff_start_date: string; cutoff_end_date: string; status: 'DRAFT' | 'PROCESSED' | 'LOCKED' | 'PAID'; total_employees: number; total_gross_paise: number; total_deductions_paise: number; total_net_paise: number; processed_at: string | null; locked_at: string | null; paid_at: string | null }
+export interface RunItem { id: string | null; employee_id: string; emp_code: string; employee_name: string; paid_days: number; lop_days: number; overtime_minutes: number; basis_days: number; gross_paise: number; total_deductions_paise: number; net_paise: number; tds_paise: number; employer_cost_paise: number; arrears_net_paise: number; status: string; has_payslip: boolean; warnings: string[]; lines?: Line[] }
+export interface RunDetail { run: Run | null; cutoff_start_date: string; cutoff_end_date: string; items: RunItem[]; skipped: { employee_id: string; emp_code: string; employee_name: string; reason: string }[]; totals: { employees: number; gross_paise: number; deductions_paise: number; net_paise: number; tds_paise: number; employer_cost_paise: number } }
+export interface Arrear { id: string; employee_id: string; emp_code: string; employee_name: string; kind: string; source_month: number; source_year: number; reason: string; lop_delta: number; delta_paise: number; status: string }
+export interface Payslip { id: string; pay_month: number; pay_year: number; paid_days: number; lop_days: number; gross_paise: number; total_deductions_paise: number; net_paise: number; has_pdf: boolean; lines?: Line[] }
+
+const A = '/admin/payroll'
+export const payrollApi = {
+  settings: () => http.get<{ items: Settings[] }>(`${A}/settings`),
+  putSettings: (b: Partial<Settings>) => http.put<Settings>(`${A}/settings`, b),
+  heads: () => http.get<{ items: Head[] }>(`${A}/heads`),
+  createHead: (b: HeadInput) => http.post<Head>(`${A}/heads`, b),
+  updateHead: (id: string, b: HeadInput) => http.put<Head>(`${A}/heads/${id}`, b),
+  deleteHead: (id: string) => http.del<void>(`${A}/heads/${id}`),
+  validate: (expression: string, sample?: Record<string, number>) => http.post<FormulaCheck>(`${A}/heads/validate-formula`, { expression, sample }),
+  statutory: () => http.get<{ items: Statutory[] }>(`${A}/statutory`),
+  createStatutory: (b: unknown) => http.post<Statutory>(`${A}/statutory`, b),
+  updateStatutory: (id: string, b: unknown) => http.put<Statutory>(`${A}/statutory/${id}`, b),
+  taxSlabs: (financial_year?: string) => http.get<{ params: TaxParams[]; slabs: Slab[] }>(`${A}/tax-slabs`, { financial_year }),
+  putParams: (b: TaxParams) => http.put<TaxParams>(`${A}/tax-params`, b),
+  updateSlab: (id: string, b: Partial<Slab>) => http.put<Slab>(`${A}/tax-slabs/${id}`, b),
+  structure: (emp: string) => http.get<StructureDoc>(`${A}/employees/${emp}/structure`),
+  previewStructure: (emp: string, b: unknown) => http.post<StructureDoc>(`${A}/employees/${emp}/structure/preview`, b),
+  assignStructure: (emp: string, b: unknown) => http.post<StructureDoc>(`${A}/employees/${emp}/structure`, b),
+  profile: (emp: string) => http.get<Profile>(`${A}/employees/${emp}/profile`),
+  putProfile: (emp: string, b: unknown) => http.put<Profile>(`${A}/employees/${emp}/profile`, b),
+  decls: (q: { status?: string; financial_year?: string }) => http.get<{ items: Decl[] }>(`${A}/tds-declarations`, q),
+  verifyDecl: (id: string, b: { status: 'VERIFIED' | 'REJECTED'; remarks?: string; verified?: DeclDoc }) => http.post<Decl>(`${A}/tds-declarations/${id}/verify`, b),
+  previewRun: (month: number, year: number) => http.post<RunDetail>(`${A}/runs/preview`, { month, year }, { query: { lines: true } }),
+  runs: () => http.get<{ items: Run[] }>(`${A}/runs`),
+  createRun: (month: number, year: number) => http.post<RunDetail>(`${A}/runs`, { month, year }),
+  run: (id: string) => http.get<RunDetail>(`${A}/runs/${id}`, { lines: true }),
+  action: (id: string, a: 'process' | 'lock' | 'mark-paid') => http.post<RunDetail>(`${A}/runs/${id}/${a}`, {}),
+  arrears: (status?: string) => http.get<{ items: Arrear[] }>(`${A}/arrears`, { status }),
+  myStructure: () => http.get<StructureDoc>('/payroll/my-structure'),
+  myPayslips: () => http.get<{ items: Payslip[] }>('/payroll/my-payslips'),
+  myPayslip: (id: string) => http.get<Payslip>(`/payroll/my-payslips/${id}`),
+  myPayslipPdf: (id: string) => http.get<{ url: string; expires_at: string; filename: string }>(`/payroll/my-payslips/${id}/pdf`),
+  myDecl: () => http.get<MyDecl>('/payroll/my-tax-declaration'),
+  submitDecl: (b: { regime: string; declarations: DeclDoc }) => http.post<Decl>('/payroll/my-tax-declaration', b),
+}
+
+/** Authenticated file download (the exports need the bearer token, so a plain link will not do). */
+export async function downloadExport(runId: string, type: 'register' | 'statutory' | 'tds-24q', format: 'csv' | 'xlsx') {
+  const base = `${(import.meta.env.VITE_API_BASE_URL as string | undefined)?.replace(/\/$/, '') ?? ''}/api/v1`
+  const res = await fetch(`${base}${A}/runs/${runId}/export/${type}?format=${format}`, { headers: { Authorization: `Bearer ${sessionStore.access}` } })
+  if (!res.ok) throw ApiError.from(res.status, await res.json().catch(() => undefined))
+  const blob = await res.blob()
+  const a = document.createElement('a')
+  a.href = URL.createObjectURL(blob)
+  a.download = `${type}.${format}`
+  a.click()
+  setTimeout(() => URL.revokeObjectURL(a.href), 2000)
+}

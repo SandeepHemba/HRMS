@@ -1,0 +1,108 @@
+import { useMutation, useQuery, useQueryClient } from '@tanstack/react-query'
+import type { ColumnDef } from '@tanstack/react-table'
+import { Download, Eye } from 'lucide-react'
+import { useState } from 'react'
+import { Link, useNavigate, useParams } from 'react-router-dom'
+import { DataTable } from '@/components/data/DataTable'
+import { PageHeader } from '@/components/layout/PageHeader'
+import { StatusBadge } from '@/components/ui/Badge'
+import { Button, IconButton } from '@/components/ui/Button'
+import { Card, CardBody } from '@/components/ui/Card'
+import { ConfirmDialog } from '@/components/ui/ConfirmDialog'
+import { DropdownMenu } from '@/components/ui/DropdownMenu'
+import { Modal } from '@/components/ui/Modal'
+import { Select } from '@/components/ui/Select'
+import { PageLoader } from '@/components/ui/Skeleton'
+import { useToast } from '@/components/ui/Toast'
+import { downloadExport, payrollApi, type Run, type RunDetail, type RunItem } from '@/lib/api/payroll'
+import { fmtDateTime } from '@/lib/format'
+import { fmtPaise, MONTHS, monthLabel } from '@/lib/money'
+import { LinesTable } from './SalaryFixationPage'
+
+const Stat = ({ l, v }: { l: string; v: string }) => (<div><div className="text-caption text-ink-muted">{l}</div><div className="text-h6 tabular-nums">{v}</div></div>)
+
+function Wizard({ onClose }: { onClose: () => void }) {
+  const nav = useNavigate(); const toast = useToast(); const qc = useQueryClient()
+  const now = new Date()
+  const [month, setMonth] = useState(now.getMonth() === 0 ? 12 : now.getMonth())
+  const [year, setYear] = useState(now.getMonth() === 0 ? now.getFullYear() - 1 : now.getFullYear())
+  const [step, setStep] = useState(1)
+  const [pv, setPv] = useState<RunDetail | null>(null)
+  const preview = useMutation({ mutationFn: () => payrollApi.previewRun(month, year), onSuccess: (d) => { setPv(d); setStep(2) }, onError: toast.error })
+  const create = useMutation({ mutationFn: () => payrollApi.createRun(month, year), onSuccess: (d) => { toast.success('Draft run created'); void qc.invalidateQueries({ queryKey: ['payroll', 'runs'] }); nav(`/admin/payroll/runs/${d.run!.id}`) }, onError: toast.error })
+  const warn = pv?.items.filter((i) => i.warnings.length > 0).length ?? 0
+  return (
+    <Modal open onClose={onClose} size="lg" title={`New payroll run · step ${step} of 2`}
+      footer={step === 1 ? <><Button variant="text" onClick={onClose}>Cancel</Button><Button loading={preview.isPending} onClick={() => preview.mutate()}>Preview</Button></>
+        : <><Button variant="text" onClick={() => setStep(1)}>Back</Button><Button loading={create.isPending} disabled={!pv?.items.length} onClick={() => create.mutate()}>Create draft run</Button></>}>
+      {step === 1 && (<div className="grid gap-4 sm:grid-cols-2">
+        <Select label="Month" placeholder={null} value={String(month)} onChange={(e) => setMonth(Number(e.target.value))} options={MONTHS.map((m, i) => ({ value: String(i + 1), label: m }))} />
+        <Select label="Year" placeholder={null} value={String(year)} onChange={(e) => setYear(Number(e.target.value))} options={[year - 1, year, year + 1].map((y) => ({ value: String(y), label: String(y) }))} />
+        <p className="sm:col-span-2 text-small text-ink-muted">The preview calculates everyone but saves nothing. Attendance is read up to the company cut-off day.</p></div>)}
+      {step === 2 && pv && (<div className="space-y-3">
+        <p className="text-small">{monthLabel(month, year)} · attendance {pv.cutoff_start_date} to {pv.cutoff_end_date}</p>
+        <div className="grid grid-cols-2 gap-3 sm:grid-cols-4"><Stat l="Employees" v={String(pv.totals.employees)} /><Stat l="Gross" v={fmtPaise(pv.totals.gross_paise)} /><Stat l="Net pay" v={fmtPaise(pv.totals.net_paise)} /><Stat l="TDS" v={fmtPaise(pv.totals.tds_paise)} /></div>
+        {warn > 0 && <p role="alert" className="text-small text-warning">{warn} employee(s) have warnings; review them in the run after creating it.</p>}
+        {pv.skipped.length > 0 && (<div role="status" className="rounded border border-line-soft p-3 text-small"><strong>Skipped ({pv.skipped.length})</strong><ul className="mt-1 list-disc pl-5">{pv.skipped.map((s) => <li key={s.employee_id}>{s.emp_code} {s.employee_name}: {s.reason}</li>)}</ul></div>)}
+      </div>)}
+    </Modal>
+  )
+}
+
+export function PayrollRunsPage() {
+  const q = useQuery({ queryKey: ['payroll', 'runs'], queryFn: payrollApi.runs })
+  const [wiz, setWiz] = useState(false)
+  const cols: ColumnDef<Run, any>[] = [
+    { id: 'period', header: 'Period', accessorFn: (r) => monthLabel(r.pay_month, r.pay_year), cell: (c) => <Link className="text-primary underline" to={`/admin/payroll/runs/${c.row.original.id}`}>{c.getValue<string>()}</Link> },
+    { accessorKey: 'status', header: 'Status', cell: (c) => <StatusBadge status={c.getValue<string>()} /> },
+    { accessorKey: 'total_employees', header: 'Employees' },
+    { accessorKey: 'total_gross_paise', header: 'Gross', cell: (c) => fmtPaise(c.getValue<number>()), meta: { exportValue: (r: Run) => r.total_gross_paise / 100 } },
+    { accessorKey: 'total_net_paise', header: 'Net', cell: (c) => fmtPaise(c.getValue<number>()), meta: { exportValue: (r: Run) => r.total_net_paise / 100 } },
+  ]
+  return (<>
+    <PageHeader title="Payroll Runs" crumbs={[{ label: 'Payroll' }]} actions={<Button onClick={() => setWiz(true)}>New run</Button>} />
+    <DataTable<Run> columns={cols} data={q.data?.items ?? []} loading={q.isLoading} getRowId={(r) => r.id} exportName="Payroll runs"
+      rowActions={(r) => <Link to={`/admin/payroll/runs/${r.id}`} aria-label={`Open ${monthLabel(r.pay_month, r.pay_year)}`}><IconButton label="Open run"><Eye className="size-4" /></IconButton></Link>} />
+    {wiz && <Wizard onClose={() => setWiz(false)} />}
+  </>)
+}
+
+export function RunDetailPage() {
+  const { id = '' } = useParams()
+  const qc = useQueryClient(); const toast = useToast()
+  const q = useQuery({ queryKey: ['payroll', 'run', id], queryFn: () => payrollApi.run(id) })
+  const [confirm, setConfirm] = useState<'process' | 'lock' | 'mark-paid' | null>(null)
+  const [item, setItem] = useState<RunItem | null>(null)
+  const act = useMutation({ mutationFn: (a: 'process' | 'lock' | 'mark-paid') => payrollApi.action(id, a),
+    onSuccess: () => { toast.success('Run updated'); setConfirm(null); void qc.invalidateQueries({ queryKey: ['payroll'] }) }, onError: (e) => { toast.error(e); setConfirm(null) } })
+  const dl = (t: 'register' | 'statutory' | 'tds-24q', f: 'csv' | 'xlsx') => downloadExport(id, t, f).catch(toast.error)
+  if (q.isLoading || !q.data?.run) return <PageLoader />
+  const { run, items, totals } = q.data
+  const label = monthLabel(run.pay_month, run.pay_year)
+  const text = { process: ['Process this run?', 'Recalculates everyone and freezes attendance for the period.', 'Process'], lock: ['Lock this run?', 'Payslips are generated and emailed, and the figures can no longer change.', 'Lock'], 'mark-paid': ['Mark as paid?', 'Confirms the salaries have been disbursed.', 'Mark paid'] } as const
+  const cols: ColumnDef<RunItem, any>[] = [
+    { accessorKey: 'emp_code', header: 'ID', meta: { filter: 'text' } }, { accessorKey: 'employee_name', header: 'Name', meta: { filter: 'text' } },
+    { accessorKey: 'paid_days', header: 'Paid days' }, { accessorKey: 'lop_days', header: 'LOP' },
+    ...(['gross_paise', 'total_deductions_paise', 'tds_paise', 'net_paise'] as const).map((k) => ({ accessorKey: k, header: { gross_paise: 'Gross', total_deductions_paise: 'Deductions', tds_paise: 'TDS', net_paise: 'Net' }[k], cell: (c: any) => fmtPaise(c.getValue()), meta: { exportValue: (r: RunItem) => r[k] / 100 } })),
+    { id: 'warn', header: 'Warnings', accessorFn: (r) => r.warnings.join('; ') || '—' },
+  ]
+  return (<>
+    <PageHeader title={`Payroll · ${label}`} crumbs={[{ label: 'Payroll' }, { label: 'Runs', to: '/admin/payroll/runs' }]}
+      actions={<div className="flex flex-wrap gap-2">
+        <DropdownMenu trigger={({ toggle }) => <Button variant="outlined" icon={<Download className="size-4" />} onClick={toggle}>Reports</Button>} items={(['register', 'statutory', 'tds-24q'] as const).flatMap((t) => (['csv', 'xlsx'] as const).map((f) => ({ label: `${t} (.${f})`, onSelect: () => void dl(t, f) })))} />
+        {run.status === 'DRAFT' && <Button onClick={() => setConfirm('process')}>Process</Button>}
+        {run.status === 'PROCESSED' && <><Button variant="outlined" onClick={() => setConfirm('process')}>Re-process</Button><Button onClick={() => setConfirm('lock')}>Lock</Button></>}
+        {run.status === 'LOCKED' && <Button onClick={() => setConfirm('mark-paid')}>Mark paid</Button>}</div>} />
+    <Card className="mb-4"><CardBody className="grid grid-cols-2 gap-4 sm:grid-cols-5"><div><div className="text-caption text-ink-muted">Status</div><StatusBadge status={run.status} /></div>
+      <Stat l="Employees" v={String(totals.employees)} /><Stat l="Gross" v={fmtPaise(totals.gross_paise)} /><Stat l="Net pay" v={fmtPaise(totals.net_paise)} /><Stat l="Employer cost" v={fmtPaise(totals.employer_cost_paise)} /></CardBody></Card>
+    <p className="mb-3 text-small text-ink-muted">Attendance {q.data.cutoff_start_date} to {q.data.cutoff_end_date}{run.processed_at && ` · processed ${fmtDateTime(run.processed_at)}`}{run.locked_at && ` · locked ${fmtDateTime(run.locked_at)}`}</p>
+    <DataTable<RunItem> columns={cols} data={items} getRowId={(r) => r.employee_id} exportName={`Payroll ${label}`}
+      rowActions={(r) => <IconButton label={`View breakup for ${r.employee_name}`} onClick={() => setItem(r)}><Eye className="size-4" /></IconButton>} />
+    <Modal open={!!item} onClose={() => setItem(null)} title={item ? `${item.employee_name} · ${item.emp_code}` : ''}>
+      {item && <><p className="mb-2 text-small text-ink-muted">Paid {item.paid_days} of {item.basis_days} days · LOP {item.lop_days}{item.overtime_minutes > 0 && ` · OT ${Math.floor(item.overtime_minutes / 60)}h ${item.overtime_minutes % 60}m`}</p>
+        {item.warnings.map((w) => <p key={w} role="alert" className="text-small text-warning">{w}</p>)}<LinesTable lines={item.lines ?? []} />
+        <p className="mt-3 text-right text-h6">Net pay {fmtPaise(item.net_paise)}</p></>}
+    </Modal>
+    {confirm && <ConfirmDialog open title={text[confirm][0]} message={text[confirm][1]} confirmLabel={text[confirm][2]} loading={act.isPending} onCancel={() => setConfirm(null)} onConfirm={() => act.mutate(confirm)} />}
+  </>)
+}
