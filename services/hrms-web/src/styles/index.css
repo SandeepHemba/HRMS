@@ -1,0 +1,17 @@
+@import './tokens.css';
+@tailwind base;
+@tailwind components;
+@tailwind utilities;
+
+@layer base {
+  html { -webkit-font-smoothing: antialiased; text-size-adjust: 100%; }
+  body { @apply bg-page font-sans text-body text-ink m-0; }
+  #root { min-height: 100vh; }
+  * { scrollbar-width: thin; scrollbar-color: #c1c1c1 transparent; }
+  :focus-visible { outline: 2px solid var(--primary); outline-offset: 2px; }
+}
+
+@layer components {
+  .skeleton { @apply rounded bg-[length:800px_100%] animate-shimmer;
+    background-image: linear-gradient(90deg, #ececec 0%, #f6f6f6 40%, #ececec 80%); }
+}

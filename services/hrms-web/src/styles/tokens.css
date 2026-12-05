@@ -1,0 +1,23 @@
+/* Design tokens extracted from the reference UI. Tailwind reads the same values in
+   tailwind.config.ts; the CSS variables exist for the few places plain CSS is needed
+   (outlined-field notch, grid borders, scrollbars). */
+:root {
+  --primary: #9c7cc1;
+  --primary-dark: #8a68b1;
+  --primary-tint: #c6b3dd;
+  --primary-soft: #ede7f6;
+  --page: #f0f2f5;
+  --surface: #ffffff;
+  --text: #000000;
+  --text-muted: rgba(0, 0, 0, 0.6);
+  --text-faint: rgba(0, 0, 0, 0.38);
+  --outline: rgba(0, 0, 0, 0.23);
+  --danger: #d32f2f;
+  --radius: 4px;
+  --topbar-h: 56px;
+  --sidebar-w: 250px;
+  --sidebar-w-collapsed: 64px;
+  --field-h: 56px;
+  --ease: cubic-bezier(0.4, 0, 0.2, 1);
+  --field-bg: var(--surface); /* parents set this so the floating label notch matches their background */
+}

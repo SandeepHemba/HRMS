@@ -1,0 +1,119 @@
+// Wire types for the HRMS REST API (mirrors the Go view structs).
+
+export type Role = 'PLATFORM_ADMIN' | 'COMPANY_ADMIN' | 'SUPERVISOR' | 'EMPLOYEE'
+
+export interface UserView {
+  id: string
+  company_id?: string
+  role: Role
+  full_name: string
+  email?: string
+  mobile?: string
+  employee_code?: string
+  totp_enabled: boolean
+  must_change_password: boolean
+}
+
+export interface Session {
+  access_token: string
+  access_expires_at: string
+  refresh_token: string
+  refresh_expires_at: string
+  totp_setup_required: boolean
+  password_change_required: boolean
+  user: UserView
+}
+
+export interface LoginInput {
+  company_code?: string
+  identifier: string
+  password: string
+  totp_code?: string
+}
+
+export interface TotpSetup { secret: string; otpauth_url: string }
+
+export interface Items<T> { items: T[] }
+
+// ---- onboarding / platform ----
+export interface GstInfo { gstin: string; pan: string; state_code: string; state_name: string }
+export interface Step1Result { onboarding_token: string; expires_at: string; company_code: string; gst: GstInfo }
+export interface Step2Result { company_id: string; company_code: string; status: string; message: string }
+export type CompanyStatus = 'DRAFT' | 'PENDING_APPROVAL' | 'ACTIVE' | 'REJECTED' | 'SUSPENDED'
+export interface CompanyView {
+  id: string; code: string; legal_name: string; trade_name: string; gstin: string; pan_masked: string
+  state_code: string; state_name: string; registered_address: string; city: string; pincode: string
+  contact_email: string; contact_mobile: string; status: CompanyStatus; has_gst_certificate: boolean
+  submitted_at?: string; decided_at?: string; rejection_reason?: string; created_at: string
+}
+export interface PresignedFile { url: string; expires_at: string }
+
+// ---- org masters ----
+export interface Department { id: string; code: string; name: string; parent_id?: string; active: boolean }
+export interface Designation { id: string; code: string; name: string; id_prefix: string; active: boolean }
+export interface Location { id: string; code: string; name: string; address: string; capture_gps: boolean; active: boolean }
+export interface Shift {
+  id: string; code: string; name: string; start_time: string; end_time: string; is_overnight: boolean
+  grace_in_min: number; half_day_min: number; full_day_min: number; weekly_off: number[]; active: boolean
+}
+
+// ---- employees ----
+export type EmployeeStatus = 'ACTIVE' | 'ON_NOTICE' | 'SUSPENDED' | 'EXITED'
+export interface Employee {
+  id: string; user_id: string; emp_code: string; first_name: string; last_name: string
+  gender?: string; dob?: string; email?: string; mobile?: string; role: Role
+  department_id?: string; department?: string; designation_id: string; designation?: string
+  location_id?: string; location?: string; shift_id?: string; shift?: string
+  supervisor_id?: string; supervisor_code?: string; supervisor_name?: string
+  doj: string; status: EmployeeStatus; exit_date?: string; exit_reason?: string; account_status: string; created_at: string
+}
+export interface EmployeeCreated extends Employee { temporary_password: string }
+export interface EmployeePage { items: Employee[]; total: number; page: number; page_size: number }
+export interface EmployeeInput {
+  first_name: string; last_name?: string; gender?: string; dob?: string; email?: string; mobile?: string
+  department_id?: string | null; designation_id: string; location_id?: string | null; shift_id?: string | null
+  supervisor_id?: string | null; doj?: string; role?: 'EMPLOYEE' | 'SUPERVISOR'
+}
+
+// ---- attendance ----
+export interface AttSession {
+  id: string; business_date: string; state: string; check_in_at: string; check_out_at?: string
+  deadline_at: string; late_min: number; worked_min: number
+}
+export interface Today {
+  state: 'CHECKED_IN' | 'NOT_CHECKED_IN'; business_date: string; open_session?: AttSession; sessions: AttSession[]
+}
+export interface DayRow {
+  employee_id: string; emp_code?: string; employee_name?: string; business_date: string
+  status: string; first_in?: string; last_out?: string; worked_min: number; late_min: number
+}
+export interface AutoAbsent {
+  employee_id: string; emp_code: string; employee_name: string; session_id: string; business_date: string
+  check_in_at: string; deadline_at: string; marked_at: string; corrected_at?: string; correction_reason?: string
+}
+export type DecisionStatus = 'PENDING' | 'APPROVED' | 'REJECTED' | 'CANCELLED'
+export interface Regularization {
+  id: string; employee_id: string; emp_code?: string; employee_name?: string; business_date: string
+  req_in: string; req_out: string; reason: string; status: DecisionStatus; decided_at?: string; remarks?: string; created_at: string
+}
+
+// ---- leave ----
+export interface LeaveType {
+  id: string; code: string; name: string; paid: boolean; tracked: boolean; accrual: 'YEARLY' | 'MONTHLY' | 'NONE'
+  annual_days: number; carry_forward_max: number; half_day_allowed: boolean; gender?: string
+  max_consecutive_days?: number; count_weekly_offs: boolean; active: boolean
+}
+export interface Holiday { id: string; date: string; name: string; kind: 'PUBLIC' | 'OPTIONAL'; location_id?: string; location?: string }
+export interface LeaveApplication {
+  id: string; employee_id: string; emp_code?: string; employee_name?: string; leave_type_id: string; leave_type?: string
+  from_date: string; to_date: string; half_day: string; days: number; reason: string; status: DecisionStatus
+  decided_at?: string; remarks?: string; created_at: string
+}
+export interface LeavePreview { leave_type: string; days: number; dates: string[]; tracked: boolean; balance?: number; remaining?: number }
+export interface LeaveBalance {
+  leave_type_id: string; code: string; name: string; paid: boolean; tracked: boolean
+  balance: number; pending_days: number; taken_days: number
+}
+
+// ---- errors ----
+export interface ApiErrorBody { error: { code: string; message: string; details?: Record<string, string>; request_id?: string } }

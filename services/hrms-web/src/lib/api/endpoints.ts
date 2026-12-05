@@ -1,0 +1,77 @@
+import { http } from './client'
+import type * as T from './types'
+
+export const authApi = {
+  login: (i: T.LoginInput) => http.post<T.Session>('/auth/login', i, { auth: false }),
+  logout: () => http.post<void>('/auth/logout'),
+  me: () => http.get<T.UserView>('/auth/me'),
+  changePassword: (current_password: string, new_password: string) =>
+    http.post<void>('/auth/change-password', { current_password, new_password }),
+  totpSetup: () => http.post<T.TotpSetup>('/auth/totp/setup'),
+  totpEnable: (code: string) => http.post<{ access_token: string; totp_enabled: boolean }>('/auth/totp/enable', { code }),
+}
+
+export const onboardingApi = {
+  step1: (f: FormData) => http.upload<T.Step1Result>('/onboarding/company', f, { auth: false }),
+  step2: (b: { onboarding_token: string; full_name: string; email: string; mobile: string; password: string }) =>
+    http.post<T.Step2Result>('/onboarding/admin', b, { auth: false }),
+}
+
+export const platformApi = {
+  companies: (status?: string, limit = 25, offset = 0) =>
+    http.get<{ items: T.CompanyView[]; limit: number; offset: number }>('/platform/companies', { status, limit, offset }),
+  company: (id: string) => http.get<T.CompanyView>(`/platform/companies/${id}`),
+  certificate: (id: string) => http.get<T.PresignedFile>(`/platform/companies/${id}/gst-certificate`),
+  approve: (id: string) => http.post<T.CompanyView>(`/platform/companies/${id}/approve`, {}),
+  reject: (id: string, reason: string) => http.post<T.CompanyView>(`/platform/companies/${id}/reject`, { reason }),
+}
+
+export const orgApi = {
+  list: <V>(kind: 'departments' | 'designations' | 'locations' | 'shifts') => http.get<T.Items<V>>(`/org/${kind}`),
+  create: <V>(kind: string, body: unknown) => http.post<V>(`/org/${kind}`, body),
+  update: <V>(kind: string, id: string, body: unknown) => http.put<V>(`/org/${kind}/${id}`, body),
+}
+
+export const employeeApi = {
+  list: (q: { q?: string; status?: string; department_id?: string; supervisor_id?: string; page?: number; page_size?: number }) =>
+    http.get<T.EmployeePage>('/employees', q),
+  get: (id: string) => http.get<T.Employee>(`/employees/${id}`),
+  me: () => http.get<T.Employee>('/employees/me'),
+  create: (b: T.EmployeeInput) => http.post<T.EmployeeCreated>('/employees', b),
+  update: (id: string, b: T.EmployeeInput) => http.put<T.Employee>(`/employees/${id}`, b),
+  setStatus: (id: string, b: { status: T.EmployeeStatus; exit_date?: string; reason?: string }) =>
+    http.post<T.Employee>(`/employees/${id}/status`, b),
+  resetPassword: (id: string) => http.post<T.EmployeeCreated>(`/employees/${id}/reset-password`, {}),
+}
+
+export const attendanceApi = {
+  today: () => http.get<T.Today>('/attendance/today'),
+  checkIn: (pos?: { lat: number; lng: number }) => http.post<T.AttSession>('/attendance/check-in', pos),
+  checkOut: (pos?: { lat: number; lng: number }) => http.post<T.AttSession>('/attendance/check-out', pos),
+  mine: (from?: string, to?: string) => http.get<T.Items<T.DayRow>>('/attendance/me', { from, to }),
+  team: (q: { from?: string; to?: string; employee_id?: string }) => http.get<T.Items<T.DayRow>>('/attendance/team', q),
+  autoAbsent: (from?: string, to?: string) => http.get<T.Items<T.AutoAbsent>>('/attendance/auto-absent', { from, to }),
+  regs: (q: { status?: string; mine?: boolean }) => http.get<T.Items<T.Regularization>>('/attendance/regularizations', q),
+  requestReg: (b: { business_date: string; req_in: string; req_out: string; reason: string }) =>
+    http.post<T.Regularization>('/attendance/regularizations', b),
+  cancelReg: (id: string) => http.post<T.Regularization>(`/attendance/regularizations/${id}/cancel`),
+  decideReg: (id: string, approve: boolean, remarks?: string) =>
+    http.post<T.Regularization>(`/attendance/regularizations/${id}/${approve ? 'approve' : 'reject'}`, { remarks }),
+}
+
+export const leaveApi = {
+  types: () => http.get<T.Items<T.LeaveType>>('/leave/types'),
+  holidays: (year?: number) => http.get<T.Items<T.Holiday>>('/leave/holidays', { year }),
+  addHoliday: (b: { date: string; name: string; kind?: string; location_id?: string | null }) => http.post<T.Holiday>('/leave/holidays', b),
+  deleteHoliday: (id: string) => http.del<void>(`/leave/holidays/${id}`),
+  preview: (b: { leave_type_id: string; from_date: string; to_date?: string; half_day?: string; reason?: string }) =>
+    http.post<T.LeavePreview>('/leave/applications/preview', { reason: 'preview', ...b }),
+  apply: (b: { leave_type_id: string; from_date: string; to_date?: string; half_day?: string; reason: string }) =>
+    http.post<T.LeaveApplication>('/leave/applications', b),
+  list: (q: { status?: string; mine?: boolean; from?: string; to?: string; employee_id?: string }) =>
+    http.get<T.Items<T.LeaveApplication>>('/leave/applications', q),
+  decide: (id: string, approve: boolean, remarks?: string) =>
+    http.post<T.LeaveApplication>(`/leave/applications/${id}/${approve ? 'approve' : 'reject'}`, { remarks }),
+  cancel: (id: string, reason?: string) => http.post<T.LeaveApplication>(`/leave/applications/${id}/cancel`, { reason }),
+  balances: (employee_id?: string, year?: number) => http.get<{ year: number; items: T.LeaveBalance[] }>('/leave/balances', { employee_id, year }),
+}
