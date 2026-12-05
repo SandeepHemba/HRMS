@@ -5,6 +5,7 @@ use (
 	./tests
 	./services/hrms-gateway
 	./services/hrms-identity
+	./services/hrms-payroll
 	./services/hrms-platform
 	./services/hrms-time
 	./services/hrms-workforce
