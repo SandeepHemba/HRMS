@@ -5,15 +5,17 @@ go 1.26.4
 require (
 	github.com/SandeepHemba/HRMS/services/hrms-gateway v0.0.0
 	github.com/SandeepHemba/HRMS/services/hrms-identity v0.0.0
+	github.com/SandeepHemba/HRMS/services/hrms-payroll v0.0.0
 	github.com/SandeepHemba/HRMS/services/hrms-time v0.0.0
 	github.com/SandeepHemba/HRMS/services/hrms-workforce v0.0.0
 	github.com/SandeepHemba/HRMS/shared v0.0.0
 	github.com/alicebob/miniredis/v2 v2.41.0
 	github.com/google/uuid v1.6.0
+	github.com/jackc/pgx/v5 v5.13.0
 )
 
 require (
-	github.com/boombuler/barcode v1.0.1-0.20190219062509-6c824513bacc // indirect
+	github.com/boombuler/barcode v1.0.1 // indirect
 	github.com/bytedance/gopkg v0.1.3 // indirect
 	github.com/bytedance/sonic v1.15.0 // indirect
 	github.com/bytedance/sonic/loader v0.5.0 // indirect
@@ -24,6 +26,7 @@ require (
 	github.com/gabriel-vasile/mimetype v1.4.16 // indirect
 	github.com/gin-contrib/sse v1.1.0 // indirect
 	github.com/gin-gonic/gin v1.12.0 // indirect
+	github.com/go-pdf/fpdf v0.9.0 // indirect
 	github.com/go-playground/locales v0.14.2 // indirect
 	github.com/go-playground/universal-translator v0.18.2 // indirect
 	github.com/go-playground/validator/v10 v10.30.6 // indirect
@@ -32,7 +35,6 @@ require (
 	github.com/golang-jwt/jwt/v5 v5.4.0 // indirect
 	github.com/jackc/pgpassfile v1.0.0 // indirect
 	github.com/jackc/pgservicefile v0.0.0-20240606120523-5a60cdf6a761 // indirect
-	github.com/jackc/pgx/v5 v5.13.0 // indirect
 	github.com/jackc/puddle/v2 v2.2.3 // indirect
 	github.com/json-iterator/go v1.1.12 // indirect
 	github.com/klauspost/compress v1.20.0 // indirect
@@ -78,6 +80,7 @@ require (
 replace (
 	github.com/SandeepHemba/HRMS/services/hrms-gateway => ../services/hrms-gateway
 	github.com/SandeepHemba/HRMS/services/hrms-identity => ../services/hrms-identity
+	github.com/SandeepHemba/HRMS/services/hrms-payroll => ../services/hrms-payroll
 	github.com/SandeepHemba/HRMS/services/hrms-time => ../services/hrms-time
 	github.com/SandeepHemba/HRMS/services/hrms-workforce => ../services/hrms-workforce
 	github.com/SandeepHemba/HRMS/shared => ../shared

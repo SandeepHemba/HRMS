@@ -8,6 +8,7 @@ import (
 	"encoding/json"
 	gatewaypkg "github.com/SandeepHemba/HRMS/services/hrms-gateway/gateway"
 	identityapp "github.com/SandeepHemba/HRMS/services/hrms-identity/app"
+	payrollapp "github.com/SandeepHemba/HRMS/services/hrms-payroll/app"
 	timeapp "github.com/SandeepHemba/HRMS/services/hrms-time/app"
 	workforceapp "github.com/SandeepHemba/HRMS/services/hrms-workforce/app"
 	"io"
@@ -92,12 +93,16 @@ func newAPIOpts(t *testing.T, tweak func(*config.Config)) *api {
 	if err != nil {
 		t.Fatal(err)
 	}
+	pr, err := payrollapp.New(payrollapp.Deps{Cfg: cfg, Log: log, PG: env.App, Redis: rc, Store: fakeStore{}, Now: clk.now})
+	if err != nil {
+		t.Fatal(err)
+	}
 	up := func(h http.Handler) string {
 		s := httptest.NewServer(h)
 		t.Cleanup(s.Close)
 		return s.URL
 	}
-	h, err := gatewaypkg.New(cfg, log, gatewaypkg.DefaultRoutes(up(id.Handler), up(wf), up(tm.Handler)))
+	h, err := gatewaypkg.New(cfg, log, gatewaypkg.DefaultRoutes(up(id.Handler), up(wf), up(tm.Handler), up(pr.Handler)))
 	if err != nil {
 		t.Fatal(err)
 	}
