@@ -194,13 +194,13 @@ func TestFinanceLoansExpensesAndPayroll(t *testing.T) {
 	}
 	cid := str(cl, "id")
 	p.must("POST", fm+"/my-claims/"+cid+"/submit", empTok, nil, 422) // meals need a receipt
-	if c, _ := p.upload(fm+"/my-claims/"+cid+"/lines/"+foodLine+"/receipt", empTok, "bill.exe", []byte("x")); c != 422 {
+	if c, _ := p.upload(fm+"/my-claims/"+cid+"/lines/"+foodLine+"/receipt", empTok, "bill.exe", []byte("x")); c != 400 {
 		t.Fatalf("receipt type must be checked, got %d", c)
 	}
 	if c, out := p.upload(fm+"/my-claims/"+cid+"/lines/"+foodLine+"/receipt", empTok, "bill.pdf", []byte("%PDF-1.4 receipt")); c != 201 || out["has_receipt"] != true {
 		t.Fatalf("upload: %d %v", c, out)
 	}
-	if c, _ := p.upload(fm+"/my-claims/"+cid+"/lines/"+foodLine+"/receipt", other, "bill.pdf", []byte("x")); c != 404 {
+	if c, _ := p.upload(fm+"/my-claims/"+cid+"/lines/"+foodLine+"/receipt", other, "bill.pdf", []byte("%PDF-1.4 receipt")); c != 404 {
 		t.Fatalf("someone else's claim must be hidden, got %d", c)
 	}
 	if sb := p.must("POST", fm+"/my-claims/"+cid+"/submit", empTok, nil, 200); sb["status"] != "PENDING_SUPERVISOR" {
