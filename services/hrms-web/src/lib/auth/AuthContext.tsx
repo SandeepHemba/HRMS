@@ -36,7 +36,8 @@ export function AuthProvider({ children }: { children: ReactNode }) {
 
   useEffect(() => authEvents.on((e) => {
     if (e === 'logout') { qc.clear(); navigate('/login', { replace: true }) }
-    if (e === 'password-change-required') navigate('/change-password', { replace: true })
+    // A late 403 from a request sent before the password was changed must not bounce a fresh session back.
+    if (e === 'password-change-required' && sessionStore.user?.must_change_password) navigate('/change-password', { replace: true })
   }), [navigate, qc])
 
   const login = useCallback(async (i: LoginInput) => {

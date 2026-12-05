@@ -1,3 +1,4 @@
+import { useQueryClient } from '@tanstack/react-query'
 import { useNavigate } from 'react-router-dom'
 import { z } from 'zod'
 import { Button } from '@/components/ui/Button'
@@ -5,7 +6,7 @@ import { Form, FormField, applyServerErrors, useZodForm } from '@/components/dat
 import { useToast } from '@/components/ui/Toast'
 import { authApi } from '@/lib/api/endpoints'
 import { useAuth } from '@/lib/auth/AuthContext'
-import { sessionStore } from '@/lib/auth/session'
+import { SIGNED_OUT_KEY, sessionStore } from '@/lib/auth/session'
 import { AuthLayout } from './AuthLayout'
 
 export const passwordRule = z.string().min(10, 'At least 10 characters').max(72)
@@ -23,11 +24,17 @@ export function ChangePasswordPage() {
   const { user } = useAuth()
   const nav = useNavigate()
   const toast = useToast()
+  const qc = useQueryClient()
   const form = useZodForm<Values>(schema, { current_password: '', new_password: '', confirm: '' })
   const submit = async (v: Values) => {
     try {
       await authApi.changePassword(v.current_password, v.new_password)
       // The server revokes every session on a password change, so sign in again.
+      // Drop cached and in-flight requests from the old session so none can redirect the next sign-in.
+      await qc.cancelQueries()
+      qc.clear()
+      // Like an explicit sign-out: the route guard must not remember /change-password as the page to return to.
+      sessionStorage.setItem(SIGNED_OUT_KEY, '1')
       sessionStore.clear()
       toast.success('Password changed. Please sign in with your new password.')
       nav('/login', { replace: true })
