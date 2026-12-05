@@ -65,7 +65,7 @@ export function MySalaryPage() {
   const d = dc.data?.declaration
   return (<>
     <PageHeader title="My Salary & Tax" crumbs={[{ label: 'Payroll' }]} />
-    <div className="grid gap-4 lg:grid-cols-2">
+    <div className="grid grid-cols-1 gap-4 lg:grid-cols-2 [&>*]:min-w-0">
       <Card><CardHeader title="Salary structure" subtitle={cur ? `Effective ${fmtDate(cur.effective_from)}` : undefined} /><CardBody>
         {st.isLoading ? <PageLoader /> : !cur ? <EmptyState title="Not assigned yet" description="HR has not fixed your salary structure." /> : <>
           <div className="mb-3 grid grid-cols-3 gap-3 text-small"><div><div className="text-caption text-ink-muted">Gross / month</div>{fmtPaise(cur.monthly_gross_paise)}</div><div><div className="text-caption text-ink-muted">Net / month</div>{fmtPaise(cur.monthly_net_paise)}</div><div><div className="text-caption text-ink-muted">Annual CTC</div>{fmtPaise(cur.annual_ctc_paise)}</div></div>
