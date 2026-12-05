@@ -1,4 +1,4 @@
-SERVICES := hrms-identity hrms-workforce hrms-time hrms-platform hrms-gateway
+SERVICES := hrms-identity hrms-workforce hrms-time hrms-payroll hrms-platform hrms-gateway
 COMPOSE  := docker compose -f deploy/docker-compose.yml --env-file deploy/.env --profile dev
 
 .PHONY: sqlc build vet test test-all tidy up down logs

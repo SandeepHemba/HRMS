@@ -36,7 +36,8 @@ func run() error {
 	h, err := gateway.New(in.Cfg, in.Log, gateway.DefaultRoutes(
 		env("IDENTITY_URL", "http://hrms-identity:8081"),
 		env("WORKFORCE_URL", "http://hrms-workforce:8082"),
-		env("TIME_URL", "http://hrms-time:8083")))
+		env("TIME_URL", "http://hrms-time:8083"),
+		env("PAYROLL_URL", "http://hrms-payroll:8085")))
 	if err != nil {
 		return err
 	}

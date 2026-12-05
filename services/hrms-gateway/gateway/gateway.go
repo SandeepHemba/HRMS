@@ -25,12 +25,16 @@ import (
 type Routes map[string]string
 
 // DefaultRoutes is the area-to-service map. Upstream hosts are the compose service names.
-func DefaultRoutes(identity, workforce, timeSvc string) Routes {
-	return Routes{
+func DefaultRoutes(identity, workforce, timeSvc string, payroll ...string) Routes {
+	r := Routes{
 		"/api/v1/auth": identity, "/api/v1/onboarding": identity, "/api/v1/platform": identity,
 		"/api/v1/org": workforce, "/api/v1/employees": workforce,
 		"/api/v1/attendance": timeSvc, "/api/v1/leave": timeSvc,
 	}
+	if len(payroll) > 0 && payroll[0] != "" {
+		r["/api/v1/admin/payroll"], r["/api/v1/payroll"] = payroll[0], payroll[0]
+	}
+	return r
 }
 
 type route struct {
