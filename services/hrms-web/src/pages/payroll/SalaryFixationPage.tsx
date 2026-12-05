@@ -53,11 +53,11 @@ function StructureEditor({ emp }: { emp: Employee }) {
         <Input label="Note" value={note} onChange={(e) => setNote(e.target.value)} maxLength={200} /></div>
       <div className="space-y-2">
         {rows.map((r, i) => (
-          <div key={i} className="grid grid-cols-[1fr_9rem_auto] items-start gap-2 sm:grid-cols-[1fr_9rem_1fr_auto]">
-            <Select label="Head" placeholder="Select head" value={r.head_code} onChange={(e) => set(i, { head_code: e.target.value })} options={earnable.map((h) => ({ value: h.code, label: `${h.name} (${h.code})` }))} />
+          <div key={i} className="grid grid-cols-2 items-start gap-2 rounded border border-line-soft p-2 sm:grid-cols-[1fr_9rem_1fr_auto] sm:border-0 sm:p-0">
+            <Select wrapperClassName="col-span-2 sm:col-span-1" label="Head" placeholder="Select head" value={r.head_code} onChange={(e) => set(i, { head_code: e.target.value })} options={earnable.map((h) => ({ value: h.code, label: `${h.name} (${h.code})` }))} />
             <Input label="Amount (₹)" inputMode="decimal" value={r.rupees} onChange={(e) => set(i, { rupees: e.target.value })} />
-            <Input wrapperClassName="col-span-3 sm:col-span-1 order-last sm:order-none" label="Formula override" value={r.formula} onChange={(e) => set(i, { formula: e.target.value })} hint="Optional" />
-            <IconButton label="Remove row" className="mt-2" onClick={() => { setRows(rows.filter((_, j) => j !== i)); setPreview(null) }}><Trash2 className="size-4 text-danger" /></IconButton>
+            <Input wrapperClassName="col-span-2 sm:col-span-1" label="Formula override" value={r.formula} onChange={(e) => set(i, { formula: e.target.value })} hint="Optional" />
+            <IconButton label="Remove row" className="mt-2 justify-self-end" onClick={() => { setRows(rows.filter((_, j) => j !== i)); setPreview(null) }}><Trash2 className="size-4 text-danger" /></IconButton>
           </div>))}
         <Button variant="text" icon={<Plus className="size-4" />} onClick={() => setRows([...rows, { head_code: '', rupees: '', formula: '' }])}>Add component</Button>
       </div>
