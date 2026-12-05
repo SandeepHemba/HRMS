@@ -1,6 +1,6 @@
 import { useQuery } from '@tanstack/react-query'
 import { Bell, KeyRound, LogOut, Menu, Search } from 'lucide-react'
-import { useMemo, useState } from 'react'
+import { useMemo, useState, type RefObject } from 'react'
 import { useNavigate } from 'react-router-dom'
 import { attendanceApi, leaveApi } from '@/lib/api/endpoints'
 import { useAuth } from '@/lib/auth/AuthContext'
@@ -38,14 +38,14 @@ function QuickNav({ items }: { items: NavItem[] }) {
   )
 }
 
-export function Topbar({ onMenu, items }: { onMenu: () => void; items: NavItem[] }) {
+export function Topbar({ onMenu, items, menuRef, drawerOpen }: { onMenu: () => void; items: NavItem[]; menuRef?: RefObject<HTMLButtonElement>; drawerOpen?: boolean }) {
   const { user, logout } = useAuth()
   const nav = useNavigate()
   const pending = useApprovalCount()
   if (!user) return null
   return (
     <header className="fixed inset-x-0 top-0 z-50 flex h-topbar items-center gap-2 bg-primary px-2 text-white shadow-[0_2px_4px_-1px_rgba(0,0,0,.2),0_4px_5px_0_rgba(0,0,0,.14),0_1px_10px_0_rgba(0,0,0,.12)]">
-      <button type="button" aria-label="Toggle navigation" onClick={onMenu} className="grid size-10 place-items-center rounded-full hover:bg-white/15"><Menu className="size-6" /></button>
+      <button ref={menuRef} type="button" aria-label="Toggle navigation" aria-expanded={drawerOpen} aria-controls="app-nav" onClick={onMenu} className="grid size-10 place-items-center rounded-full hover:bg-white/15"><Menu className="size-6" /></button>
       <div className="flex items-center gap-2 pr-1 max-[359px]:hidden sm:pr-2">
         <span className="grid size-9 place-items-center rounded-lg bg-white text-lg font-bold text-primary" aria-hidden>H</span>
         <span className="hidden text-lg font-semibold sm:block">HRMS</span>

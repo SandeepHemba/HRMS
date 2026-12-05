@@ -1,5 +1,5 @@
 import { ChevronRight } from 'lucide-react'
-import { useState } from 'react'
+import { useEffect, useRef, useState } from 'react'
 import { NavLink } from 'react-router-dom'
 import { cn } from '@/lib/cn'
 import type { NavItem } from '@/routes/nav'
@@ -36,20 +36,47 @@ function Group({ item, collapsed, onNavigate }: { item: NavItem; collapsed: bool
   )
 }
 
-export function Sidebar({ items, collapsed, mobileOpen, onClose }: { items: NavItem[]; collapsed: boolean; mobileOpen: boolean; onClose: () => void }) {
+const FOCUSABLE = 'a[href],button:not([disabled]),[tabindex]:not([tabindex="-1"])'
+
+export function Sidebar({ items, collapsed, mobileOpen, hidden, onClose }: { items: NavItem[]; collapsed: boolean; mobileOpen: boolean; hidden: boolean; onClose: (restoreFocus?: boolean) => void }) {
+  const ref = useRef<HTMLElement>(null)
+  // When the drawer opens, move focus inside and keep Tab/Shift+Tab cycling within it.
+  useEffect(() => {
+    if (!mobileOpen) return
+    const nav = ref.current
+    // The drawer is still visibility:hidden in the commit that opens it, so retry until focus lands.
+    let tries = 0
+    const timer = window.setInterval(() => {
+      nav?.querySelector<HTMLElement>(FOCUSABLE)?.focus()
+      if ((nav && nav.contains(document.activeElement)) || ++tries > 20) window.clearInterval(timer)
+    }, 30)
+    const trap = (e: KeyboardEvent) => {
+      if (e.key !== 'Tab' || !nav) return
+      const f = Array.from(nav.querySelectorAll<HTMLElement>(FOCUSABLE))
+      if (!f.length) return
+      const first = f[0], last = f[f.length - 1], active = document.activeElement
+      if (!nav.contains(active)) { e.preventDefault(); first.focus() }
+      else if (e.shiftKey && active === first) { e.preventDefault(); last.focus() }
+      else if (!e.shiftKey && active === last) { e.preventDefault(); first.focus() }
+    }
+    document.addEventListener('keydown', trap)
+    return () => { window.clearInterval(timer); document.removeEventListener('keydown', trap) }
+  }, [mobileOpen])
+  // Closed off-canvas drawer: inert + aria-hidden, and visibility flips after the slide-out ends.
+  const hide = hidden ? { inert: '', 'aria-hidden': true } as Record<string, unknown> : {}
   return (
     <>
-      {mobileOpen && <div className="fixed inset-0 top-topbar z-30 bg-black/40 lg:hidden" onClick={onClose} aria-hidden />}
-      <nav aria-label="Main navigation"
+      {mobileOpen && <div className="fixed inset-0 top-topbar z-30 bg-black/40 lg:hidden" onClick={() => onClose()} aria-hidden />}
+      <nav ref={ref} id="app-nav" aria-label="Main navigation" {...hide}
         className={cn(
-          'fixed bottom-0 left-0 top-topbar z-40 overflow-y-auto bg-surface px-2 py-2 shadow-e2 transition-[width,transform] duration-200 ease-mui lg:z-20',
+          'fixed bottom-0 left-0 top-topbar z-40 overflow-y-auto bg-surface px-2 py-2 shadow-e2 transition-[width,transform,visibility] duration-200 ease-mui lg:z-20',
           collapsed ? 'lg:w-sidebar-collapsed' : 'lg:w-sidebar',
-          'w-sidebar', mobileOpen ? 'translate-x-0' : '-translate-x-full lg:translate-x-0',
+          'w-sidebar', mobileOpen ? 'translate-x-0' : 'invisible -translate-x-full lg:visible lg:translate-x-0',
         )}>
         <div className="space-y-0.5">
           {items.map((it) => it.children
-            ? <Group key={it.label} item={it} collapsed={collapsed} onNavigate={onClose} />
-            : <Leaf key={it.to} item={it} collapsed={collapsed} depth={0} onNavigate={onClose} />)}
+            ? <Group key={it.label} item={it} collapsed={collapsed} onNavigate={() => onClose(false)} />
+            : <Leaf key={it.to} item={it} collapsed={collapsed} depth={0} onNavigate={() => onClose(false)} />)}
         </div>
       </nav>
     </>
