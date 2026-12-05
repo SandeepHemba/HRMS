@@ -28,3 +28,5 @@ Q15–Q20 still open (SMTP provider, hosting spec, PDF branding, Client coordina
 - One Go module per service plus `shared/`; own Dockerfile, migrations folder and version table; one PostgreSQL with RLS.
 - Gateway = routing and edge security only; services re-verify the JWT and session.
 - Reads of reference data across services stay in the caller's transaction (row-lock correctness); each service writes only its own tables; reactions across services use NATS events.
+
+**A2 — Payroll service.** `hrms-payroll` (port 8085, migrations `schema_migrations_payroll`). Deviations/decisions: queries use pgx directly, not sqlc (sqlc maps numeric to float64, unsafe for money); all money BIGINT paise, engine uses big.Rat; formulas are written in rupees; LOP derived per day over the cutoff window (no attendance record on a working day counts as LOP, as the system never writes ABSENT rows for no-shows); late attendance changes queue arrears via a DB trigger; run state machine DRAFT -> PROCESSED -> LOCKED -> PAID. Seeded PT/LWF values are representative and need client CA verification (D6).

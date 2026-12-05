@@ -9,6 +9,7 @@ Service-oriented monorepo behind one gateway. Stack: Go 1.26 · Gin · PostgreSQ
 | `hrms-identity` | 8081 | users, sessions, TOTP, companies, onboarding, permissions | `/auth`, `/onboarding`, `/platform` |
 | `hrms-workforce` | 8082 | departments, designations, locations, shifts, employees | `/org`, `/employees` |
 | `hrms-time` | 8083 | attendance, regularization, leave, holidays, ledger; jobs: 24 h monitor, accrual, default leave types | `/attendance`, `/leave` |
+| `hrms-payroll` | 8085 | salary heads/structures, statutory + tax masters, payroll runs, payslip PDFs, exports, TDS declarations | `/admin/payroll`, `/payroll` |
 | `hrms-platform` | 8084 (health only) | outbox relay, notification consumers (SMTP), housekeeping | - |
 
 - The gateway is the only published port. Services still verify the JWT and the Redis session themselves (defence in depth); they trust only the gateway's `X-Forwarded-For` (`TRUSTED_PROXIES`).
@@ -108,3 +109,23 @@ Leave
 - **Approval** mirrors regularization: direct supervisor or admin, never the requester. Approved full days write `LEAVE` rows into the attendance roll-up; cancelling removes them. The owner can cancel pending requests and approved ones that have not started; the admin can cancel any live one with a reason.
 
 Not built yet (planned): check-in reminder / missing-attendance / daily and monthly summary notifications from the D12 matrix, bulk employee import, supporting documents on leave (e.g. medical certificates), leave encashment, payroll.
+
+
+## Payroll (`hrms-payroll`, via gateway)
+All money is integer paise (`*_paise`). Errors use `{error:{code,message,details,request_id}}`.
+
+Admin (`/api/v1/admin/payroll`, `payroll.*` permissions)
+| Area | Endpoints |
+|---|---|
+| Settings | `GET/PUT /settings` (`days_basis, rounding_mode, attendance_cutoff_day, default_tax_regime, ot_multiplier_bp`) |
+| Heads | `GET/POST /heads` - `PUT/DELETE /heads/:id` - `POST /heads/validate-formula` (`{expression, sample{CODE:paise}}`) |
+| Statutory / tax | `GET/POST /statutory` - `PUT /statutory/:id` - `GET /tax-slabs?financial_year=` - `POST /tax-slabs` - `PUT /tax-slabs/:id` - `PUT /tax-params` |
+| Structures | `GET/POST /employees/:id/structure` - `POST /employees/:id/structure/preview` - `GET/PUT /employees/:id/profile` |
+| TDS | `GET /tds-declarations?status=&financial_year=` - `POST /tds-declarations/:id/verify` (`{status,remarks}`) |
+| Runs | `POST /runs/preview?lines=true` - `GET/POST /runs` (`{month,year}`) - `GET /runs/:id?lines=true` - `GET /runs/:id/items/:item` - `POST /runs/:id/{process,lock,mark-paid}` |
+| Exports | `GET /runs/:id/export/{register,statutory,tds-24q}?format=csv\|xlsx` |
+| Arrears | `GET /arrears?status=` |
+
+Employee (`/api/v1/payroll`, `payroll.self.view`): `GET /my-structure` - `GET /my-payslips` - `GET /my-payslips/:id` - `GET /my-payslips/:id/pdf` (`{url,expires_at,filename}`, presigned MinIO) - `GET/POST /my-tax-declaration` (`{regime, financial_year?, declarations{sec_80c_paise,sec_80d_paise,nps_80ccd1b_paise,hra_rent_annual_paise,hra_metro,other_paise}}`).
+
+Run lifecycle: `POST /runs` -> DRAFT (re-POST regenerates) -> `/process` -> PROCESSED (freezes attendance) -> `/lock` -> LOCKED (payslip PDFs at `{company_id}/payslips/{year}/{month}/{employee_code}.pdf`, `hrms.payroll.payslip_ready` events, arrears applied) -> `/mark-paid` -> PAID. One open run at a time; settings/heads/statutory/tax edits are blocked while a run is open. Attendance edits inside a processed/locked cutoff window queue arrears into the next run.
