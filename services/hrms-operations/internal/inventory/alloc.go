@@ -303,6 +303,13 @@ func (s *Service) Sizes(ctx context.Context, p middleware.Principal, employeeID 
 // sizeTarget is the employee whose sizes are read or written: the caller when employeeID is nil.
 func (s *Service) sizeTarget(ctx context.Context, tx pgx.Tx, p middleware.Principal, employeeID *uuid.UUID) (uuid.UUID, error) {
 	if employeeID != nil {
+		// Row-level security scopes this lookup to the caller's company, so another tenant's id is "not found".
+		var ok bool
+		if err := tx.QueryRow(ctx, `SELECT true FROM employees WHERE id=$1`, *employeeID).Scan(&ok); err == pgx.ErrNoRows {
+			return uuid.Nil, httpx.NotFound("employee not found")
+		} else if err != nil {
+			return uuid.Nil, err
+		}
 		return *employeeID, nil
 	}
 	return employeeOf(ctx, tx, p)

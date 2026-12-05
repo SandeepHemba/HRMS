@@ -1,10 +1,12 @@
 package payroll
 
 import (
+	"bufio"
 	"context"
 	"fmt"
 	"io"
 	"math"
+	"net/http"
 	"path"
 	"strings"
 	"time"
@@ -582,13 +584,21 @@ var receiptTypes = map[string]string{".pdf": "application/pdf", ".png": "image/p
 // UploadReceipt stores a receipt in object storage against one line of the caller's draft claim.
 func (s *Service) UploadReceipt(ctx context.Context, p middleware.Principal, claim, line uuid.UUID, filename string, r io.Reader, size int64) (out ClaimLine, err error) {
 	ext := strings.ToLower(path.Ext(filename))
-	ct, ok := receiptTypes[ext]
+	want, ok := receiptTypes[ext]
 	if !ok {
-		return out, httpx.Validation(map[string]string{"file": "only PDF, PNG or JPG receipts are accepted"})
+		return out, httpx.BadRequest("only PDF, PNG or JPG receipts are accepted")
 	}
 	if size <= 0 || size > 5<<20 {
-		return out, httpx.Validation(map[string]string{"file": "receipt must be under 5 MB"})
+		return out, httpx.BadRequest("receipt must be under 5 MB")
 	}
+	// Trust the bytes, not the file name: sniff the first 512 bytes and require them to match the extension.
+	br := bufio.NewReader(r)
+	head, _ := br.Peek(512)
+	ct := http.DetectContentType(head)
+	if ct != want {
+		return out, httpx.BadRequest("the file content does not match a PDF, PNG or JPG receipt")
+	}
+	r = br
 	if s.Store == nil {
 		return out, httpx.Conflict("file storage is not configured")
 	}
