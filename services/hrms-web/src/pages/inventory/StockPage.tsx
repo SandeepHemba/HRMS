@@ -16,7 +16,7 @@ import { fmtDate, todayIso } from '@/lib/format'
 import { fmtPaise, rupeesToPaise } from '@/lib/money'
 import { titleOpts, useMasters } from './shared'
 
-type Mode = 'receipt' | 'adjust'
+type Mode = 'receipt' | 'adjust' | 'writeoff'
 
 function StockModal({ mode, onClose }: { mode: Mode; onClose: () => void }) {
   const m = useMasters(); const qc = useQueryClient(); const toast = useToast()
@@ -24,24 +24,26 @@ function StockModal({ mode, onClose }: { mode: Mode; onClose: () => void }) {
   const item = m.items.find((i) => i.id === f.item_id)
   const cost = rupeesToPaise(f.cost || '0')
   const go = useMutation({
-    mutationFn: () => mode === 'receipt'
+    mutationFn: () => mode === 'writeoff'
+      ? inventoryApi.writeOff({ store_id: f.store_id, item_id: f.item_id, size: f.size || undefined, qty: Number(f.qty), reason: f.reason })
+      : mode === 'receipt'
       ? inventoryApi.receive({ store_id: f.store_id, item_id: f.item_id, size: f.size, qty: Number(f.qty), unit_cost_paise: Number.isNaN(cost) ? 0 : cost, supplier: f.supplier, invoice_no: f.invoice_no, date: f.date })
       : inventoryApi.adjust({ store_id: f.store_id, item_id: f.item_id, size: f.size, qty: Number(f.qty), reason: f.reason, date: f.date }),
-    onSuccess: () => { toast.success(mode === 'receipt' ? 'Stock received' : 'Stock adjusted'); void qc.invalidateQueries({ queryKey: ['inv'] }); onClose() }, onError: toast.error })
-  const ok = f.store_id && f.item_id && Number(f.qty) !== 0 && (!item?.size_applicable || f.size) && (mode === 'receipt' ? Number(f.qty) > 0 : f.reason.trim().length >= 3)
+    onSuccess: () => { toast.success(mode === 'receipt' ? 'Stock received' : mode === 'writeoff' ? 'Written off' : 'Stock adjusted'); void qc.invalidateQueries({ queryKey: ['inv'] }); onClose() }, onError: toast.error })
+  const ok = f.store_id && f.item_id && Number(f.qty) !== 0 && (!item?.size_applicable || f.size) && (mode === 'receipt' ? Number(f.qty) > 0 : mode === 'writeoff' ? Number(f.qty) > 0 && f.reason.trim().length >= 3 : f.reason.trim().length >= 3)
   return (
-    <Modal open onClose={onClose} title={mode === 'receipt' ? 'Receive stock' : 'Adjust stock'} footer={<><Button variant="text" onClick={onClose}>Cancel</Button><Button loading={go.isPending} disabled={!ok} onClick={() => go.mutate()}>Save</Button></>}>
+    <Modal open onClose={onClose} title={mode === 'receipt' ? 'Receive stock' : mode === 'writeoff' ? 'Write off damaged / lost stock' : 'Adjust stock'} footer={<><Button variant="text" onClick={onClose}>Cancel</Button><Button loading={go.isPending} disabled={!ok} onClick={() => go.mutate()}>Save</Button></>}>
       <div className="grid gap-4 sm:grid-cols-2">
         <Select label="Store" required value={f.store_id} onChange={(e) => setF({ ...f, store_id: e.target.value })} options={m.stores.filter((s) => s.is_active).map((s) => ({ value: s.id, label: s.name }))} />
         <Select label="Item" required value={f.item_id} onChange={(e) => setF({ ...f, item_id: e.target.value, size: '', cost: '' })} options={m.items.filter((i) => i.is_active).map((i) => ({ value: i.id, label: `${i.name} (${i.code})` }))} />
         {item?.size_applicable && <Select label="Size" required value={f.size} onChange={(e) => setF({ ...f, size: e.target.value })} options={item.sizes.map((s) => ({ value: s, label: s }))} />}
-        <Input label={mode === 'receipt' ? 'Quantity' : 'Quantity (+ add, − remove)'} required type="number" value={f.qty} onChange={(e) => setF({ ...f, qty: e.target.value })} />
+        <Input label={mode === 'receipt' || mode === 'writeoff' ? 'Quantity' : 'Quantity (+ add, − remove)'} required type="number" value={f.qty} onChange={(e) => setF({ ...f, qty: e.target.value })} />
         <DatePicker label="Date" value={f.date} onChange={(e) => setF({ ...f, date: e.target.value })} />
         {mode === 'receipt' ? <>
           <Input label="Unit cost (₹)" inputMode="decimal" value={f.cost} onChange={(e) => setF({ ...f, cost: e.target.value })} placeholder={item ? String(item.unit_cost_paise / 100) : ''} error={Number.isNaN(cost) ? 'Enter an amount like 450.00' : undefined} />
           <Input label="Supplier" value={f.supplier} onChange={(e) => setF({ ...f, supplier: e.target.value })} />
           <Input label="Invoice no." value={f.invoice_no} onChange={(e) => setF({ ...f, invoice_no: e.target.value })} />
-        </> : <Input label="Reason" required wrapperClassName="sm:col-span-2" value={f.reason} onChange={(e) => setF({ ...f, reason: e.target.value })} hint="Counted shortfall, damage, found stock…" />}
+        </> : <Input label="Reason" required wrapperClassName="sm:col-span-2" value={f.reason} onChange={(e) => setF({ ...f, reason: e.target.value })} hint={mode === 'writeoff' ? 'Posts a Damage / Loss voucher' : 'Counted shortfall, damage, found stock…'} />}
       </div>
       {mode === 'receipt' && <p className="mt-3 text-small text-ink-muted">For GST purchases from a supplier, post a Purchase voucher instead; it adds the stock and records the tax.</p>}
     </Modal>
@@ -63,7 +65,7 @@ function BalancesTab() {
       toolbar={<div className="flex w-full flex-col gap-2 sm:w-auto sm:flex-row">
         <Select label="Store" placeholder="All stores" wrapperClassName="w-full sm:w-44" value={store} onChange={(e) => setStore(e.target.value)} options={m.stores.map((s) => ({ value: s.id, label: s.name }))} />
         <Select label="Item" placeholder="All items" wrapperClassName="w-full sm:w-52" value={item} onChange={(e) => setItem(e.target.value)} options={m.items.map((i) => ({ value: i.id, label: i.name }))} />
-        <Button onClick={() => setMode('receipt')}>Receive stock</Button><Button variant="outlined" onClick={() => setMode('adjust')}>Adjust</Button></div>} />
+        <Button onClick={() => setMode('receipt')}>Receive stock</Button><Button variant="outlined" onClick={() => setMode('adjust')}>Adjust</Button><Button variant="outlined" onClick={() => setMode('writeoff')}>Write off</Button></div>} />
     {mode && <StockModal mode={mode} onClose={() => setMode(null)} />}
   </>)
 }

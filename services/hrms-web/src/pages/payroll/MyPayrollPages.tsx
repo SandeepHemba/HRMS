@@ -27,7 +27,7 @@ export function MyPayslipsPage() {
   return (<>
     <PageHeader title="My Payslips" crumbs={[{ label: 'Payroll' }]} />
     {q.isLoading ? <PageLoader /> : items.length === 0 ? <EmptyState title="No payslips yet" description="Payslips appear here once a payroll run is locked." /> : (
-      <div className="grid gap-3 sm:grid-cols-2 lg:grid-cols-3">
+      <div className="grid grid-cols-1 gap-3 sm:grid-cols-2 lg:grid-cols-3">
         {items.map((p: Payslip) => (
           <Card key={p.id}><CardHeader title={monthLabel(p.pay_month, p.pay_year)} action={<Badge tone="success">Net {fmtPaise(p.net_paise)}</Badge>} />
             <CardBody className="space-y-3 text-small"><div className="flex justify-between"><span className="text-ink-muted">Gross</span><span className="tabular-nums">{fmtPaise(p.gross_paise)}</span></div>

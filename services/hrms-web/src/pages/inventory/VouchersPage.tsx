@@ -15,7 +15,7 @@ import { fmtDate, todayIso } from '@/lib/format'
 import { fmtPaise, rupeesToPaise } from '@/lib/money'
 import { pct, titleOpts, useMasters } from './shared'
 
-const TYPES = ['PURCHASE', 'SALE', 'RECEIPT', 'PAYMENT', 'ISSUE', 'RETURN', 'ADJUSTMENT']
+const TYPES = ['PURCHASE', 'SALE', 'RECEIPT', 'PAYMENT', 'ISSUE', 'RETURN', 'EXCHANGE', 'DAMAGE_LOSS', 'ADJUSTMENT']
 const POSTABLE = ['PURCHASE', 'SALE', 'RECEIPT', 'PAYMENT']
 interface Line { item_id: string; size: string; qty: string; rate: string }
 const blankLine: Line = { item_id: '', size: '', qty: '1', rate: '' }

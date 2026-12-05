@@ -25,6 +25,7 @@ const STATUS_TONE: Record<string, Tone> = {
   ACTIVE: 'success', APPROVED: 'success', PRESENT: 'success', CHECKED_IN: 'success', PUBLIC: 'info',
   PENDING: 'warning', PENDING_APPROVAL: 'warning', ON_NOTICE: 'warning', HALF_DAY: 'warning', LEAVE: 'info', OPTIONAL: 'neutral',
   REJECTED: 'danger', ABSENT: 'danger', AUTO_ABSENT: 'danger', SUSPENDED: 'danger', EXITED: 'neutral',
+  PENDING_SUPERVISOR: 'warning', PENDING_ADMIN: 'warning', DISBURSED: 'info', PARTIALLY_ADJUSTED: 'info', REIMBURSED: 'success', SETTLED: 'success', DEDUCTED: 'success', PREPAID: 'info', SKIPPED: 'neutral',
   CANCELLED: 'neutral', DRAFT: 'neutral', NOT_CHECKED_IN: 'neutral', OPEN: 'success', CLOSED: 'neutral',
 }
 export function StatusBadge({ status }: { status: string }) {

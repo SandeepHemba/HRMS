@@ -35,6 +35,15 @@ import { InventoryVouchersPage } from '@/pages/inventory/VouchersPage'
 import { InventoryStatementsPage } from '@/pages/inventory/StatementsPage'
 import { MyUniformsPage } from '@/pages/inventory/MyUniformsPage'
 import { TeamPage } from '@/pages/supervisor/TeamPage'
+import { FinanceHeadsPage } from '@/pages/finance/HeadsPage'
+import { LoanQueuePage } from '@/pages/finance/LoanQueuePage'
+import { ExpenseQueuePage } from '@/pages/finance/ExpenseQueuePage'
+import { TeamFinancePage } from '@/pages/finance/TeamFinancePage'
+import { MyLoansPage } from '@/pages/finance/MyLoansPage'
+import { MyExpensesPage } from '@/pages/finance/MyExpensesPage'
+import { BulkImportPage } from '@/pages/admin/BulkImportPage'
+import { UsersRolesPage } from '@/pages/admin/UsersRolesPage'
+import { AuditLogPage } from '@/pages/admin/AuditLogPage'
 
 function Home() {
   const { status, user } = useAuth()
@@ -84,6 +93,12 @@ export function App() {
           <Route path="/admin/inventory/requests" element={<InventoryRequestsPage />} />
           <Route path="/admin/inventory/vouchers" element={<InventoryVouchersPage />} />
           <Route path="/admin/inventory/statements" element={<InventoryStatementsPage />} />
+          <Route path="/admin/finance/heads" element={<FinanceHeadsPage />} />
+          <Route path="/admin/finance/loans" element={<LoanQueuePage />} />
+          <Route path="/admin/finance/expenses" element={<ExpenseQueuePage />} />
+          <Route path="/admin/employees/import" element={<BulkImportPage />} />
+          <Route path="/admin/users" element={<UsersRolesPage />} />
+          <Route path="/admin/audit" element={<AuditLogPage />} />
         </Route>
 
         <Route element={<RoleGuard roles={['SUPERVISOR']} />}>
@@ -92,6 +107,7 @@ export function App() {
           <Route path="/supervisor/team/:id" element={<ProfilePage base="/supervisor/team" />} />
           <Route path="/supervisor/attendance" element={<TeamAttendancePage />} />
           <Route path="/supervisor/approvals" element={<ApprovalsPage />} />
+          <Route path="/supervisor/finance" element={<TeamFinancePage />} />
         </Route>
 
         <Route element={<RoleGuard roles={['EMPLOYEE', 'SUPERVISOR']} />}>
@@ -102,6 +118,8 @@ export function App() {
           <Route path="/employee/payslips" element={<MyPayslipsPage />} />
           <Route path="/employee/salary" element={<MySalaryPage />} />
           <Route path="/employee/uniforms" element={<MyUniformsPage />} />
+          <Route path="/employee/loans" element={<MyLoansPage />} />
+          <Route path="/employee/expenses" element={<MyExpensesPage />} />
         </Route>
       </Route>
 

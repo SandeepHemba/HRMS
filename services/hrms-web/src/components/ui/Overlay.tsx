@@ -1,6 +1,9 @@
 import { useEffect, useRef, type ReactNode } from 'react'
 import { createPortal } from 'react-dom'
 
+/** Open overlays, innermost last: only the top one reacts to Escape and Tab (a modal opened from a drawer must not close the drawer too). */
+const stack: object[] = []
+
 /** Shared behaviour of Modal and Drawer: portal, scrim, Escape, scroll lock, focus in / focus restore, Tab trap. */
 export function Overlay({ open, onClose, children, align, labelledBy, dismissible = true }: {
   open: boolean; onClose: () => void; children: ReactNode; align: 'center' | 'right'; labelledBy?: string; dismissible?: boolean
@@ -11,12 +14,15 @@ export function Overlay({ open, onClose, children, align, labelledBy, dismissibl
   close.current = onClose
   useEffect(() => {
     if (!open) return
+    const token = {}
+    stack.push(token)
     const prev = document.activeElement as HTMLElement | null
     const overflow = document.body.style.overflow
     document.body.style.overflow = 'hidden'
     const focusables = () => Array.from(panel.current?.querySelectorAll<HTMLElement>('a[href],button:not([disabled]),input:not([disabled]),select:not([disabled]),textarea:not([disabled]),[tabindex]:not([tabindex="-1"])') ?? [])
     ;(focusables().find((e) => e.dataset.autofocus !== undefined) ?? focusables()[0] ?? panel.current)?.focus()
     const onKey = (e: KeyboardEvent) => {
+      if (stack[stack.length - 1] !== token) return
       if (e.key === 'Escape' && dismissible) { e.stopPropagation(); close.current() }
       if (e.key === 'Tab') {
         const f = focusables()
@@ -27,7 +33,7 @@ export function Overlay({ open, onClose, children, align, labelledBy, dismissibl
       }
     }
     document.addEventListener('keydown', onKey)
-    return () => { document.removeEventListener('keydown', onKey); document.body.style.overflow = overflow; prev?.focus?.() }
+    return () => { stack.splice(stack.indexOf(token), 1); document.removeEventListener('keydown', onKey); document.body.style.overflow = overflow; prev?.focus?.() }
   }, [open, dismissible])
 
   if (!open) return null

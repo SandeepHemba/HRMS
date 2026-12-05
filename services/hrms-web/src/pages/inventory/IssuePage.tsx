@@ -61,6 +61,50 @@ function ReturnModal({ a, onClose }: { a: Allocation; onClose: () => void }) {
   )
 }
 
+function ExchangeModal({ a, onClose }: { a: Allocation; onClose: () => void }) {
+  const m = useMasters(); const qc = useQueryClient(); const toast = useToast()
+  const out = a.qty - a.returned_qty
+  const item = m.items.find((i) => i.id === a.item_id)
+  const [f, setF] = useState({ qty: String(out), size: '', cond: 'RESTOCK', chargeable: false, amount: '', note: '' })
+  const amt = rupeesToPaise(f.amount || '0')
+  const go = useMutation({ mutationFn: () => inventoryApi.exchange(a.id, { qty: Number(f.qty), new_size: f.size, return_condition: f.cond as 'RESTOCK' | 'SCRAP', chargeable: f.cond === 'SCRAP' && f.chargeable, amount_paise: f.chargeable && f.amount ? amt : 0, note: f.note }),
+    onSuccess: () => { toast.success('Exchanged'); void qc.invalidateQueries({ queryKey: ['inv'] }); onClose() }, onError: toast.error })
+  return (
+    <Modal open onClose={onClose} title={`Exchange ${a.item}${a.size ? ` (${a.size})` : ''}`} footer={<><Button variant="text" onClick={onClose}>Cancel</Button><Button loading={go.isPending} disabled={!f.size || Number.isNaN(amt) || Number(f.qty) < 1 || Number(f.qty) > out} onClick={() => go.mutate()}>Exchange</Button></>}>
+      <div className="grid gap-4 sm:grid-cols-2">
+        <Input label={`Quantity (max ${out})`} type="number" min={1} max={out} value={f.qty} onChange={(e) => setF({ ...f, qty: e.target.value })} />
+        <Select label="New size" required value={f.size} onChange={(e) => setF({ ...f, size: e.target.value })} options={(item?.sizes ?? []).filter((s) => s !== a.size).map((s) => ({ value: s, label: s }))} />
+        <Select label="Returned unit" placeholder={null} value={f.cond} onChange={(e) => setF({ ...f, cond: e.target.value })} options={[{ value: 'RESTOCK', label: 'Good: back to stock' }, { value: 'SCRAP', label: 'Unusable: scrap' }]} wrapperClassName="sm:col-span-2" />
+        {f.cond === 'SCRAP' && <>
+          <Checkbox label="Chargeable to employee" hint="Recovered from salary through payroll" checked={f.chargeable} onChange={(e) => setF({ ...f, chargeable: e.target.checked })} />
+          {f.chargeable && <Input label="Amount (₹)" inputMode="decimal" value={f.amount} onChange={(e) => setF({ ...f, amount: e.target.value })} hint="Leave empty for unit cost × quantity" error={Number.isNaN(amt) ? 'Enter an amount like 150.00' : undefined} />}
+        </>}
+        <Input label="Note" wrapperClassName="sm:col-span-2" value={f.note} onChange={(e) => setF({ ...f, note: e.target.value })} />
+      </div>
+    </Modal>
+  )
+}
+
+function DamageModal({ a, onClose }: { a: Allocation; onClose: () => void }) {
+  const qc = useQueryClient(); const toast = useToast()
+  const out = a.qty - a.returned_qty
+  const [f, setF] = useState({ qty: String(out), kind: 'DAMAGED', chargeable: false, amount: '', note: '' })
+  const amt = rupeesToPaise(f.amount || '0')
+  const go = useMutation({ mutationFn: () => inventoryApi.damageLoss(a.id, { kind: f.kind as 'DAMAGED' | 'LOST', qty: Number(f.qty), chargeable: f.chargeable, amount_paise: f.chargeable && f.amount ? amt : 0, note: f.note }),
+    onSuccess: () => { toast.success(f.chargeable ? 'Recorded, recovery queued for payroll' : 'Recorded'); void qc.invalidateQueries({ queryKey: ['inv'] }); onClose() }, onError: toast.error })
+  return (
+    <Modal open onClose={onClose} title={`Damage / loss: ${a.item}${a.size ? ` (${a.size})` : ''}`} footer={<><Button variant="text" onClick={onClose}>Cancel</Button><Button loading={go.isPending} disabled={Number.isNaN(amt) || Number(f.qty) < 1 || Number(f.qty) > out} onClick={() => go.mutate()}>Record</Button></>}>
+      <div className="grid gap-4 sm:grid-cols-2">
+        <Input label={`Quantity (max ${out})`} type="number" min={1} max={out} value={f.qty} onChange={(e) => setF({ ...f, qty: e.target.value })} />
+        <Select label="What happened" placeholder={null} value={f.kind} onChange={(e) => setF({ ...f, kind: e.target.value })} options={[{ value: 'DAMAGED', label: 'Damaged beyond use' }, { value: 'LOST', label: 'Lost' }]} />
+        <Checkbox label="Chargeable to employee" hint="Recovered from salary through payroll" checked={f.chargeable} onChange={(e) => setF({ ...f, chargeable: e.target.checked })} />
+        {f.chargeable && <Input label="Amount (₹)" inputMode="decimal" value={f.amount} onChange={(e) => setF({ ...f, amount: e.target.value })} hint="Leave empty for unit cost × quantity" error={Number.isNaN(amt) ? 'Enter an amount like 150.00' : undefined} />}
+        <Input label="Note" wrapperClassName="sm:col-span-2" value={f.note} onChange={(e) => setF({ ...f, note: e.target.value })} />
+      </div>
+    </Modal>
+  )
+}
+
 function SizesEditor({ emp }: { emp: Employee }) {
   const qc = useQueryClient(); const toast = useToast()
   const q = useQuery({ queryKey: ['inv', 'sizes', emp.id], queryFn: () => inventoryApi.sizes(emp.id) })
@@ -83,6 +127,8 @@ function SizesEditor({ emp }: { emp: Employee }) {
 function EmployeePanel({ emp }: { emp: Employee }) {
   const q = useQuery({ queryKey: ['inv', 'allocations', emp.id], queryFn: () => inventoryApi.allocations({ employee_id: emp.id }) })
   const [ret, setRet] = useState<Allocation | null>(null)
+  const [exc, setExc] = useState<Allocation | null>(null)
+  const [dmg, setDmg] = useState<Allocation | null>(null)
   const [issue, setIssue] = useState(false)
   const cols: ColumnDef<Allocation, any>[] = [
     { accessorKey: 'item', header: 'Item', meta: { filter: 'text' } }, { id: 'size', header: 'Size', accessorFn: (r) => r.size || '—' }, { accessorKey: 'qty', header: 'Qty' }, { accessorKey: 'returned_qty', header: 'Returned' },
@@ -95,8 +141,10 @@ function EmployeePanel({ emp }: { emp: Employee }) {
       <div className="flex justify-end"><Button onClick={() => setIssue(!issue)}>{issue ? 'Hide issue form' : 'Issue item'}</Button></div>
       {issue && <IssueForm emp={emp} onDone={() => setIssue(false)} />}
       <DataTable<Allocation> columns={cols} data={q.data?.items ?? []} loading={q.isLoading} getRowId={(r) => r.id}
-        rowActions={(r) => r.status !== 'RETURNED' && r.qty > r.returned_qty ? <Button variant="text" onClick={() => setRet(r)}>Return</Button> : null} />
+        rowActions={(r) => r.status !== 'RETURNED' && r.qty > r.returned_qty ? <div className="flex flex-wrap justify-end"><Button variant="text" onClick={() => setRet(r)}>Return</Button><Button variant="text" onClick={() => setExc(r)}>Exchange</Button><Button variant="text" onClick={() => setDmg(r)}>Damage / loss</Button></div> : null} />
       {ret && <ReturnModal a={ret} onClose={() => setRet(null)} />}
+      {exc && <ExchangeModal a={exc} onClose={() => setExc(null)} />}
+      {dmg && <DamageModal a={dmg} onClose={() => setDmg(null)} />}
     </div>
   )
 }
