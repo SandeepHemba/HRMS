@@ -11,6 +11,7 @@ import (
 
 	"github.com/gin-gonic/gin"
 
+	"github.com/SandeepHemba/HRMS/services/hrms-identity/internal/admin"
 	"github.com/SandeepHemba/HRMS/services/hrms-identity/internal/auth"
 	"github.com/SandeepHemba/HRMS/services/hrms-identity/internal/company"
 	"github.com/SandeepHemba/HRMS/shared/config"
@@ -71,5 +72,6 @@ func New(ctx context.Context, d Deps) (*App, error) {
 	onboardLimit := middleware.RateLimit(d.Redis, "onboarding", 10, time.Hour)
 	(&auth.Handler{Svc: authSvc}).Routes(v1, gin.HandlersChain{authLimit}, loginLimit, mw)
 	(&company.Handler{Svc: companySvc}).Routes(v1, gin.HandlersChain{onboardLimit}, mw)
+	(&admin.Handler{Svc: &admin.Service{DB: d.PG, Redis: d.Redis}}).Routes(v1, mw)
 	return &App{Handler: r, Auth: authSvc}, nil
 }

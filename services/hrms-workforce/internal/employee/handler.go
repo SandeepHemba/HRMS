@@ -21,6 +21,8 @@ func (h *Handler) Routes(rg *gin.RouterGroup, mw *middleware.Auth) {
 
 	g.GET("", mw.RequireAny("employee.read", "employee.read_team"), h.list)
 	g.GET("/:id", mw.RequireAny("employee.read", "employee.read_team"), h.get)
+	g.GET("/bulk-import/template", mw.Require("employee.manage"), h.bulkTemplate)
+	g.POST("/bulk-import", mw.Require("employee.manage"), h.bulkImport)
 	g.POST("", mw.Require("employee.manage"), h.create)
 	g.PUT("/:id", mw.Require("employee.manage"), h.update)
 	g.POST("/:id/status", mw.Require("employee.manage"), h.status)
