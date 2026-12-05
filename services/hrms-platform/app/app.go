@@ -57,6 +57,7 @@ func Run(ctx context.Context, d Deps) error {
 	company := &notify.CompanyNotifier{DB: d.PG, Mailer: mailer, Log: d.Log, PublicURL: d.Cfg.PublicURL, OpsEmail: d.Cfg.PlatformOps}
 	att := &notify.AttendanceNotifier{Mailer: mailer, Log: d.Log, PublicURL: d.Cfg.PublicURL}
 	lv := &notify.LeaveNotifier{Mailer: mailer, Log: d.Log, PublicURL: d.Cfg.PublicURL}
+	pay := &notify.PayrollNotifier{Mailer: mailer, Log: d.Log, PublicURL: d.Cfg.PublicURL}
 	for _, c := range []struct {
 		name, filter string
 		h            func(context.Context, jetstream.Msg) error
@@ -64,6 +65,7 @@ func Run(ctx context.Context, d Deps) error {
 		{"notify-company", events.ConsumerFilter, company.Handle},
 		{"notify-attendance", events.AttendanceFilter, att.Handle},
 		{"notify-leave", events.LeaveFilter, lv.Handle},
+		{"notify-payroll", events.PayrollFilter, pay.Handle},
 	} {
 		if err := consume(c.name, c.filter, c.h); err != nil {
 			return err

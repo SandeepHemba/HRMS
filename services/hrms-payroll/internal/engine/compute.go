@@ -39,6 +39,7 @@ type EmployeeInput struct {
 	OTMinutes        int
 	ArrearsPaise     Paise // queued arrears released this month (taxable earning)
 	Loan, Uniform    Paise // recovery deductions
+	ArrearsRecovery  Paise // net negative arrears (extra LOP found after cut-off)
 	Settings         Settings
 	Statutory        Statutory
 	Regime           Regime
@@ -48,11 +49,13 @@ type EmployeeInput struct {
 }
 
 type Result struct {
-	Lines                      []Line
-	Gross, Deductions, Net     Paise
-	EmployerCost               Paise
-	PayableHalfDays, BasisDays int
-	TDS                        TDSResult
+	Lines                         []Line
+	Gross, Deductions, Net        Paise
+	EmployerCost                  Paise
+	PayableHalfDays, BasisDays    int
+	TaxableGross, PFWage, ESIWage Paise
+	EPF                           EPFResult
+	TDS                           TDSResult
 }
 
 // Compute runs: resolve structure → prorate by days basis → OT/arrears → statutory
@@ -117,10 +120,21 @@ func Compute(in EmployeeInput) (Result, error) {
 		ptWage += in.ArrearsPaise
 	}
 
+	if in.ArrearsRecovery > 0 {
+		rec := min64(in.ArrearsRecovery, res.Gross)
+		if rec > 0 {
+			add(Line{Code: "ARREARS_REC", Type: Deduct, Amount: rec, Note: "recovery of earlier over-payment"})
+			res.Deductions += rec
+			taxable = max64(taxable-rec, 0)
+		}
+	}
+	res.TaxableGross, res.PFWage, res.ESIWage = taxable, pfWage, esiWage
+
 	st := in.Statutory
 	m := int(in.Month)
 	if pfWage > 0 {
 		e := ComputeEPF(pfWage, st.EPF)
+		res.EPF = e
 		add(Line{Code: "PF_EE", Type: Deduct, Amount: e.EE})
 		add(Line{Code: "PF_ER", Type: Employer, Amount: e.ER, Note: "EPS " + rs(e.EPS) + " + EPF " + rs(e.EPFER)})
 		res.Deductions += e.EE

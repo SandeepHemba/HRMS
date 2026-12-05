@@ -73,3 +73,22 @@ type LeaveEvent struct {
 	Remarks      string    `json:"remarks,omitempty"`
 	To           []string  `json:"to"`
 }
+
+const (
+	SubjectPayslipReady = "hrms.payroll.payslip_ready"
+	// PayrollFilter selects every payroll event.
+	PayrollFilter = "hrms.payroll.*"
+)
+
+// PayslipEvent is the payload of hrms.payroll.* subjects: one per employee when a run is locked.
+type PayslipEvent struct {
+	CompanyID    uuid.UUID `json:"company_id"`
+	EmployeeID   uuid.UUID `json:"employee_id"`
+	EmpCode      string    `json:"emp_code"`
+	EmployeeName string    `json:"employee_name"`
+	Month        int       `json:"month"`
+	Year         int       `json:"year"`
+	NetPaise     int64     `json:"net_paise"`
+	CompanyName  string    `json:"company_name"`
+	To           []string  `json:"to"`
+}
