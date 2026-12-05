@@ -13,15 +13,19 @@ import (
 )
 
 type GroupView struct {
-	ID       uuid.UUID `json:"id"`
-	Code     string    `json:"code"`
-	Name     string    `json:"name"`
-	IsActive bool      `json:"is_active"`
+	ID       uuid.UUID  `json:"id"`
+	Code     string     `json:"code"`
+	Name     string     `json:"name"`
+	GSTSlab  *uuid.UUID `json:"gst_slab_id"`
+	HSNCode  *string    `json:"hsn_code"`
+	IsActive bool       `json:"is_active"`
 }
 type GroupInput struct {
-	Code     string `json:"code" binding:"max=20"` // required on create only
-	Name     string `json:"name" binding:"required,max=80"`
-	IsActive *bool  `json:"is_active"`
+	Code     string     `json:"code" binding:"max=20"` // required on create only
+	Name     string     `json:"name" binding:"required,max=80"`
+	GSTSlab  *uuid.UUID `json:"gst_slab_id"`
+	HSNCode  string     `json:"hsn_code" binding:"omitempty,min=4,max=8"`
+	IsActive *bool      `json:"is_active"`
 }
 
 type ItemView struct {
@@ -32,6 +36,7 @@ type ItemView struct {
 	ItemType       string     `json:"item_type"`
 	UOM            string     `json:"uom"`
 	HSNCode        *string    `json:"hsn_code"`
+	GSTSlab        *uuid.UUID `json:"gst_slab_id"`
 	SizeApplicable bool       `json:"size_applicable"`
 	Sizes          []string   `json:"sizes"`
 	UnitCostPaise  int64      `json:"unit_cost_paise"`
@@ -45,6 +50,7 @@ type ItemInput struct {
 	ItemType       string     `json:"item_type" binding:"required,oneof=UNIFORM ACCESSORY PPE OTHER"`
 	UOM            string     `json:"uom" binding:"omitempty,max=10"`
 	HSNCode        *string    `json:"hsn_code"`
+	GSTSlab        *uuid.UUID `json:"gst_slab_id"`
 	SizeApplicable bool       `json:"size_applicable"`
 	Sizes          []string   `json:"sizes"`
 	UnitCostPaise  int64      `json:"unit_cost_paise" binding:"min=0"`
@@ -66,10 +72,10 @@ type StoreInput struct {
 	IsActive   *bool      `json:"is_active"`
 }
 
-const itemCols = `id, group_id, code, name, item_type, uom, hsn_code, size_applicable, sizes, unit_cost_paise, reorder_level, is_active`
+const itemCols = `id, group_id, code, name, item_type, uom, hsn_code, gst_slab_id, size_applicable, sizes, unit_cost_paise, reorder_level, is_active`
 
 func scanItem(r pgx.Row) (v ItemView, err error) {
-	err = r.Scan(&v.ID, &v.GroupID, &v.Code, &v.Name, &v.ItemType, &v.UOM, &v.HSNCode, &v.SizeApplicable, &v.Sizes, &v.UnitCostPaise, &v.ReorderLevel, &v.IsActive)
+	err = r.Scan(&v.ID, &v.GroupID, &v.Code, &v.Name, &v.ItemType, &v.UOM, &v.HSNCode, &v.GSTSlab, &v.SizeApplicable, &v.Sizes, &v.UnitCostPaise, &v.ReorderLevel, &v.IsActive)
 	if v.Sizes == nil {
 		v.Sizes = []string{}
 	}
@@ -83,14 +89,14 @@ func norm(s string) string { return strings.ToUpper(strings.TrimSpace(s)) }
 func (s *Service) ListGroups(ctx context.Context, p middleware.Principal) (out []GroupView, err error) {
 	out = []GroupView{}
 	err = s.tx(ctx, p, "item group", func(ctx context.Context, tx pgx.Tx, _ *db.Queries, cid uuid.UUID) error {
-		rows, err := tx.Query(ctx, `SELECT id, code, name, is_active FROM inv_item_groups WHERE company_id=$1 ORDER BY code`, cid)
+		rows, err := tx.Query(ctx, `SELECT id, code, name, gst_slab_id, hsn_code, is_active FROM inv_item_groups WHERE company_id=$1 ORDER BY code`, cid)
 		if err != nil {
 			return err
 		}
 		defer rows.Close()
 		for rows.Next() {
 			var v GroupView
-			if err := rows.Scan(&v.ID, &v.Code, &v.Name, &v.IsActive); err != nil {
+			if err := rows.Scan(&v.ID, &v.Code, &v.Name, &v.GSTSlab, &v.HSNCode, &v.IsActive); err != nil {
 				return err
 			}
 			out = append(out, v)
@@ -107,19 +113,19 @@ func (s *Service) SaveGroup(ctx context.Context, p middleware.Principal, id *uui
 			if norm(in.Code) == "" {
 				return httpx.Validation(map[string]string{"code": "required"})
 			}
-			err := tx.QueryRow(ctx, `INSERT INTO inv_item_groups (company_id, code, name, is_active) VALUES ($1,$2,$3,$4) RETURNING id, code, name, is_active`,
-				cid, norm(in.Code), strings.TrimSpace(in.Name), active).Scan(&out.ID, &out.Code, &out.Name, &out.IsActive)
+			err := tx.QueryRow(ctx, `INSERT INTO inv_item_groups (company_id, code, name, is_active, gst_slab_id, hsn_code) VALUES ($1,$2,$3,$4,$5,NULLIF($6,'')) RETURNING id, code, name, gst_slab_id, hsn_code, is_active`,
+				cid, norm(in.Code), strings.TrimSpace(in.Name), active, in.GSTSlab, in.HSNCode).Scan(&out.ID, &out.Code, &out.Name, &out.GSTSlab, &out.HSNCode, &out.IsActive)
 			if err != nil {
 				return err
 			}
 			return auditLog(ctx, q, cid, "inventory.group.create", "inv_item_groups", out.ID.String(), nil, out, "")
 		}
 		var prev GroupView
-		if err := tx.QueryRow(ctx, `SELECT id, code, name, is_active FROM inv_item_groups WHERE id=$1 AND company_id=$2 FOR UPDATE`, *id, cid).Scan(&prev.ID, &prev.Code, &prev.Name, &prev.IsActive); err != nil {
+		if err := tx.QueryRow(ctx, `SELECT id, code, name, gst_slab_id, hsn_code, is_active FROM inv_item_groups WHERE id=$1 AND company_id=$2 FOR UPDATE`, *id, cid).Scan(&prev.ID, &prev.Code, &prev.Name, &prev.GSTSlab, &prev.HSNCode, &prev.IsActive); err != nil {
 			return err
 		}
-		if err := tx.QueryRow(ctx, `UPDATE inv_item_groups SET name=$3, is_active=$4 WHERE id=$1 AND company_id=$2 RETURNING id, code, name, is_active`,
-			*id, cid, strings.TrimSpace(in.Name), active).Scan(&out.ID, &out.Code, &out.Name, &out.IsActive); err != nil {
+		if err := tx.QueryRow(ctx, `UPDATE inv_item_groups SET name=$3, is_active=$4, gst_slab_id=$5, hsn_code=NULLIF($6,'') WHERE id=$1 AND company_id=$2 RETURNING id, code, name, gst_slab_id, hsn_code, is_active`,
+			*id, cid, strings.TrimSpace(in.Name), active, in.GSTSlab, in.HSNCode).Scan(&out.ID, &out.Code, &out.Name, &out.GSTSlab, &out.HSNCode, &out.IsActive); err != nil {
 			return err
 		}
 		return auditLog(ctx, q, cid, "inventory.group.update", "inv_item_groups", id.String(), prev, out, "")
@@ -189,9 +195,9 @@ func (s *Service) SaveItem(ctx context.Context, p middleware.Principal, id *uuid
 			if norm(in.Code) == "" {
 				return httpx.Validation(map[string]string{"code": "required"})
 			}
-			v, err := scanItem(tx.QueryRow(ctx, `INSERT INTO inv_items (company_id, group_id, code, name, item_type, uom, hsn_code, size_applicable, sizes, unit_cost_paise, reorder_level, is_active)
-				VALUES ($1,$2,$3,$4,$5,$6,$7,$8,$9,$10,$11,$12) RETURNING `+itemCols,
-				cid, in.GroupID, norm(in.Code), strings.TrimSpace(in.Name), in.ItemType, uom, in.HSNCode, in.SizeApplicable, sizes, in.UnitCostPaise, in.ReorderLevel, active))
+			v, err := scanItem(tx.QueryRow(ctx, `INSERT INTO inv_items (company_id, group_id, code, name, item_type, uom, hsn_code, gst_slab_id, size_applicable, sizes, unit_cost_paise, reorder_level, is_active)
+				VALUES ($1,$2,$3,$4,$5,$6,$7,$13,$8,$9,$10,$11,$12) RETURNING `+itemCols,
+				cid, in.GroupID, norm(in.Code), strings.TrimSpace(in.Name), in.ItemType, uom, in.HSNCode, in.SizeApplicable, sizes, in.UnitCostPaise, in.ReorderLevel, active, in.GSTSlab))
 			if err != nil {
 				return err
 			}
@@ -210,8 +216,8 @@ func (s *Service) SaveItem(ctx context.Context, p middleware.Principal, id *uuid
 		if inUse && (prev.SizeApplicable != in.SizeApplicable) {
 			return httpx.Conflict("size applicability cannot change once stock has moved for this item")
 		}
-		out, err = scanItem(tx.QueryRow(ctx, `UPDATE inv_items SET group_id=$3, name=$4, item_type=$5, uom=$6, hsn_code=$7, size_applicable=$8, sizes=$9, unit_cost_paise=$10, reorder_level=$11, is_active=$12
-			WHERE id=$1 AND company_id=$2 RETURNING `+itemCols, *id, cid, in.GroupID, strings.TrimSpace(in.Name), in.ItemType, uom, in.HSNCode, in.SizeApplicable, sizes, in.UnitCostPaise, in.ReorderLevel, active))
+		out, err = scanItem(tx.QueryRow(ctx, `UPDATE inv_items SET group_id=$3, name=$4, item_type=$5, uom=$6, hsn_code=$7, size_applicable=$8, sizes=$9, unit_cost_paise=$10, reorder_level=$11, is_active=$12, gst_slab_id=$13
+			WHERE id=$1 AND company_id=$2 RETURNING `+itemCols, *id, cid, in.GroupID, strings.TrimSpace(in.Name), in.ItemType, uom, in.HSNCode, in.SizeApplicable, sizes, in.UnitCostPaise, in.ReorderLevel, active, in.GSTSlab))
 		if err != nil {
 			return err
 		}

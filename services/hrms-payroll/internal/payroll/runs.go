@@ -174,6 +174,9 @@ func (s *Service) CreateRun(ctx context.Context, p middleware.Principal, in RunI
 		if _, err := tx.Exec(ctx, `UPDATE payroll_arrears SET applied_run_id=NULL WHERE company_id=$1 AND applied_run_id=$2 AND status='PENDING'`, cid, rid); err != nil {
 			return err
 		}
+		if _, err := tx.Exec(ctx, `UPDATE inv_salary_recoveries SET reserved_paise=0, payroll_run_id=NULL WHERE company_id=$1 AND payroll_run_id=$2 AND status='PENDING'`, cid, rid); err != nil {
+			return err
+		}
 		if !existing {
 			// the run row must exist before arrears can reference it
 			if _, err := tx.Exec(ctx, `INSERT INTO payroll_runs (id, company_id, pay_month, pay_year, cutoff_start_date, cutoff_end_date, status)
@@ -434,6 +437,11 @@ func (s *Service) LockRun(ctx context.Context, p middleware.Principal, id uuid.U
 					return err
 				}
 			}
+		}
+		if _, err := tx.Exec(ctx, `UPDATE inv_salary_recoveries SET recovered_paise = recovered_paise + reserved_paise, reserved_paise = 0,
+				status = CASE WHEN recovered_paise + reserved_paise >= amount_paise THEN 'DEDUCTED' ELSE 'PENDING' END, payroll_run_id = NULL
+			WHERE company_id=$1 AND payroll_run_id=$2 AND status='PENDING'`, cid, id); err != nil {
+			return err
 		}
 		if _, err := tx.Exec(ctx, `UPDATE payroll_arrears SET status='APPLIED' WHERE company_id=$1 AND applied_run_id=$2 AND status='PENDING'`, cid, id); err != nil {
 			return err

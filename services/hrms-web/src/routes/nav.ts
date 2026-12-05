@@ -1,6 +1,6 @@
 import {
   Building2, CalendarCheck, CalendarDays, CalendarRange, ClipboardCheck, ClipboardList, Clock, FileCheck2, Fingerprint, LayoutDashboard,
-  MapPin, Network, Settings2, ShieldCheck, Timer, UserCog, UserRound, Users, Briefcase, Banknote, Calculator, ReceiptText, Wallet, type LucideIcon,
+  MapPin, Network, Settings2, ShieldCheck, Timer, UserCog, UserRound, Users, Briefcase, Banknote, Calculator, Boxes, Shirt, Package, Receipt, Repeat, BarChart3, ReceiptText, Wallet, type LucideIcon,
 } from 'lucide-react'
 import type { Role } from '@/lib/api/types'
 
@@ -11,6 +11,7 @@ const employeeSelf: NavItem[] = [
   { label: 'My Leave', to: '/employee/leave', icon: CalendarDays },
   { label: 'My Payslips', to: '/employee/payslips', icon: ReceiptText },
   { label: 'My Salary & Tax', to: '/employee/salary', icon: Wallet },
+  { label: 'My Uniforms', to: '/employee/uniforms', icon: Shirt },
   { label: 'My Profile', to: '/employee/profile', icon: UserRound },
 ]
 
@@ -41,6 +42,14 @@ const NAV: Record<Role, NavItem[]> = {
       { label: 'Payroll Runs', to: '/admin/payroll/runs', icon: Calculator },
       { label: 'TDS Declarations', to: '/admin/payroll/tds', icon: FileCheck2 },
     ] },
+    { label: 'Uniform & Inventory', icon: Boxes, children: [
+      { label: 'Masters', to: '/admin/inventory/masters', icon: Settings2 },
+      { label: 'Stock', to: '/admin/inventory/stock', icon: Package },
+      { label: 'Issue & Returns', to: '/admin/inventory/issue', icon: Shirt },
+      { label: 'Replacements', to: '/admin/inventory/requests', icon: Repeat },
+      { label: 'Vouchers', to: '/admin/inventory/vouchers', icon: Receipt },
+      { label: 'Statements', to: '/admin/inventory/statements', icon: BarChart3 },
+    ] },
   ],
   SUPERVISOR: [
     { label: 'Dashboard', to: '/supervisor', icon: LayoutDashboard },
@@ -52,6 +61,7 @@ const NAV: Record<Role, NavItem[]> = {
       { label: 'My Leave', to: '/employee/leave', icon: CalendarDays },
       { label: 'My Payslips', to: '/employee/payslips', icon: ReceiptText },
       { label: 'My Salary & Tax', to: '/employee/salary', icon: Wallet },
+      { label: 'My Uniforms', to: '/employee/uniforms', icon: Shirt },
       { label: 'My Profile', to: '/employee/profile', icon: UserRound },
     ] },
   ],

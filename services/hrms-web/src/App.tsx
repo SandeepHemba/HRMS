@@ -27,6 +27,13 @@ import { SalaryFixationPage } from '@/pages/payroll/SalaryFixationPage'
 import { PayrollRunsPage, RunDetailPage } from '@/pages/payroll/PayrollRunsPage'
 import { TdsQueuePage } from '@/pages/payroll/TdsQueuePage'
 import { MyPayslipsPage, MySalaryPage } from '@/pages/payroll/MyPayrollPages'
+import { InventoryMastersPage } from '@/pages/inventory/MastersPage'
+import { InventoryStockPage } from '@/pages/inventory/StockPage'
+import { InventoryIssuePage } from '@/pages/inventory/IssuePage'
+import { InventoryRequestsPage } from '@/pages/inventory/RequestsPage'
+import { InventoryVouchersPage } from '@/pages/inventory/VouchersPage'
+import { InventoryStatementsPage } from '@/pages/inventory/StatementsPage'
+import { MyUniformsPage } from '@/pages/inventory/MyUniformsPage'
 import { TeamPage } from '@/pages/supervisor/TeamPage'
 
 function Home() {
@@ -71,6 +78,12 @@ export function App() {
           <Route path="/admin/payroll/runs" element={<PayrollRunsPage />} />
           <Route path="/admin/payroll/runs/:id" element={<RunDetailPage />} />
           <Route path="/admin/payroll/tds" element={<TdsQueuePage />} />
+          <Route path="/admin/inventory/masters" element={<InventoryMastersPage />} />
+          <Route path="/admin/inventory/stock" element={<InventoryStockPage />} />
+          <Route path="/admin/inventory/issue" element={<InventoryIssuePage />} />
+          <Route path="/admin/inventory/requests" element={<InventoryRequestsPage />} />
+          <Route path="/admin/inventory/vouchers" element={<InventoryVouchersPage />} />
+          <Route path="/admin/inventory/statements" element={<InventoryStatementsPage />} />
         </Route>
 
         <Route element={<RoleGuard roles={['SUPERVISOR']} />}>
@@ -88,6 +101,7 @@ export function App() {
           <Route path="/employee/profile" element={<ProfilePage self />} />
           <Route path="/employee/payslips" element={<MyPayslipsPage />} />
           <Route path="/employee/salary" element={<MySalaryPage />} />
+          <Route path="/employee/uniforms" element={<MyUniformsPage />} />
         </Route>
       </Route>
 

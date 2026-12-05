@@ -93,6 +93,7 @@ type AllocationView struct {
 	NextDue      *string   `json:"next_replacement_date"`
 	Status       string    `json:"status"`
 	Note         *string   `json:"note"`
+	ConfirmedAt  *string   `json:"confirmed_at"`
 }
 
 type IssueInput struct {
@@ -109,23 +110,36 @@ type ReturnInput struct {
 	Qty    int    `json:"qty" binding:"min=0"` // 0 = everything still out
 	Action string `json:"action" binding:"required,oneof=RESTOCK SCRAP"`
 	Note   string `json:"note" binding:"max=200"`
+	// Chargeable (SCRAP only) recovers the value from the employee's salary; AmountPaise
+	// overrides the default of unit cost x quantity.
+	Chargeable  bool  `json:"chargeable"`
+	AmountPaise int64 `json:"amount_paise" binding:"min=0"`
 }
 
 const allocSelect = `SELECT a.id, a.employee_id, e.emp_code, trim(e.first_name||' '||e.last_name), a.item_id, i.code, i.name, a.size, a.qty, a.returned_qty,
-	to_char(a.issue_date,'YYYY-MM-DD'), to_char(a.next_replacement_date,'YYYY-MM-DD'), a.status, a.note
+	to_char(a.issue_date,'YYYY-MM-DD'), to_char(a.next_replacement_date,'YYYY-MM-DD'), a.status, a.note, to_char(a.confirmed_at AT TIME ZONE 'UTC','YYYY-MM-DD"T"HH24:MI:SS"Z"')
 	FROM inv_allocations a JOIN employees e ON e.id=a.employee_id JOIN inv_items i ON i.id=a.item_id`
 
 func scanAlloc(r pgx.Row) (v AllocationView, err error) {
-	err = r.Scan(&v.ID, &v.EmployeeID, &v.EmpCode, &v.EmployeeName, &v.ItemID, &v.ItemCode, &v.Item, &v.Size, &v.Qty, &v.ReturnedQty, &v.IssueDate, &v.NextDue, &v.Status, &v.Note)
+	err = r.Scan(&v.ID, &v.EmployeeID, &v.EmpCode, &v.EmployeeName, &v.ItemID, &v.ItemCode, &v.Item, &v.Size, &v.Qty, &v.ReturnedQty, &v.IssueDate, &v.NextDue, &v.Status, &v.Note, &v.ConfirmedAt)
 	return
 }
 
 func (s *Service) Issue(ctx context.Context, p middleware.Principal, in IssueInput) (out AllocationView, err error) {
+	err = s.tx(ctx, p, "allocation", func(ctx context.Context, tx pgx.Tx, q *db.Queries, cid uuid.UUID) error {
+		out, err = s.issueIn(ctx, tx, q, cid, p, in)
+		return err
+	})
+	return
+}
+
+// issueIn issues stock to an employee inside the caller's transaction.
+func (s *Service) issueIn(ctx context.Context, tx pgx.Tx, q *db.Queries, cid uuid.UUID, p middleware.Principal, in IssueInput) (out AllocationView, err error) {
 	d, err := s.date(in.IssueDate)
 	if err != nil {
 		return out, err
 	}
-	err = s.tx(ctx, p, "allocation", func(ctx context.Context, tx pgx.Tx, q *db.Queries, cid uuid.UUID) error {
+	err = func() error {
 		var status string
 		var desig uuid.UUID
 		if err := tx.QueryRow(ctx, `SELECT status::text, designation_id FROM employees WHERE id=$1 AND company_id=$2`, in.EmployeeID, cid).Scan(&status, &desig); err != nil {
@@ -151,23 +165,29 @@ func (s *Service) Issue(ctx context.Context, p middleware.Principal, in IssueInp
 			VALUES ($1,$2,$3,$4,$5,$6,$7,$8,$9,NULLIF($10,'')) RETURNING id`, cid, in.EmployeeID, in.ItemID, in.StoreID, size, in.Qty, d, next, p.UserID, in.Note).Scan(&id); err != nil {
 			return err
 		}
-		if err := move(ctx, tx, cid, movement{StoreID: in.StoreID, ItemID: in.ItemID, Size: size, Type: "ISSUE", Qty: -in.Qty, Date: d, RefType: "allocation", RefID: &id, Note: in.Note, By: p.UserID}); err != nil {
+		party, err := ensureEmployeeParty(ctx, tx, cid, in.EmployeeID)
+		if err != nil {
+			return err
+		}
+		st := in.StoreID
+		if _, err := postVoucher(ctx, tx, cid, voucherDraft{Type: "ISSUE", Date: d, PartyID: &party, StoreID: &st, Notes: in.Note, By: p.UserID, RefType: "allocation", RefID: &id,
+			Lines: []lineDraft{{ItemID: in.ItemID, Size: size, Qty: in.Qty, Sign: -1}}}); err != nil {
 			return err
 		}
 		if out, err = scanAlloc(tx.QueryRow(ctx, allocSelect+` WHERE a.id=$1`, id)); err != nil {
 			return err
 		}
 		return auditLog(ctx, q, cid, "inventory.allocation.issue", "inv_allocations", id.String(), nil, out, "")
-	})
+	}()
 	return
 }
 
 func (s *Service) Return(ctx context.Context, p middleware.Principal, id uuid.UUID, in ReturnInput) (out AllocationView, err error) {
 	err = s.tx(ctx, p, "allocation", func(ctx context.Context, tx pgx.Tx, q *db.Queries, cid uuid.UUID) error {
 		var qty, ret int
-		var itemID, storeID uuid.UUID
+		var itemID, storeID, empID uuid.UUID
 		var size string
-		if err := tx.QueryRow(ctx, `SELECT qty, returned_qty, item_id, store_id, size FROM inv_allocations WHERE id=$1 AND company_id=$2 FOR UPDATE`, id, cid).Scan(&qty, &ret, &itemID, &storeID, &size); err != nil {
+		if err := tx.QueryRow(ctx, `SELECT qty, returned_qty, item_id, store_id, size, employee_id FROM inv_allocations WHERE id=$1 AND company_id=$2 FOR UPDATE`, id, cid).Scan(&qty, &ret, &itemID, &storeID, &size, &empID); err != nil {
 			return err
 		}
 		out0 := qty - ret
@@ -188,7 +208,28 @@ func (s *Service) Return(ctx context.Context, p middleware.Principal, id uuid.UU
 		}
 		if in.Action == "RESTOCK" {
 			d, _ := s.date("")
-			if err := move(ctx, tx, cid, movement{StoreID: storeID, ItemID: itemID, Size: size, Type: "RETURN", Qty: n, Date: d, RefType: "allocation", RefID: &id, Note: in.Note, By: p.UserID}); err != nil {
+			party, err := ensureEmployeeParty(ctx, tx, cid, empID)
+			if err != nil {
+				return err
+			}
+			if _, err := postVoucher(ctx, tx, cid, voucherDraft{Type: "RETURN", Date: d, PartyID: &party, StoreID: &storeID, Notes: in.Note, By: p.UserID, RefType: "allocation", RefID: &id,
+				Lines: []lineDraft{{ItemID: itemID, Size: size, Qty: n, Sign: 1}}}); err != nil {
+				return err
+			}
+		}
+		if in.Action == "SCRAP" && in.Chargeable {
+			amt := in.AmountPaise
+			if amt == 0 {
+				var cost int64
+				if err := tx.QueryRow(ctx, `SELECT unit_cost_paise FROM inv_items WHERE id=$1 AND company_id=$2`, itemID, cid).Scan(&cost); err != nil {
+					return err
+				}
+				amt = cost * int64(n)
+			}
+			if amt <= 0 {
+				return httpx.Validation(map[string]string{"amount_paise": "the item has no cost; enter the amount to recover"})
+			}
+			if err := addRecovery(ctx, tx, q, cid, empID, "SCRAP_RETURN", id, amt, in.Note); err != nil {
 				return err
 			}
 		}

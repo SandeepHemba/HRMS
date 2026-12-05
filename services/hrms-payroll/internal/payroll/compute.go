@@ -321,6 +321,28 @@ func (s *Service) compute(ctx context.Context, tx pgx.Tx, cid uuid.UUID, month, 
 	}
 	rr.Close()
 
+	// Uniform recoveries (owned by hrms-operations): pending balances, FIFO per employee.
+	type rec struct {
+		id      uuid.UUID
+		balance int64
+	}
+	recBy := map[uuid.UUID][]rec{}
+	ur, err := tx.Query(ctx, `SELECT id, employee_id, amount_paise - recovered_paise FROM inv_salary_recoveries
+		WHERE company_id=$1 AND status='PENDING' AND amount_paise > recovered_paise AND (payroll_run_id IS NULL OR payroll_run_id IS NOT DISTINCT FROM $2) ORDER BY created_at`, cid, reserve)
+	if err != nil {
+		return nil, err
+	}
+	for ur.Next() {
+		var r rec
+		var eid uuid.UUID
+		if err := ur.Scan(&r.id, &eid, &r.balance); err != nil {
+			ur.Close()
+			return nil, err
+		}
+		recBy[eid] = append(recBy[eid], r)
+	}
+	ur.Close()
+
 	statCache := map[string]engine.Statutory{}
 	regimeCache := map[string]engine.RegimeConfig{}
 
@@ -431,6 +453,9 @@ func (s *Service) compute(ctx context.Context, tx pgx.Tx, cid uuid.UUID, month, 
 		net := posArrears - negArrears
 		in := engine.EmployeeInput{Year: year, Month: time.Month(month), Gender: e.Gender, Heads: defs, Fixed: fixed, LOPHalfDays: lopHalf, OTMinutes: otMin,
 			Settings: es, Statutory: sc}
+		for _, r := range recBy[e.ID] {
+			in.Uniform += r.balance
+		}
 		if net >= 0 {
 			in.ArrearsPaise = net
 		} else {
@@ -460,6 +485,25 @@ func (s *Service) compute(ctx context.Context, tx pgx.Tx, cid uuid.UUID, month, 
 		if err != nil {
 			out.Skipped = append(out.Skipped, skipped{e.ID, e.Code, e.Name, "calculation failed: " + err.Error()})
 			continue
+		}
+		if reserve != nil {
+			// The engine caps the deduction at what is left of the pay; reserve only that much, oldest first.
+			var left int64
+			for _, l := range res.Lines {
+				if l.Code == "UNIFORM_DED" {
+					left = l.Amount
+				}
+			}
+			for _, r := range recBy[e.ID] {
+				take := r.balance
+				if take > left {
+					take = left
+				}
+				left -= take
+				if _, err := tx.Exec(ctx, `UPDATE inv_salary_recoveries SET reserved_paise=$2::bigint, payroll_run_id=CASE WHEN $2::bigint > 0 THEN $3::uuid ELSE NULL END WHERE id=$1`, r.id, take, *reserve); err != nil {
+					return nil, err
+				}
+			}
 		}
 		it := calcItem{Emp: e, LOPDays: float64(lopHalf) / 2, PaidDays: float64(res.PayableHalfDays) / 2, OTMinutes: otMin, Basis: res.BasisDays,
 			Gross: res.Gross, Taxable: res.TaxableGross, Deduct: res.Deductions, Net: res.Net, EmployerCost: res.EmployerCost, ArrearsIDs: ids, ArrearsNet: net}

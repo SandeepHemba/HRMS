@@ -24,6 +24,7 @@ type movement struct {
 	Supplier, Inv   string
 	Note            string
 	By              uuid.UUID
+	VoucherID       *uuid.UUID
 }
 
 // checkItemSize validates the size against the item master and returns the normalised size
@@ -75,9 +76,9 @@ func move(ctx context.Context, tx pgx.Tx, cid uuid.UUID, m movement) error {
 		ON CONFLICT (company_id, store_id, item_id, size) DO UPDATE SET qty = inv_stock_balance.qty + EXCLUDED.qty, updated_at = now()`, cid, m.StoreID, m.ItemID, m.Size, m.Qty); err != nil {
 		return err
 	}
-	_, err := tx.Exec(ctx, `INSERT INTO inv_stock_ledger (company_id, store_id, item_id, size, txn_type, qty, unit_cost_paise, txn_date, ref_type, ref_id, supplier, invoice_no, note, created_by)
-		VALUES ($1,$2,$3,$4,$5,$6,$7,$8,NULLIF($9,''),$10,NULLIF($11,''),NULLIF($12,''),NULLIF($13,''),$14)`,
-		cid, m.StoreID, m.ItemID, m.Size, m.Type, m.Qty, m.UnitCost, m.Date, m.RefType, m.RefID, m.Supplier, m.Inv, m.Note, m.By)
+	_, err := tx.Exec(ctx, `INSERT INTO inv_stock_ledger (company_id, store_id, item_id, size, txn_type, qty, unit_cost_paise, txn_date, ref_type, ref_id, supplier, invoice_no, note, created_by, voucher_id)
+		VALUES ($1,$2,$3,$4,$5,$6,$7,$8,NULLIF($9,''),$10,NULLIF($11,''),NULLIF($12,''),NULLIF($13,''),$14,$15)`,
+		cid, m.StoreID, m.ItemID, m.Size, m.Type, m.Qty, m.UnitCost, m.Date, m.RefType, m.RefID, m.Supplier, m.Inv, m.Note, m.By, m.VoucherID)
 	return err
 }
 
@@ -120,8 +121,10 @@ func (s *Service) Receive(ctx context.Context, p middleware.Principal, in Receip
 		if err != nil {
 			return err
 		}
-		if err := move(ctx, tx, cid, movement{StoreID: in.StoreID, ItemID: in.ItemID, Size: size, Type: "RECEIPT", Qty: in.Qty, UnitCost: in.UnitCostPaise, Date: d,
-			Supplier: in.Supplier, Inv: in.InvoiceNo, Note: in.Note, By: p.UserID}); err != nil {
+		note := strings.TrimSpace(strings.Join([]string{in.Supplier, in.Note}, " "))
+		st := in.StoreID
+		if _, err := postVoucher(ctx, tx, cid, voucherDraft{Type: "ADJUSTMENT", Date: d, StoreID: &st, Invoice: in.InvoiceNo, Notes: note, By: p.UserID,
+			Lines: []lineDraft{{ItemID: in.ItemID, Size: size, Qty: in.Qty, Rate: in.UnitCostPaise, Sign: 1}}}); err != nil {
 			return err
 		}
 		return auditLog(ctx, q, cid, "inventory.stock.receive", "inv_stock_ledger", in.ItemID.String(), nil, in, "")
@@ -141,7 +144,13 @@ func (s *Service) Adjust(ctx context.Context, p middleware.Principal, in AdjustI
 		if err != nil {
 			return err
 		}
-		if err := move(ctx, tx, cid, movement{StoreID: in.StoreID, ItemID: in.ItemID, Size: size, Type: "ADJUSTMENT", Qty: in.Qty, Date: d, Note: in.Reason, By: p.UserID}); err != nil {
+		sign, qty := 1, in.Qty
+		if qty < 0 {
+			sign, qty = -1, -qty
+		}
+		st := in.StoreID
+		if _, err := postVoucher(ctx, tx, cid, voucherDraft{Type: "ADJUSTMENT", Date: d, StoreID: &st, Notes: in.Reason, By: p.UserID,
+			Lines: []lineDraft{{ItemID: in.ItemID, Size: size, Qty: qty, Sign: sign}}}); err != nil {
 			return err
 		}
 		return auditLog(ctx, q, cid, "inventory.stock.adjust", "inv_stock_ledger", in.ItemID.String(), nil, in, in.Reason)
