@@ -37,7 +37,8 @@ func run() error {
 		env("IDENTITY_URL", "http://hrms-identity:8081"),
 		env("WORKFORCE_URL", "http://hrms-workforce:8082"),
 		env("TIME_URL", "http://hrms-time:8083"),
-		env("PAYROLL_URL", "http://hrms-payroll:8085")))
+		env("PAYROLL_URL", "http://hrms-payroll:8085"),
+		env("OPERATIONS_URL", "http://hrms-operations:8086")))
 	if err != nil {
 		return err
 	}

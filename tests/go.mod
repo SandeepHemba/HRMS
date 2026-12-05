@@ -5,6 +5,7 @@ go 1.26.4
 require (
 	github.com/SandeepHemba/HRMS/services/hrms-gateway v0.0.0
 	github.com/SandeepHemba/HRMS/services/hrms-identity v0.0.0
+	github.com/SandeepHemba/HRMS/services/hrms-operations v0.0.0
 	github.com/SandeepHemba/HRMS/services/hrms-payroll v0.0.0
 	github.com/SandeepHemba/HRMS/services/hrms-time v0.0.0
 	github.com/SandeepHemba/HRMS/services/hrms-workforce v0.0.0
@@ -80,6 +81,7 @@ require (
 replace (
 	github.com/SandeepHemba/HRMS/services/hrms-gateway => ../services/hrms-gateway
 	github.com/SandeepHemba/HRMS/services/hrms-identity => ../services/hrms-identity
+	github.com/SandeepHemba/HRMS/services/hrms-operations => ../services/hrms-operations
 	github.com/SandeepHemba/HRMS/services/hrms-payroll => ../services/hrms-payroll
 	github.com/SandeepHemba/HRMS/services/hrms-time => ../services/hrms-time
 	github.com/SandeepHemba/HRMS/services/hrms-workforce => ../services/hrms-workforce

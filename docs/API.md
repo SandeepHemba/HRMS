@@ -10,6 +10,7 @@ Service-oriented monorepo behind one gateway. Stack: Go 1.26 · Gin · PostgreSQ
 | `hrms-workforce` | 8082 | departments, designations, locations, shifts, employees | `/org`, `/employees` |
 | `hrms-time` | 8083 | attendance, regularization, leave, holidays, ledger; jobs: 24 h monitor, accrual, default leave types | `/attendance`, `/leave` |
 | `hrms-payroll` | 8085 | salary heads/structures, statutory + tax masters, payroll runs, payslip PDFs, exports, TDS declarations | `/admin/payroll`, `/payroll` |
+| `hrms-operations` | 8086 | uniform and inventory: item masters, stores, append-only stock ledger, entitlements, allocations, employee sizes (performance, insurance, announcements, tickets follow) | `/admin/inventory`, `/inventory` |
 | `hrms-platform` | 8084 (health only) | outbox relay, notification consumers (SMTP), housekeeping | - |
 
 - The gateway is the only published port. Services still verify the JWT and the Redis session themselves (defence in depth); they trust only the gateway's `X-Forwarded-For` (`TRUSTED_PROXIES`).
@@ -146,3 +147,22 @@ Frontend notes
 - Report downloads use `fetch` with the bearer token and save a blob; a plain link would not carry the token.
 - Payslip PDFs open through the presigned MinIO URL (`MINIO_PUBLIC_ENDPOINT`), which expires shortly.
 - Layout verified at 1440 and 320 px: no horizontal scroll on any payroll page or dialog.
+
+## Operations: uniform and inventory (`hrms-operations`, via gateway)
+Quantities are integers; money is paise (`unit_cost_paise`). Errors use the standard envelope. Sizes are upper-cased; items without sizes use `size: ""`.
+
+Admin (`/api/v1/admin/inventory`; `inventory.manage` for masters and stock, `inventory.issue` for allocations and sizes; reads need either)
+| Area | Endpoints |
+|---|---|
+| Masters | `GET/POST /groups` - `PUT /groups/:id` (`code`, `name`, `is_active`) - `GET/POST /items` - `PUT /items/:id` (`code,name,item_type UNIFORM\|ACCESSORY\|PPE\|OTHER,group_id?,uom,hsn_code?,size_applicable,sizes[],unit_cost_paise,reorder_level,is_active`) - `GET/POST /stores` - `PUT /stores/:id` (`code,name,location_id?`) |
+| Stock | `POST /stock/receipts` (`store_id,item_id,size,qty,unit_cost_paise,supplier,invoice_no,date,note`) - `POST /stock/adjustments` (signed `qty`, `reason` required) - `GET /stock?store_id=&item_id=` (rows carry `item_total`, `reorder_level`, `low`) - `GET /stock/ledger?store_id=&item_id=&from=&to=` (latest 500) |
+| Entitlements | `GET/POST /entitlements` (`designation_id,item_id,qty,cycle_days`; posting again updates) - `DELETE /entitlements/:id` |
+| Allocations | `GET /allocations?employee_id=&status=` - `POST /allocations` (`employee_id,item_id,store_id,size,qty,issue_date?,note`) - `POST /allocations/:id/return` (`qty` (0 = all still out), `action RESTOCK\|SCRAP`, `note`) |
+| Sizes | `GET/PUT /employees/:id/sizes` (`{sizes:[{size_key,size}]}`) |
+
+Employee (`/api/v1/inventory`, `inventory.self.view`): `GET /my-allocations?status=` - `GET/PUT /my-sizes`.
+
+Rules
+- The stock ledger is append-only (a trigger rejects UPDATE and DELETE); each movement also updates `inv_stock_balance`, which can never go below zero (`409` "not enough stock").
+- Issuing needs an active employee and sets `next_replacement_date` from the designation entitlement's `cycle_days` when one exists. RESTOCK returns re-enter stock; SCRAP returns only close the allocation.
+- Deferred to later operations work: GST masters and HSN-wise registers, suppliers/customers and vouchers, replacement requests, damage/loss recovery through payroll, performance, insurance, announcements and tickets.

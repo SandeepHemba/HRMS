@@ -106,6 +106,19 @@ services:
     networks: [backend]
     restart: "no"
 
+  migrate-operations:
+    image: migrate/migrate:v4.18.1
+    command:
+      - -path=/migrations
+      - -database=postgres://${POSTGRES_OWNER_USER:-hrms_owner}:${POSTGRES_OWNER_PASSWORD}@postgres:5432/${POSTGRES_DB:-hrms}?sslmode=disable&x-migrations-table=schema_migrations_operations
+      - up
+    volumes:
+      - ../services/hrms-operations/migrations:/migrations:ro
+    depends_on:
+      migrate-payroll: { condition: service_completed_successfully }
+    networks: [backend]
+    restart: "no"
+
   redis:
     image: redis:7-alpine
     command: ["redis-server", "--requirepass", "${REDIS_PASSWORD}", "--appendonly", "yes", "--maxmemory-policy", "noeviction"]
@@ -263,6 +276,28 @@ services:
     logging: *logging
     restart: unless-stopped
 
+  hrms-operations:
+    build: { context: .., dockerfile: services/hrms-operations/Dockerfile }
+    environment:
+      <<: *app-env
+      HTTP_ADDR: ":8086"
+    depends_on:
+      migrate-operations: { condition: service_completed_successfully }
+      redis: { condition: service_healthy }
+      nats: { condition: service_healthy }
+    healthcheck:
+      test: ["CMD", "/app/server", "healthcheck"]
+      interval: 10s
+      timeout: 3s
+      retries: 6
+      start_period: 10s
+    read_only: true
+    cap_drop: [ALL]
+    security_opt: ["no-new-privileges:true"]
+    networks: [backend]
+    logging: *logging
+    restart: unless-stopped
+
   hrms-gateway:
     build: { context: .., dockerfile: services/hrms-gateway/Dockerfile }
     # The edge gets no secrets and no datastore credentials: only HTTP/CORS settings.
@@ -275,11 +310,13 @@ services:
       WORKFORCE_URL: http://hrms-workforce:8082
       TIME_URL: http://hrms-time:8083
       PAYROLL_URL: http://hrms-payroll:8085
+      OPERATIONS_URL: http://hrms-operations:8086
     depends_on:
       hrms-identity: { condition: service_healthy }
       hrms-workforce: { condition: service_healthy }
       hrms-time: { condition: service_healthy }
       hrms-payroll: { condition: service_healthy }
+      hrms-operations: { condition: service_healthy }
     ports: ["${HTTP_PORT:-8080}:8080"]
     healthcheck:
       test: ["CMD", "/app/server", "healthcheck"]

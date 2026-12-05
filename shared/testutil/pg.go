@@ -82,7 +82,7 @@ func Start(t *testing.T) *Env {
 
 // ServiceOrder is the dependency order in which per-service migrations are applied
 // (identity owns tenancy, workforce references it, time references both).
-var ServiceOrder = []string{"hrms-identity", "hrms-workforce", "hrms-time", "hrms-payroll"}
+var ServiceOrder = []string{"hrms-identity", "hrms-workforce", "hrms-time", "hrms-payroll", "hrms-operations"}
 
 // RepoRoot walks up from the working directory to the folder holding shared/ and services/.
 func RepoRoot(t testing.TB) string {
