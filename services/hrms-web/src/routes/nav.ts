@@ -1,6 +1,6 @@
 import {
   Building2, CalendarCheck, CalendarDays, CalendarRange, ClipboardCheck, ClipboardList, Clock, FileCheck2, Fingerprint, LayoutDashboard,
-  MapPin, Network, Settings2, ShieldCheck, Timer, UserCog, UserRound, Users, Briefcase, Banknote, Calculator, Boxes, Shirt, Package, Receipt, Repeat, BarChart3, ReceiptText, Wallet, HandCoins, Plane, FileUp, History, type LucideIcon,
+  MapPin, Network, Settings2, ShieldCheck, Timer, UserCog, UserRound, Users, Briefcase, Banknote, Calculator, Boxes, Shirt, Package, Receipt, Repeat, BarChart3, ReceiptText, Wallet, HandCoins, Plane, FileUp, History, Target, HeartPulse, Megaphone, LifeBuoy, FolderOpen, DoorOpen, type LucideIcon,
 } from 'lucide-react'
 import type { Role } from '@/lib/api/types'
 
@@ -15,6 +15,11 @@ const employeeSelf: NavItem[] = [
   { label: 'My Loans & Advances', to: '/employee/loans', icon: HandCoins },
   { label: 'My Expenses & Travel', to: '/employee/expenses', icon: Plane },
   { label: 'My Profile', to: '/employee/profile', icon: UserRound },
+  { label: 'My Performance', to: '/employee/performance', icon: Target },
+  { label: 'My Insurance', to: '/employee/insurance', icon: HeartPulse },
+  { label: 'My Documents', to: '/employee/documents', icon: FolderOpen },
+  { label: 'Announcements', to: '/employee/announcements', icon: Megaphone },
+  { label: 'Help Desk', to: '/employee/tickets', icon: LifeBuoy },
 ]
 
 const NAV: Record<Role, NavItem[]> = {
@@ -58,6 +63,14 @@ const NAV: Record<Role, NavItem[]> = {
       { label: 'Vouchers', to: '/admin/inventory/vouchers', icon: Receipt },
       { label: 'Statements', to: '/admin/inventory/statements', icon: BarChart3 },
     ] },
+    { label: 'People & Support', icon: Users, children: [
+      { label: 'Performance', to: '/admin/performance', icon: Target },
+      { label: 'Group Insurance', to: '/admin/insurance', icon: HeartPulse },
+      { label: 'Announcements', to: '/admin/announcements', icon: Megaphone },
+      { label: 'HR Tickets', to: '/admin/tickets', icon: LifeBuoy },
+      { label: 'Document Vault', to: '/admin/documents', icon: FolderOpen },
+      { label: 'Full & Final', to: '/admin/fnf', icon: DoorOpen },
+    ] },
     { label: 'Administration', icon: UserCog, children: [
       { label: 'Users & Roles', to: '/admin/users', icon: ShieldCheck },
       { label: 'Audit Log', to: '/admin/audit', icon: History },
@@ -69,6 +82,7 @@ const NAV: Record<Role, NavItem[]> = {
     { label: 'Team Attendance', to: '/supervisor/attendance', icon: ClipboardList },
     { label: 'Approvals', to: '/supervisor/approvals', icon: ClipboardCheck },
     { label: 'Loans & Expenses', to: '/supervisor/finance', icon: HandCoins },
+    { label: 'Team Performance', to: '/supervisor/performance', icon: Target },
     { label: 'Self Service', icon: UserCog, children: [
       { label: 'My Attendance', to: '/employee/attendance', icon: Timer },
       { label: 'My Leave', to: '/employee/leave', icon: CalendarDays },
@@ -78,6 +92,11 @@ const NAV: Record<Role, NavItem[]> = {
       { label: 'My Loans & Advances', to: '/employee/loans', icon: HandCoins },
       { label: 'My Expenses & Travel', to: '/employee/expenses', icon: Plane },
       { label: 'My Profile', to: '/employee/profile', icon: UserRound },
+    { label: 'My Performance', to: '/employee/performance', icon: Target },
+    { label: 'My Insurance', to: '/employee/insurance', icon: HeartPulse },
+    { label: 'My Documents', to: '/employee/documents', icon: FolderOpen },
+    { label: 'Announcements', to: '/employee/announcements', icon: Megaphone },
+    { label: 'Help Desk', to: '/employee/tickets', icon: LifeBuoy },
     ] },
   ],
   EMPLOYEE: [{ label: 'Dashboard', to: '/employee', icon: LayoutDashboard }, ...employeeSelf],

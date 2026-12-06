@@ -41,6 +41,10 @@ import { ExpenseQueuePage } from '@/pages/finance/ExpenseQueuePage'
 import { TeamFinancePage } from '@/pages/finance/TeamFinancePage'
 import { MyLoansPage } from '@/pages/finance/MyLoansPage'
 import { MyExpensesPage } from '@/pages/finance/MyExpensesPage'
+import { PerformanceCyclesPage, MyPerformancePage, TeamPerformancePage } from '@/pages/people/PerformancePages'
+import { InsuranceAdminPage, MyInsurancePage } from '@/pages/people/InsurancePages'
+import { AnnouncementsAdminPage, AnnouncementFeedPage, TicketInboxPage, MyTicketsPage, MyDocumentsPage, DocumentVaultPage } from '@/pages/people/SupportPages'
+import { FnfPage } from '@/pages/people/FnfPage'
 import { BulkImportPage } from '@/pages/admin/BulkImportPage'
 import { UsersRolesPage } from '@/pages/admin/UsersRolesPage'
 import { AuditLogPage } from '@/pages/admin/AuditLogPage'
@@ -96,6 +100,12 @@ export function App() {
           <Route path="/admin/finance/heads" element={<FinanceHeadsPage />} />
           <Route path="/admin/finance/loans" element={<LoanQueuePage />} />
           <Route path="/admin/finance/expenses" element={<ExpenseQueuePage />} />
+          <Route path="/admin/performance" element={<PerformanceCyclesPage />} />
+          <Route path="/admin/insurance" element={<InsuranceAdminPage />} />
+          <Route path="/admin/announcements" element={<AnnouncementsAdminPage />} />
+          <Route path="/admin/tickets" element={<TicketInboxPage />} />
+          <Route path="/admin/documents" element={<DocumentVaultPage />} />
+          <Route path="/admin/fnf" element={<FnfPage />} />
           <Route path="/admin/employees/import" element={<BulkImportPage />} />
           <Route path="/admin/users" element={<UsersRolesPage />} />
           <Route path="/admin/audit" element={<AuditLogPage />} />
@@ -108,6 +118,7 @@ export function App() {
           <Route path="/supervisor/attendance" element={<TeamAttendancePage />} />
           <Route path="/supervisor/approvals" element={<ApprovalsPage />} />
           <Route path="/supervisor/finance" element={<TeamFinancePage />} />
+          <Route path="/supervisor/performance" element={<TeamPerformancePage />} />
         </Route>
 
         <Route element={<RoleGuard roles={['EMPLOYEE', 'SUPERVISOR']} />}>
@@ -120,6 +131,11 @@ export function App() {
           <Route path="/employee/uniforms" element={<MyUniformsPage />} />
           <Route path="/employee/loans" element={<MyLoansPage />} />
           <Route path="/employee/expenses" element={<MyExpensesPage />} />
+          <Route path="/employee/performance" element={<MyPerformancePage />} />
+          <Route path="/employee/insurance" element={<MyInsurancePage />} />
+          <Route path="/employee/documents" element={<MyDocumentsPage />} />
+          <Route path="/employee/announcements" element={<AnnouncementFeedPage />} />
+          <Route path="/employee/tickets" element={<MyTicketsPage />} />
         </Route>
       </Route>
 

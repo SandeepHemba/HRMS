@@ -27,6 +27,8 @@ const STATUS_TONE: Record<string, Tone> = {
   REJECTED: 'danger', ABSENT: 'danger', AUTO_ABSENT: 'danger', SUSPENDED: 'danger', EXITED: 'neutral',
   PENDING_SUPERVISOR: 'warning', PENDING_ADMIN: 'warning', DISBURSED: 'info', PARTIALLY_ADJUSTED: 'info', REIMBURSED: 'success', SETTLED: 'success', DEDUCTED: 'success', PREPAID: 'info', SKIPPED: 'neutral',
   CANCELLED: 'neutral', DRAFT: 'neutral', NOT_CHECKED_IN: 'neutral', OPEN: 'success', CLOSED: 'neutral',
+  PENDING_SELF: 'warning', PENDING_MANAGER: 'warning', COMPLETED: 'success', IN_PROGRESS: 'info', RESOLVED: 'success', EXPIRED: 'neutral',
+  URGENT: 'danger', HIGH: 'danger', NORMAL: 'neutral', LOW: 'neutral',
 }
 export function StatusBadge({ status }: { status: string }) {
   return <Badge tone={STATUS_TONE[status] ?? 'neutral'} dot>{status.replace(/_/g, ' ').toLowerCase().replace(/^./, (c) => c.toUpperCase())}</Badge>
