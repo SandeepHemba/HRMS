@@ -45,7 +45,7 @@ func New(d Deps) (*App, error) {
 			return nil, err
 		}
 	}
-	svc := &payroll.Service{DB: d.PG, Now: d.Now, Store: d.Store, Cipher: cipher}
+	svc := &payroll.Service{DB: d.PG, Now: d.Now, Store: d.Store, Cipher: cipher, Redis: d.Redis}
 	mw := &middleware.Auth{Tokens: tokens, Redis: d.Redis, DB: d.PG}
 	(&payroll.Handler{Svc: svc}).Routes(r.Group("/api/v1"), mw)
 	return &App{Handler: r, Service: svc}, nil

@@ -343,6 +343,27 @@ func (s *Service) compute(ctx context.Context, tx pgx.Tx, cid uuid.UUID, month, 
 	}
 	ur.Close()
 
+	// Group-insurance premiums (owned by hrms-operations): the employee share of every active enrollment
+	// whose policy is active and in force during the pay period. Recurring, so nothing is reserved.
+	insBy := map[uuid.UUID]int64{}
+	ir, err := tx.Query(ctx, `SELECT n.employee_id, sum(p.employee_premium_paise)::bigint
+		FROM employee_insurance_enrollments n JOIN insurance_policies p ON p.company_id=n.company_id AND p.id=n.policy_id
+		WHERE n.company_id=$1 AND n.status='ACTIVE' AND p.is_active AND p.employee_premium_paise > 0 AND p.valid_from <= $3 AND p.valid_to >= $2
+		GROUP BY n.employee_id`, cid, start, end)
+	if err != nil {
+		return nil, err
+	}
+	for ir.Next() {
+		var eid uuid.UUID
+		var amt int64
+		if err := ir.Scan(&eid, &amt); err != nil {
+			ir.Close()
+			return nil, err
+		}
+		insBy[eid] = amt
+	}
+	ir.Close()
+
 	// Loan instalments and program-advance recoveries feed LOAN_DED: due or overdue instalments of
 	// running loans first, then recoveries, oldest first. Whole rows are reserved FIFO up to what the
 	// engine actually deducts.
@@ -496,6 +517,7 @@ func (s *Service) compute(ctx context.Context, tx pgx.Tx, cid uuid.UUID, month, 
 		net := posArrears - negArrears
 		in := engine.EmployeeInput{Year: year, Month: time.Month(month), Gender: e.Gender, Heads: defs, Fixed: fixed, LOPHalfDays: lopHalf, OTMinutes: otMin,
 			Settings: es, Statutory: sc}
+		in.Insurance = insBy[e.ID]
 		for _, r := range recBy[e.ID] {
 			in.Uniform += r.balance
 		}

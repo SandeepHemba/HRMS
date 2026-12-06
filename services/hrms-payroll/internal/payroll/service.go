@@ -23,6 +23,7 @@ import (
 	"github.com/SandeepHemba/HRMS/shared/middleware"
 	"github.com/SandeepHemba/HRMS/shared/platform/crypto"
 	"github.com/SandeepHemba/HRMS/shared/platform/postgres"
+	"github.com/SandeepHemba/HRMS/shared/platform/redis"
 )
 
 // ObjectStore is the slice of MinIO the payroll service needs.
@@ -36,6 +37,7 @@ type Service struct {
 	Now    func() time.Time
 	Store  ObjectStore
 	Cipher *crypto.FieldCipher
+	Redis  *redis.Client // drops sessions when a settlement ends an employee's access
 }
 
 func (s *Service) now() time.Time {

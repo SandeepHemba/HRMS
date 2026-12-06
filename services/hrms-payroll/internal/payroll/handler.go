@@ -69,6 +69,7 @@ func (h *Handler) Routes(rg *gin.RouterGroup, mw *middleware.Auth) {
 	e.POST("/my-tax-declaration", h.submitDecl)
 
 	h.FinanceRoutes(rg, mw)
+	h.FnfRoutes(rg, mw)
 }
 
 func pid(c *gin.Context, name string) (uuid.UUID, bool) {

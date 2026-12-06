@@ -262,7 +262,6 @@ services:
       migrate-payroll: { condition: service_completed_successfully }
       migrate-operations: { condition: service_completed_successfully }
       redis: { condition: service_healthy }
-      minio: { condition: service_healthy }
       nats: { condition: service_healthy }
       minio: { condition: service_healthy }
     healthcheck:
@@ -286,6 +285,7 @@ services:
     depends_on:
       migrate-operations: { condition: service_completed_successfully }
       redis: { condition: service_healthy }
+      minio: { condition: service_healthy }
       nats: { condition: service_healthy }
     healthcheck:
       test: ["CMD", "/app/server", "healthcheck"]

@@ -39,6 +39,7 @@ type EmployeeInput struct {
 	OTMinutes        int
 	ArrearsPaise     Paise // queued arrears released this month (taxable earning)
 	Loan, Uniform    Paise // recovery deductions
+	Insurance        Paise // group-insurance employee premiums for the month
 	ArrearsRecovery  Paise // net negative arrears (extra LOP found after cut-off)
 	Settings         Settings
 	Statutory        Statutory
@@ -174,7 +175,7 @@ func Compute(in EmployeeInput) (Result, error) {
 	for _, r := range []struct {
 		code string
 		amt  Paise
-	}{{"LOAN_DED", in.Loan}, {"UNIFORM_DED", in.Uniform}} {
+	}{{"INSURANCE_DED", in.Insurance}, {"LOAN_DED", in.Loan}, {"UNIFORM_DED", in.Uniform}} {
 		if r.amt > 0 {
 			a := min64(r.amt, max64(res.Gross-res.Deductions, 0)) // never push net below zero
 			if a > 0 {
