@@ -4,7 +4,12 @@ import { Select, type Option } from '@/components/ui/Select'
 import { employeeApi } from '@/lib/api/endpoints'
 import { fullName } from '@/lib/format'
 
-export { KV, ViewButton, label } from '@/pages/finance/shared'
+import { label as baseLabel } from '@/pages/finance/shared'
+export { KV, ViewButton } from '@/pages/finance/shared'
+
+const ACRONYMS: Record<string, string> = { PAN: 'PAN', GOV_ID: 'Government ID', HR: 'HR', PF: 'PF' }
+/** Sentence-case an enum code, keeping well-known acronyms intact. */
+export const label = (s: string) => ACRONYMS[s] ?? baseLabel(s)
 
 export const RATINGS: Option[] = [
   { value: '5', label: '5 – Outstanding' }, { value: '4', label: '4 – Exceeds expectations' }, { value: '3', label: '3 – Meets expectations' },
