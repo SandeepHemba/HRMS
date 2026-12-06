@@ -15,7 +15,7 @@ export interface LedgerRow { id: string; txn_date: string; store: string; item_c
 export interface Entitlement { id: string; designation: string; designation_id: string; item_id: string; item_code: string; item: string; qty: number; cycle_days: number }
 export interface Allocation {
   id: string; employee_id: string; emp_code: string; employee_name: string; item_id: string; item_code: string; item: string; size: string; qty: number; returned_qty: number
-  issue_date: string; next_replacement_date: string | null; status: string; note: string | null; confirmed_at: string | null
+  issue_date: string; next_replacement_date: string | null; status: string; note: string | null; confirmed_at: string | null; item_sizes?: string[]
 }
 export interface VoucherLine { item_id: string; item_code: string; item: string; size: string; qty: number; rate_paise: number; taxable_amount_paise: number; hsn_code: string | null; gst_rate_bps: number; cgst_paise: number; sgst_paise: number; igst_paise: number; total_amount_paise: number }
 export interface Voucher {

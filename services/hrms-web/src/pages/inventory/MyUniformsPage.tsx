@@ -15,13 +15,13 @@ import { useToast } from '@/components/ui/Toast'
 import { inventoryApi, type Allocation, type Recovery, type ReplacementRequest, type SizeRow } from '@/lib/api/inventory'
 import { fmtDate } from '@/lib/format'
 import { fmtPaise } from '@/lib/money'
-import { titleOpts, useMasters } from './shared'
+import { titleOpts } from './shared'
 
 const REASONS = ['WORN_OUT', 'DAMAGED', 'LOST', 'SIZE_CHANGE']
 
 function RequestModal({ a, onClose }: { a: Allocation; onClose: () => void }) {
-  const m = useMasters(); const qc = useQueryClient(); const toast = useToast()
-  const item = m.items.find((i) => i.id === a.item_id)
+  const qc = useQueryClient(); const toast = useToast()
+  const sizes = a.item_sizes ?? []
   const [f, setF] = useState({ reason: 'WORN_OUT', qty: '1', size: a.size, note: '' })
   const go = useMutation({ mutationFn: () => inventoryApi.request({ allocation_id: a.id, qty: Number(f.qty), reason: f.reason, requested_size: f.size, note: f.note }),
     onSuccess: () => { toast.success('Replacement request sent'); void qc.invalidateQueries({ queryKey: ['inv'] }); onClose() }, onError: toast.error })
@@ -31,7 +31,7 @@ function RequestModal({ a, onClose }: { a: Allocation; onClose: () => void }) {
       <div className="grid gap-4 sm:grid-cols-2">
         <Select label="Reason" placeholder={null} value={f.reason} onChange={(e) => setF({ ...f, reason: e.target.value })} options={titleOpts(REASONS)} />
         <Input label="Quantity" type="number" min={1} max={a.qty - a.returned_qty} value={f.qty} onChange={(e) => setF({ ...f, qty: e.target.value })} />
-        {item?.size_applicable && <Select label="Size needed" value={f.size} onChange={(e) => setF({ ...f, size: e.target.value })} options={item.sizes.map((s) => ({ value: s, label: s }))} />}
+        {sizes.length > 0 && <Select label="Size needed" value={f.size} onChange={(e) => setF({ ...f, size: e.target.value })} options={sizes.map((s) => ({ value: s, label: s }))} />}
         <Input label="Note" wrapperClassName="sm:col-span-2" value={f.note} onChange={(e) => setF({ ...f, note: e.target.value })} />
       </div>
       {charge && <p className="mt-3 text-small text-warning">Damaged or lost items are normally chargeable; the cost may be deducted from your salary if the request is approved.</p>}
