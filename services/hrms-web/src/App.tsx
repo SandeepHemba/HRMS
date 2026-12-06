@@ -45,6 +45,7 @@ import { PerformanceCyclesPage, MyPerformancePage, TeamPerformancePage } from '@
 import { InsuranceAdminPage, MyInsurancePage } from '@/pages/people/InsurancePages'
 import { AnnouncementsAdminPage, AnnouncementFeedPage, TicketInboxPage, MyTicketsPage, MyDocumentsPage, DocumentVaultPage } from '@/pages/people/SupportPages'
 import { FnfPage } from '@/pages/people/FnfPage'
+import { StatutoryReportsPage } from '@/pages/payroll/ReportsPage'
 import { BulkImportPage } from '@/pages/admin/BulkImportPage'
 import { UsersRolesPage } from '@/pages/admin/UsersRolesPage'
 import { AuditLogPage } from '@/pages/admin/AuditLogPage'
@@ -106,6 +107,7 @@ export function App() {
           <Route path="/admin/tickets" element={<TicketInboxPage />} />
           <Route path="/admin/documents" element={<DocumentVaultPage />} />
           <Route path="/admin/fnf" element={<FnfPage />} />
+          <Route path="/admin/payroll/reports" element={<StatutoryReportsPage />} />
           <Route path="/admin/employees/import" element={<BulkImportPage />} />
           <Route path="/admin/users" element={<UsersRolesPage />} />
           <Route path="/admin/audit" element={<AuditLogPage />} />

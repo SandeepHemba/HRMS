@@ -1,6 +1,6 @@
 import {
   Building2, CalendarCheck, CalendarDays, CalendarRange, ClipboardCheck, ClipboardList, Clock, FileCheck2, Fingerprint, LayoutDashboard,
-  MapPin, Network, Settings2, ShieldCheck, Timer, UserCog, UserRound, Users, Briefcase, Banknote, Calculator, Boxes, Shirt, Package, Receipt, Repeat, BarChart3, ReceiptText, Wallet, HandCoins, Plane, FileUp, History, Target, HeartPulse, Megaphone, LifeBuoy, FolderOpen, DoorOpen, type LucideIcon,
+  MapPin, Network, Settings2, ShieldCheck, Timer, UserCog, UserRound, Users, Briefcase, Banknote, Calculator, Boxes, Shirt, Package, Receipt, Repeat, BarChart3, ReceiptText, Wallet, HandCoins, Plane, FileUp, FileSpreadsheet, History, Target, HeartPulse, Megaphone, LifeBuoy, FolderOpen, DoorOpen, type LucideIcon,
 } from 'lucide-react'
 import type { Role } from '@/lib/api/types'
 
@@ -49,6 +49,7 @@ const NAV: Record<Role, NavItem[]> = {
       { label: 'Salary Fixation', to: '/admin/payroll/salary', icon: Wallet },
       { label: 'Payroll Runs', to: '/admin/payroll/runs', icon: Calculator },
       { label: 'TDS Declarations', to: '/admin/payroll/tds', icon: FileCheck2 },
+      { label: 'Statutory & Tax Reports', to: '/admin/payroll/reports', icon: FileSpreadsheet },
     ] },
     { label: 'Loans & Expenses', icon: HandCoins, children: [
       { label: 'Loan & Expense Heads', to: '/admin/finance/heads', icon: Settings2 },

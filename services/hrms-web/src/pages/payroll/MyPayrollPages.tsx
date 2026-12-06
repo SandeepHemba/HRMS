@@ -16,8 +16,21 @@ import { payrollApi, type DeclDoc, type Payslip } from '@/lib/api/payroll'
 import { fmtDate } from '@/lib/format'
 import { fmtPaise, monthLabel, paiseToRupees, rupeesToPaise } from '@/lib/money'
 import { LinesTable } from './SalaryFixationPage'
+import { AnnualStatementPanel } from './AnnualStatement'
+import { Tabs } from '@/components/ui/Tabs'
+import { useSearchParams } from 'react-router-dom'
 
 export function MyPayslipsPage() {
+  const [params] = useSearchParams()
+  return (<>
+    <PageHeader title="My Payslips" crumbs={[{ label: 'Payroll' }]} />
+    <Tabs initial={params.get('tab') === 'annual' ? 'annual' : 'monthly'} tabs={[
+      { id: 'monthly', label: 'Monthly payslips', content: <MonthlyPayslips /> },
+      { id: 'annual', label: 'Annual statement & Form 16', content: <AnnualStatementPanel /> }]} />
+  </>)
+}
+
+function MonthlyPayslips() {
   const toast = useToast()
   const q = useQuery({ queryKey: ['payroll', 'my-payslips'], queryFn: payrollApi.myPayslips })
   const [id, setId] = useState<string | null>(null)
@@ -25,7 +38,6 @@ export function MyPayslipsPage() {
   const pdf = useMutation({ mutationFn: (i: string) => payrollApi.myPayslipPdf(i), onSuccess: (r) => { window.open(r.url, '_blank', 'noopener,noreferrer') }, onError: toast.error })
   const items = q.data?.items ?? []
   return (<>
-    <PageHeader title="My Payslips" crumbs={[{ label: 'Payroll' }]} />
     {q.isLoading ? <PageLoader /> : items.length === 0 ? <EmptyState title="No payslips yet" description="Payslips appear here once a payroll run is locked." /> : (
       <div className="grid grid-cols-1 gap-3 sm:grid-cols-2 lg:grid-cols-3">
         {items.map((p: Payslip) => (

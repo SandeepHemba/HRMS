@@ -204,3 +204,14 @@ Full & final (`/admin/fnf`, `fnf.manage`): `GET /` - `POST /` (employee_id, last
 
 ### People UI (`services/hrms-web`, `src/pages/people/`)
 Admin: `/admin/performance`, `/admin/insurance`, `/admin/announcements`, `/admin/tickets`, `/admin/documents`, `/admin/fnf`. Supervisor: `/supervisor/performance`. Employee and supervisor self-service: `/employee/performance|insurance|documents|announcements|tickets`.
+
+## Statutory reports, annual statements, dashboards and search (`hrms-payroll`, via gateway)
+All amounts are integer paise in JSON; CSV/XLSX/PDF show rupees. Every download is audited as `payroll.export`.
+- `GET /admin/payroll/runs/:id/export/:type` (`payroll.runs.process`): `type` is one of `epf-ecr`, `esic`, `pt-lwf` (state-wise), plus the existing `form24q`, `statutory`, `register`. `format` is `csv` (default), `xlsx` or, for `epf-ecr` only, `txt` (EPFO upload layout, `#~#` separator, whole rupees; EPS and EDLI wages capped at Rs 15,000). ESIC rows carry reason code 1 (on leave) or 2 (left service) when days paid is zero.
+- `GET /admin/payroll/reports/bonus?fy=2026-27&format=csv|xlsx` (`payroll.runs.process`): statutory bonus register, accrued by payroll against bonus paid, per employee.
+- `GET /admin/payroll/employees/:id/annual-statement?fy=&format=json|csv|pdf` (`payroll.runs.process`) and `GET /payroll/annual-statement?fy=&format=` (own statement, `payroll.self.view`): month-by-month earnings, deductions and TDS from LOCKED/PAID runs, totals by head and a Form 16 Part B summary (new/old regime figures from the last run's TDS snapshot). It is a payroll summary, not the TRACES-issued Form 16. `fy` defaults to the current Indian financial year.
+- `GET /dashboard/summary` (any signed-in company user): role-scoped KPIs. Admin: headcount, today's attendance, pending approvals (leave, regularization, loans, advances, expenses, replacements, open tickets), latest payroll, appraisal progress. Supervisor: the same for direct reports only. Employee: loan outstanding, pending expense claims, urgent announcements, open tickets. "Today" uses the company timezone.
+- `GET /search?q=` (min 2 characters, `%`/`_` escaped): role-scoped results grouped as employees, tickets, announcements and pages. Admin searches everyone; a supervisor only direct reports; an employee only their own tickets and announcements and the pages their role may open.
+
+### Reports UI (`services/hrms-web`)
+Admin: `/admin/payroll/reports` (By payroll run / By financial year tabs). Employee: `/employee/payslips?tab=annual`. Dashboards at `/admin`, `/supervisor`, `/employee` read `/dashboard/summary`. The Topbar search opens with Ctrl/Cmd+K.
