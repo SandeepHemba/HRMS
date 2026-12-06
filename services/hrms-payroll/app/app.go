@@ -8,6 +8,7 @@ import (
 	"net/http"
 	"time"
 
+	"github.com/SandeepHemba/HRMS/services/hrms-payroll/internal/insight"
 	"github.com/SandeepHemba/HRMS/services/hrms-payroll/internal/payroll"
 	"github.com/SandeepHemba/HRMS/shared/config"
 	"github.com/SandeepHemba/HRMS/shared/middleware"
@@ -48,5 +49,6 @@ func New(d Deps) (*App, error) {
 	svc := &payroll.Service{DB: d.PG, Now: d.Now, Store: d.Store, Cipher: cipher, Redis: d.Redis}
 	mw := &middleware.Auth{Tokens: tokens, Redis: d.Redis, DB: d.PG}
 	(&payroll.Handler{Svc: svc}).Routes(r.Group("/api/v1"), mw)
+	(&insight.Handler{Svc: &insight.Service{DB: d.PG, Now: d.Now}}).Routes(r.Group("/api/v1"), mw)
 	return &App{Handler: r, Service: svc}, nil
 }

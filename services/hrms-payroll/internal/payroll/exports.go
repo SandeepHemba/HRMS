@@ -25,6 +25,8 @@ type exItem struct {
 	Snap                    map[string]any
 	Lines                   []LineView
 	Account                 string
+	Status                  string
+	ExitDate                *time.Time
 }
 
 func (e exItem) s(k string) string { v, _ := e.Snap[k].(string); return v }
@@ -44,11 +46,13 @@ func (e exItem) line(code string) int64 {
 }
 
 // BuildExport assembles the report tables for a run: register, statutory or tds-24q.
-func (s *Service) BuildExport(ctx context.Context, p middleware.Principal, runID uuid.UUID, typ string) (tables []Table, base string, err error) {
-	if typ != "register" && typ != "statutory" && typ != "tds-24q" {
+func (s *Service) BuildExport(ctx context.Context, p middleware.Principal, runID uuid.UUID, typ, format string) (tables []Table, base string, err error) {
+	switch typ {
+	case "register", "statutory", "tds-24q", "epf-ecr", "esic", "pt-lwf":
+	default:
 		return nil, "", httpx.NotFound("unknown export type")
 	}
-	err = s.tx(ctx, p, "payroll export", func(ctx context.Context, tx pgx.Tx, _ *db.Queries, cid uuid.UUID) error {
+	err = s.tx(ctx, p, "payroll export", func(ctx context.Context, tx pgx.Tx, q *db.Queries, cid uuid.UUID) error {
 		run, err := scanRun(tx.QueryRow(ctx, `SELECT `+runCols+` FROM payroll_runs WHERE id=$1 AND company_id=$2`, runID, cid))
 		if err != nil {
 			return err
@@ -58,7 +62,7 @@ func (s *Service) BuildExport(ctx context.Context, p middleware.Principal, runID
 		}
 		base = fmt.Sprintf("%s-%d-%02d", typ, run.PayYear, run.PayMonth)
 		rows, err := tx.Query(ctx, `SELECT i.id, i.employee_id, e.emp_code, trim(e.first_name || ' ' || e.last_name), i.paid_days::float8, i.lop_days::float8, i.gross_paise,
-				i.total_deductions_paise, i.net_paise, i.tds_paise, i.snapshot, p.bank_account_enc
+				i.total_deductions_paise, i.net_paise, i.tds_paise, i.snapshot, p.bank_account_enc, e.status::text, e.exit_date
 			FROM payroll_items i JOIN employees e ON e.id=i.employee_id LEFT JOIN employee_payroll_profiles p ON p.employee_id=i.employee_id
 			WHERE i.run_id=$1 ORDER BY e.emp_code`, runID)
 		if err != nil {
@@ -71,7 +75,7 @@ func (s *Service) BuildExport(ctx context.Context, p middleware.Principal, runID
 			var id uuid.UUID
 			var snap []byte
 			var enc *string
-			if err := rows.Scan(&id, &it.EmpID, &it.Code, &it.Name, &it.PaidDays, &it.LOPDays, &it.Gross, &it.Deduct, &it.Net, &it.TDS, &snap, &enc); err != nil {
+			if err := rows.Scan(&id, &it.EmpID, &it.Code, &it.Name, &it.PaidDays, &it.LOPDays, &it.Gross, &it.Deduct, &it.Net, &it.TDS, &snap, &enc, &it.Status, &it.ExitDate); err != nil {
 				rows.Close()
 				return err
 			}
@@ -96,11 +100,17 @@ func (s *Service) BuildExport(ctx context.Context, p middleware.Principal, runID
 		case "register":
 			tables = []Table{registerTable(items)}
 		case "statutory":
-			tables = statutoryTables(items)
+			tables = statutoryTables(items, run)
+		case "epf-ecr":
+			tables = []Table{ecrTable(items)}
+		case "esic":
+			tables = []Table{esicTable(items, run)}
+		case "pt-lwf":
+			tables = ptLwfTables(items)
 		default:
 			tables = []Table{tdsTable(items, run)}
 		}
-		return nil
+		return auditLog(ctx, q, cid, "payroll.export", "payroll_run", runID.String(), nil, map[string]string{"type": typ, "format": format}, "")
 	})
 	return
 }
@@ -174,31 +184,11 @@ func parseRupees(s string) int64 {
 	return v
 }
 
-func statutoryTables(items []exItem) []Table {
-	ecr := Table{Name: "EPF ECR", Header: []string{"UAN", "Member Name", "Gross Wages", "EPF Wages", "EPS Wages", "EDLI Wages", "EPF Contribution (EE)", "EPS Contribution", "EPF Diff (ER)", "NCP Days", "Refund of Advances"}}
-	esic := Table{Name: "ESIC", Header: []string{"IP Number", "IP Name", "No of Days", "Total Monthly Wages", "Employee Contribution", "Employer Contribution"}}
+func statutoryTables(items []exItem, run RunView) []Table {
 	pt := Table{Name: "Professional Tax", Header: []string{"State Code", "Emp Code", "Name", "Gross", "PT"}}
 	lwf := Table{Name: "LWF", Header: []string{"State Code", "Emp Code", "Name", "Employee", "Employer"}}
-	var tEE, tER, tEPS, tESIEE, tESIER, tPT int64
+	var tPT int64
 	for _, it := range items {
-		epfWage := it.sub("epf", "wage")
-		if epfWage > 0 {
-			eps := it.sub("epf", "eps")
-			capped := it.n("pf_wage_paise")
-			if capped > 1500000 {
-				capped = 1500000
-			}
-			ecr.Rows = append(ecr.Rows, []Cell{T(it.s("uan")), T(it.Name), NR(it.Gross), NR(it.n("pf_wage_paise")), NR(capped), NR(capped),
-				NR(it.sub("epf", "ee")), NR(eps), NR(it.sub("epf", "epf_er")), N(fmt.Sprintf("%.1f", it.LOPDays)), NR(0)})
-			tEE += it.sub("epf", "ee")
-			tEPS += eps
-			tER += it.sub("epf", "epf_er")
-		}
-		if ee := it.line("ESI_EE"); ee > 0 || it.line("ESI_ER") > 0 {
-			esic.Rows = append(esic.Rows, []Cell{T(it.s("esic_no")), T(it.Name), N(fmt.Sprintf("%.0f", it.PaidDays)), NR(it.n("esi_wage_paise")), NR(ee), NR(it.line("ESI_ER"))})
-			tESIEE += ee
-			tESIER += it.line("ESI_ER")
-		}
 		if v := it.line("PT"); v > 0 {
 			pt.Rows = append(pt.Rows, []Cell{T(it.s("state_code")), T(it.Code), T(it.Name), NR(it.Gross), NR(v)})
 			tPT += v
@@ -208,10 +198,8 @@ func statutoryTables(items []exItem) []Table {
 		}
 	}
 	sort.SliceStable(pt.Rows, func(i, j int) bool { return pt.Rows[i][0].S < pt.Rows[j][0].S })
-	ecr.Rows = append(ecr.Rows, []Cell{T(""), T("TOTAL"), {}, {}, {}, {}, NR(tEE), NR(tEPS), NR(tER), {}, {}})
-	esic.Rows = append(esic.Rows, []Cell{T(""), T("TOTAL"), {}, {}, NR(tESIEE), NR(tESIER)})
 	pt.Rows = append(pt.Rows, []Cell{T(""), T(""), T("TOTAL"), {}, NR(tPT)})
-	return []Table{ecr, esic, pt, lwf}
+	return []Table{ecrTable(items), esicTable(items, run), pt, lwf}
 }
 
 func tdsTable(items []exItem, run RunView) Table {

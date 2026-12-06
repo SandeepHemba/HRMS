@@ -35,7 +35,8 @@ func DefaultRoutes(identity, workforce, timeSvc string, extra ...string) Routes 
 	if len(extra) > 0 && extra[0] != "" {
 		r["/api/v1/admin/payroll"], r["/api/v1/payroll"] = extra[0], extra[0]
 		r["/api/v1/admin/finance"], r["/api/v1/finance"] = extra[0], extra[0]
-		r["/api/v1/admin/fnf"] = extra[0] // loans, advances, expenses and full-and-final settlement live in payroll
+		r["/api/v1/admin/fnf"] = extra[0]                                // loans, advances, expenses and full-and-final settlement live in payroll
+		r["/api/v1/dashboard"], r["/api/v1/search"] = extra[0], extra[0] // live KPIs and global search read across services from payroll
 	}
 	if len(extra) > 1 && extra[1] != "" {
 		r["/api/v1/admin/inventory"], r["/api/v1/inventory"] = extra[1], extra[1]

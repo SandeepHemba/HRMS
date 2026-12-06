@@ -70,6 +70,7 @@ func (h *Handler) Routes(rg *gin.RouterGroup, mw *middleware.Auth) {
 
 	h.FinanceRoutes(rg, mw)
 	h.FnfRoutes(rg, mw)
+	h.ReportRoutes(rg, mw)
 }
 
 func pid(c *gin.Context, name string) (uuid.UUID, bool) {
@@ -362,13 +363,21 @@ func (h *Handler) export(c *gin.Context) {
 		return
 	}
 	format := c.DefaultQuery("format", "csv")
-	if format != "csv" && format != "xlsx" {
-		httpx.Fail(c, httpx.BadRequest("format must be csv or xlsx"))
+	if format != "csv" && format != "xlsx" && !(format == "txt" && c.Param("type") == "epf-ecr") {
+		httpx.Fail(c, httpx.BadRequest("format must be csv or xlsx (txt for epf-ecr)"))
 		return
 	}
-	tables, base, err := h.Svc.BuildExport(c.Request.Context(), h.ctxP(c), id, c.Param("type"))
+	tables, base, err := h.Svc.BuildExport(c.Request.Context(), h.ctxP(c), id, c.Param("type"), format)
 	if err != nil {
 		httpx.Fail(c, err)
+		return
+	}
+	if format == "txt" {
+		c.Header("Content-Disposition", `attachment; filename="`+base+`.txt"`)
+		c.Header("Cache-Control", "no-store")
+		c.Header("Content-Type", "text/plain; charset=utf-8")
+		c.Status(http.StatusOK)
+		_ = WriteECRText(c.Writer, tables[0])
 		return
 	}
 	c.Header("Content-Disposition", `attachment; filename="`+base+"."+format+`"`)
