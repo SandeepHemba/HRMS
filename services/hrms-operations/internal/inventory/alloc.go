@@ -94,6 +94,7 @@ type AllocationView struct {
 	Status       string    `json:"status"`
 	Note         *string   `json:"note"`
 	ConfirmedAt  *string   `json:"confirmed_at"`
+	ItemSizes    []string  `json:"item_sizes"`
 }
 
 type IssueInput struct {
@@ -117,11 +118,11 @@ type ReturnInput struct {
 }
 
 const allocSelect = `SELECT a.id, a.employee_id, e.emp_code, trim(e.first_name||' '||e.last_name), a.item_id, i.code, i.name, a.size, a.qty, a.returned_qty,
-	to_char(a.issue_date,'YYYY-MM-DD'), to_char(a.next_replacement_date,'YYYY-MM-DD'), a.status, a.note, to_char(a.confirmed_at AT TIME ZONE 'UTC','YYYY-MM-DD"T"HH24:MI:SS"Z"')
+	to_char(a.issue_date,'YYYY-MM-DD'), to_char(a.next_replacement_date,'YYYY-MM-DD'), a.status, a.note, to_char(a.confirmed_at AT TIME ZONE 'UTC','YYYY-MM-DD"T"HH24:MI:SS"Z"'), COALESCE(i.sizes, '{}')
 	FROM inv_allocations a JOIN employees e ON e.id=a.employee_id JOIN inv_items i ON i.id=a.item_id`
 
 func scanAlloc(r pgx.Row) (v AllocationView, err error) {
-	err = r.Scan(&v.ID, &v.EmployeeID, &v.EmpCode, &v.EmployeeName, &v.ItemID, &v.ItemCode, &v.Item, &v.Size, &v.Qty, &v.ReturnedQty, &v.IssueDate, &v.NextDue, &v.Status, &v.Note, &v.ConfirmedAt)
+	err = r.Scan(&v.ID, &v.EmployeeID, &v.EmpCode, &v.EmployeeName, &v.ItemID, &v.ItemCode, &v.Item, &v.Size, &v.Qty, &v.ReturnedQty, &v.IssueDate, &v.NextDue, &v.Status, &v.Note, &v.ConfirmedAt, &v.ItemSizes)
 	return
 }
 

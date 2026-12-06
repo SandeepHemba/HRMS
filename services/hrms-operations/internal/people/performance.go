@@ -182,6 +182,16 @@ func (s *Service) SaveCycle(ctx context.Context, p middleware.Principal, id *uui
 	return
 }
 
+// ensureReviews creates the missing review rows of ACTIVE cycles for employees who joined or were moved under a
+// supervisor after the cycle was activated, so they can still self-appraise and be scored. Idempotent.
+func ensureReviews(ctx context.Context, tx pgx.Tx, cid uuid.UUID, employeeID, supervisorID *uuid.UUID) error {
+	_, err := tx.Exec(ctx, `INSERT INTO performance_reviews (company_id, cycle_id, employee_id, reviewer_id)
+		SELECT e.company_id, c.id, e.id, e.supervisor_id FROM employees e JOIN review_cycles c ON c.company_id=e.company_id AND c.status='ACTIVE'
+		WHERE e.company_id=$1 AND e.status IN ('ACTIVE','ON_NOTICE') AND ($2::uuid IS NULL OR e.id=$2) AND ($3::uuid IS NULL OR e.supervisor_id=$3)
+		ON CONFLICT (company_id, cycle_id, employee_id) DO NOTHING`, cid, employeeID, supervisorID)
+	return err
+}
+
 // SetCycleStatus moves a cycle DRAFT -> ACTIVE (creating one review per working employee) or ACTIVE -> CLOSED.
 func (s *Service) SetCycleStatus(ctx context.Context, p middleware.Principal, id uuid.UUID, to string) (out CycleView, err error) {
 	err = s.tx(ctx, p, "review cycle", func(ctx context.Context, tx pgx.Tx, q *db.Queries, cid uuid.UUID) error {
@@ -257,6 +267,9 @@ func (s *Service) Overview(ctx context.Context, p middleware.Principal, id uuid.
 	rows = []ReviewView{}
 	err = s.tx(ctx, p, "review cycle", func(ctx context.Context, tx pgx.Tx, q *db.Queries, cid uuid.UUID) error {
 		var e error
+		if e = ensureReviews(ctx, tx, cid, nil, nil); e != nil {
+			return e
+		}
 		if cycle, e = scanCycle(tx.QueryRow(ctx, cycleSelect+` WHERE c.id=$1 AND c.company_id=$2`, id, cid)); e == pgx.ErrNoRows {
 			return httpx.NotFound("review cycle not found")
 		} else if e != nil {
@@ -305,7 +318,10 @@ func (s *Service) Team(ctx context.Context, p middleware.Principal, cycle uuid.U
 		if err != nil {
 			return err
 		}
-		rows, err := tx.Query(ctx, reviewSelect+` WHERE r.company_id=$1 AND r.cycle_id=$2 AND e.supervisor_id=$3 ORDER BY e.emp_code`, cid, cycle, me)
+		if err := ensureReviews(ctx, tx, cid, nil, &me); err != nil {
+			return err
+		}
+		rows, err := tx.Query(ctx, reviewSelect+` WHERE r.company_id=$1 AND r.cycle_id=$2 AND e.supervisor_id=$3 AND (e.status<>'EXITED' OR r.status='COMPLETED') ORDER BY e.emp_code`, cid, cycle, me)
 		if err != nil {
 			return err
 		}
@@ -349,6 +365,9 @@ func (s *Service) AssignGoal(ctx context.Context, p middleware.Principal, in Goa
 			return httpx.NotFound("employee not found in your team")
 		}
 		if _, _, err := activeCycle(ctx, tx, cid, in.CycleID); err != nil {
+			return err
+		}
+		if err := ensureReviews(ctx, tx, cid, &in.EmployeeID, nil); err != nil {
 			return err
 		}
 		var used int
@@ -485,6 +504,9 @@ func (s *Service) MyPerformance(ctx context.Context, p middleware.Principal) (ou
 	err = s.tx(ctx, p, "review", func(ctx context.Context, tx pgx.Tx, q *db.Queries, cid uuid.UUID) error {
 		me, err := employeeOf(ctx, tx, p)
 		if err != nil {
+			return err
+		}
+		if err := ensureReviews(ctx, tx, cid, &me, nil); err != nil {
 			return err
 		}
 		rows, err := tx.Query(ctx, reviewSelect+` WHERE r.company_id=$1 AND r.employee_id=$2 ORDER BY c.period_start DESC`, cid, me)
