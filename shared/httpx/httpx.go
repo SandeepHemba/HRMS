@@ -12,6 +12,7 @@ import (
 	"github.com/gin-gonic/gin"
 	"github.com/gin-gonic/gin/binding"
 	"github.com/go-playground/validator/v10"
+	"github.com/jackc/pgx/v5/pgconn"
 )
 
 func init() {
@@ -99,7 +100,7 @@ func Fail(c *gin.Context, err error) {
 	}
 	rid := RequestID(c)
 	if he.Status >= 500 {
-		slog.ErrorContext(c.Request.Context(), "request failed", "request_id", rid, "code", he.Code, "error", err)
+		slog.ErrorContext(c.Request.Context(), "request failed", append([]any{"request_id", rid, "code", he.Code}, logAttrs(err)...)...)
 	}
 	c.AbortWithStatusJSON(he.Status, envelope{Error: body{Code: he.Code, Message: he.Message, Details: he.Details, RequestID: rid}})
 }
@@ -187,4 +188,15 @@ func PageParams(c *gin.Context) (page, size int, err error) {
 	}
 	err = read("page_size", &size, MaxPageSize)
 	return
+}
+
+// logAttrs describes err for the log without echoing user-submitted values. A PostgreSQL error is
+// reduced to its SQLSTATE code, constraint, table and column: the message and DETAIL text of a
+// unique or check violation quote the offending value (an email, a mobile number) and are dropped.
+func logAttrs(err error) []any {
+	var pg *pgconn.PgError
+	if errors.As(err, &pg) {
+		return []any{"pg_code", pg.Code, "pg_constraint", pg.ConstraintName, "pg_table", pg.TableName, "pg_column", pg.ColumnName, "error", "database error"}
+	}
+	return []any{"error", err}
 }
