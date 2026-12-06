@@ -8,6 +8,7 @@ import (
 
 	"github.com/SandeepHemba/HRMS/services/hrms-operations/app"
 	"github.com/SandeepHemba/HRMS/shared/boot"
+	"github.com/SandeepHemba/HRMS/shared/platform/minio"
 	"github.com/SandeepHemba/HRMS/shared/server"
 )
 
@@ -27,7 +28,12 @@ func run() error {
 		return err
 	}
 	defer release()
-	a, err := app.New(app.Deps{Cfg: in.Cfg, Log: in.Log, PG: in.PG, Redis: in.Redis, Probes: map[string]func(context.Context) bool{}})
+	store, err := minio.New(in.Init, in.Cfg.MinIO)
+	if err != nil {
+		return err
+	}
+	a, err := app.New(app.Deps{Cfg: in.Cfg, Log: in.Log, PG: in.PG, Redis: in.Redis, Store: store,
+		Probes: map[string]func(context.Context) bool{"minio": store.Healthy}})
 	if err != nil {
 		return err
 	}

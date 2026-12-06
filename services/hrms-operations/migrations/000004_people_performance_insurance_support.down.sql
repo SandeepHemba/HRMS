@@ -1,0 +1,3 @@
+DELETE FROM role_permissions WHERE permission_code IN ('perf.manage','perf.team','perf.self','insurance.manage','insurance.self','announcement.manage','announcement.read','ticket.manage','ticket.self','document.manage','document.self');
+DELETE FROM permissions WHERE code IN ('perf.manage','perf.team','perf.self','insurance.manage','insurance.self','announcement.manage','announcement.read','ticket.manage','ticket.self','document.manage','document.self');
+DROP TABLE IF EXISTS employee_documents, hr_ticket_messages, hr_tickets, announcements, employee_insurance_enrollments, insurance_policies, performance_reviews, employee_goals, review_cycles;

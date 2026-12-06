@@ -1,5 +1,5 @@
-// Package app assembles hrms-operations: uniform and inventory today; performance,
-// insurance, announcements and tickets are added here as their phases start.
+// Package app assembles hrms-operations: uniform and inventory, plus the people modules
+// (performance, insurance, announcements, HR tickets, employee documents).
 package app
 
 import (
@@ -9,6 +9,7 @@ import (
 	"time"
 
 	"github.com/SandeepHemba/HRMS/services/hrms-operations/internal/inventory"
+	"github.com/SandeepHemba/HRMS/services/hrms-operations/internal/people"
 	"github.com/SandeepHemba/HRMS/shared/config"
 	"github.com/SandeepHemba/HRMS/shared/middleware"
 	"github.com/SandeepHemba/HRMS/shared/platform/postgres"
@@ -22,6 +23,7 @@ type Deps struct {
 	Log    *slog.Logger
 	PG     *postgres.DB
 	Redis  *redis.Client
+	Store  people.ObjectStore
 	Now    func() time.Time
 	Probes map[string]func(context.Context) bool
 }
@@ -29,6 +31,7 @@ type Deps struct {
 type App struct {
 	Handler   http.Handler
 	Inventory *inventory.Service
+	People    *people.Service
 }
 
 func New(d Deps) (*App, error) {
@@ -40,5 +43,7 @@ func New(d Deps) (*App, error) {
 	svc := &inventory.Service{DB: d.PG, Now: d.Now}
 	mw := &middleware.Auth{Tokens: tokens, Redis: d.Redis, DB: d.PG}
 	(&inventory.Handler{Svc: svc}).Routes(r.Group("/api/v1"), mw)
-	return &App{Handler: r, Inventory: svc}, nil
+	psvc := &people.Service{DB: d.PG, Now: d.Now, Store: d.Store}
+	(&people.Handler{Svc: psvc}).Routes(r.Group("/api/v1"), mw)
+	return &App{Handler: r, Inventory: svc, People: psvc}, nil
 }

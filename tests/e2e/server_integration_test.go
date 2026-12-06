@@ -98,7 +98,7 @@ func newAPIOpts(t *testing.T, tweak func(*config.Config)) *api {
 	if err != nil {
 		t.Fatal(err)
 	}
-	ops, err := opsapp.New(opsapp.Deps{Cfg: cfg, Log: log, PG: env.App, Redis: rc, Now: clk.now})
+	ops, err := opsapp.New(opsapp.Deps{Cfg: cfg, Log: log, PG: env.App, Redis: rc, Store: fakeStore{}, Now: clk.now})
 	if err != nil {
 		t.Fatal(err)
 	}
