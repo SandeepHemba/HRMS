@@ -3,7 +3,9 @@
 package middleware
 
 import (
+	"bytes"
 	"fmt"
+	"io"
 	"log/slog"
 	"net/http"
 	"runtime/debug"
@@ -158,6 +160,28 @@ func BodyLimit(max, uploadMax int64) gin.HandlerFunc {
 			return
 		}
 		c.Request.Body = http.MaxBytesReader(c.Writer, c.Request.Body, max)
+		c.Next()
+	}
+}
+
+// RejectNUL answers 400 when the path, query or a JSON body carries a NUL character.
+// PostgreSQL text columns cannot store U+0000, so without this guard such input surfaces as a 500.
+func RejectNUL() gin.HandlerFunc {
+	return func(c *gin.Context) {
+		bad := strings.Contains(c.Request.URL.Path, "\x00") || strings.Contains(strings.ToLower(c.Request.URL.RawQuery), "%00") || strings.Contains(c.Request.URL.RawQuery, "\x00")
+		if !bad && strings.Contains(strings.ToLower(c.GetHeader("Content-Type")), "json") && c.Request.Body != nil && c.Request.Body != http.NoBody {
+			raw, err := io.ReadAll(c.Request.Body)
+			if err != nil {
+				httpx.Fail(c, httpx.New(http.StatusRequestEntityTooLarge, httpx.CodeTooLarge, "request body too large"))
+				return
+			}
+			c.Request.Body = io.NopCloser(bytes.NewReader(raw))
+			bad = bytes.IndexByte(raw, 0) >= 0 || bytes.Contains(bytes.ToLower(raw), []byte(`\u0000`))
+		}
+		if bad {
+			httpx.Fail(c, httpx.BadRequest("input contains an unsupported NUL character"))
+			return
+		}
 		c.Next()
 	}
 }
