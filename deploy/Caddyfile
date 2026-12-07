@@ -23,6 +23,10 @@
 	header Content-Security-Policy "default-src 'self'; script-src 'self'; style-src 'self' 'unsafe-inline'; img-src 'self' data: blob: https://{$FILES_DOMAIN}; font-src 'self' data:; connect-src 'self' https://{$FILES_DOMAIN}; frame-src https://{$FILES_DOMAIN} blob:; worker-src 'self' blob:; object-src 'none'; base-uri 'self'; form-action 'self'; frame-ancestors 'none'"
 	encode zstd gzip
 
+	handle /healthz {
+		reverse_proxy hrms-gateway:8080
+	}
+
 	handle /api/* {
 		reverse_proxy hrms-gateway:8080 {
 			header_up X-Real-IP {remote_host}

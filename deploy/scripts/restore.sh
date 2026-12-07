@@ -50,4 +50,4 @@ fi
 echo "starting application services"
 # shellcheck disable=SC2086
 $DC up -d $APP_SERVICES
-echo "restore complete; verify: curl -fsS https://\${SITE_DOMAIN:-localhost}/api/v1/healthz and log in as a company admin"
+echo "restore complete; verify: curl -fsS https://\${SITE_DOMAIN:-localhost}/healthz and log in as a company admin"
