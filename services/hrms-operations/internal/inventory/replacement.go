@@ -168,7 +168,7 @@ func (s *Service) ListRequests(ctx context.Context, p middleware.Principal, stat
 
 type ReviewInput struct {
 	IsChargeable      *bool      `json:"is_chargeable"`
-	ChargeAmountPaise *int64     `json:"charge_amount_paise" binding:"omitempty,min=0"`
+	ChargeAmountPaise *int64     `json:"charge_amount_paise" binding:"omitempty,min=0,max=10000000000"`
 	IssueReplacement  bool       `json:"issue_replacement"`
 	StoreID           *uuid.UUID `json:"store_id"`
 	ReviewNotes       string     `json:"review_notes" binding:"max=300"`

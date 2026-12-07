@@ -114,7 +114,7 @@ type ReturnInput struct {
 	// Chargeable (SCRAP only) recovers the value from the employee's salary; AmountPaise
 	// overrides the default of unit cost x quantity.
 	Chargeable  bool  `json:"chargeable"`
-	AmountPaise int64 `json:"amount_paise" binding:"min=0"`
+	AmountPaise int64 `json:"amount_paise" binding:"min=0,max=10000000000"`
 }
 
 const allocSelect = `SELECT a.id, a.employee_id, e.emp_code, trim(e.first_name||' '||e.last_name), a.item_id, i.code, i.name, a.size, a.qty, a.returned_qty,

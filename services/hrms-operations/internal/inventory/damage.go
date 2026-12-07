@@ -18,7 +18,7 @@ type DamageLossInput struct {
 	Kind        string `json:"kind" binding:"required,oneof=DAMAGED LOST"`
 	Qty         int    `json:"qty" binding:"min=0"` // 0 = everything still out
 	Chargeable  bool   `json:"chargeable"`
-	AmountPaise int64  `json:"amount_paise" binding:"min=0"`
+	AmountPaise int64  `json:"amount_paise" binding:"min=0,max=10000000000"`
 	Note        string `json:"note" binding:"max=200"`
 }
 
@@ -118,7 +118,7 @@ type ExchangeInput struct {
 	NewSize     string `json:"new_size" binding:"required,max=20"`
 	Condition   string `json:"return_condition" binding:"required,oneof=RESTOCK SCRAP"`
 	Chargeable  bool   `json:"chargeable"` // recover the value of scrapped returns from salary
-	AmountPaise int64  `json:"amount_paise" binding:"min=0"`
+	AmountPaise int64  `json:"amount_paise" binding:"min=0,max=10000000000"`
 	Note        string `json:"note" binding:"max=200"`
 }
 

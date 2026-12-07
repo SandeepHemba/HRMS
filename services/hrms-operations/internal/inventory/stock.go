@@ -87,7 +87,7 @@ type ReceiptInput struct {
 	ItemID        uuid.UUID `json:"item_id" binding:"required"`
 	Size          string    `json:"size"`
 	Qty           int       `json:"qty" binding:"required,min=1,max=100000"`
-	UnitCostPaise int64     `json:"unit_cost_paise" binding:"min=0"`
+	UnitCostPaise int64     `json:"unit_cost_paise" binding:"min=0,max=10000000000"`
 	Supplier      string    `json:"supplier" binding:"max=120"`
 	InvoiceNo     string    `json:"invoice_no" binding:"max=40"`
 	Date          string    `json:"date"`

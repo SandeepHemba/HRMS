@@ -17,9 +17,9 @@ type PolicyInput struct {
 	PolicyNumber         string `json:"policy_number" binding:"required,min=1,max=60"`
 	ProviderName         string `json:"provider_name" binding:"required,min=1,max=120"`
 	PolicyType           string `json:"policy_type" binding:"required,oneof=GROUP_HEALTH GROUP_ACCIDENT TERM_LIFE CUSTOM"`
-	SumInsuredPaise      int64  `json:"sum_insured_paise" binding:"min=0"`
-	EmployeePremiumPaise int64  `json:"employee_premium_paise" binding:"min=0"`
-	EmployerPremiumPaise int64  `json:"employer_premium_paise" binding:"min=0"`
+	SumInsuredPaise      int64  `json:"sum_insured_paise" binding:"min=0,max=10000000000"`
+	EmployeePremiumPaise int64  `json:"employee_premium_paise" binding:"min=0,max=10000000000"`
+	EmployerPremiumPaise int64  `json:"employer_premium_paise" binding:"min=0,max=10000000000"`
 	ValidFrom            string `json:"valid_from" binding:"required"`
 	ValidTo              string `json:"valid_to" binding:"required"`
 	IsActive             *bool  `json:"is_active"`
