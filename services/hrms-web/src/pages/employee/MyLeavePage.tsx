@@ -27,6 +27,8 @@ function ApplyModal({ open, onClose }: { open: boolean; onClose: () => void }) {
   const qc = useQueryClient()
   const toast = useToast()
   const types = useQuery({ queryKey: ['leave', 'types'], queryFn: leaveApi.types })
+  const bal = useQuery({ queryKey: ['leave', 'balances', 'me'], queryFn: () => leaveApi.balances(), enabled: open })
+  const avail = (id: string) => bal.data?.items.find((b) => b.leave_type_id === id)
   const form = useZodForm<F>(schema, { leave_type_id: '', from_date: '', to_date: '', half_day: '', reason: '' })
   const v = useWatch({ control: form.control })
   const ready = !!v.leave_type_id && !!v.from_date && (!v.to_date || v.to_date >= v.from_date)
@@ -46,7 +48,7 @@ function ApplyModal({ open, onClose }: { open: boolean; onClose: () => void }) {
     <Modal open={open} onClose={close} title="Apply for leave"
       footer={<><Button variant="text" onClick={close}>Cancel</Button><Button type="submit" form="leave-form" loading={apply.isPending} disabled={preview.isError}>Apply</Button></>}>
       <Form id="leave-form" form={form} onSubmit={(f) => apply.mutate(f)} className="grid gap-4 sm:grid-cols-2">
-        <FormField<F> name="leave_type_id" label="Leave type" kind="select" required full options={(types.data?.items ?? []).filter((t) => t.active).map((t) => ({ value: t.id, label: t.name }))} />
+        <FormField<F> name="leave_type_id" label="Leave type" kind="select" required full options={(types.data?.items ?? []).filter((t) => t.active).map((t) => { const b = avail(t.id); return { value: t.id, label: b?.tracked ? `${t.name} (${b.balance} ${b.balance === 1 ? 'day' : 'days'} available)` : t.name } })} />
         <FormField<F> name="from_date" label="From" kind="date" required />
         <FormField<F> name="to_date" label="To" kind="date" hint="Leave empty for a single day" />
         {sel?.half_day_allowed && single && <FormField<F> name="half_day" label="Half day" kind="select" placeholder="Full day" full options={[{ value: 'FIRST', label: 'First half' }, { value: 'SECOND', label: 'Second half' }]} />}

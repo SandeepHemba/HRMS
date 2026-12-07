@@ -1,7 +1,7 @@
 import { useMutation, useQuery, useQueryClient } from '@tanstack/react-query'
 import type { ColumnDef } from '@tanstack/react-table'
 import { Download, Eye } from 'lucide-react'
-import { useState } from 'react'
+import { useEffect, useRef, useState } from 'react'
 import { Link, useNavigate, useParams } from 'react-router-dom'
 import { DataTable } from '@/components/data/DataTable'
 import { PageHeader } from '@/components/layout/PageHeader'
@@ -26,6 +26,17 @@ function Wizard({ onClose }: { onClose: () => void }) {
   const now = new Date()
   const [month, setMonth] = useState(now.getMonth() === 0 ? 12 : now.getMonth())
   const [year, setYear] = useState(now.getMonth() === 0 ? now.getFullYear() - 1 : now.getFullYear())
+  const runs = useQuery({ queryKey: ['payroll', 'runs'], queryFn: payrollApi.runs })
+  const touched = useRef(false)
+  // Default to the first period that is not already locked/paid, so the wizard never opens on a finished month.
+  useEffect(() => {
+    if (!runs.data || touched.current) return
+    const done = new Set(runs.data.items.filter((r) => r.status === 'LOCKED' || r.status === 'PAID').map((r) => `${r.pay_year}-${r.pay_month}`))
+    let m = now.getMonth() === 0 ? 12 : now.getMonth(), y = now.getMonth() === 0 ? now.getFullYear() - 1 : now.getFullYear()
+    const cur = now.getFullYear() * 12 + now.getMonth() // the API rejects future months, so never advance past the current one
+    for (let i = 0; i < 24 && done.has(`${y}-${m}`) && y * 12 + m < cur + 1; i++) { m = m === 12 ? 1 : m + 1; y = m === 1 ? y + 1 : y }
+    setMonth(m); setYear(y)
+  }, [runs.data])
   const [step, setStep] = useState(1)
   const [pv, setPv] = useState<RunDetail | null>(null)
   const preview = useMutation({ mutationFn: () => payrollApi.previewRun(month, year), onSuccess: (d) => { setPv(d); setStep(2) }, onError: toast.error })
@@ -36,7 +47,7 @@ function Wizard({ onClose }: { onClose: () => void }) {
       footer={step === 1 ? <><Button variant="text" onClick={onClose}>Cancel</Button><Button loading={preview.isPending} onClick={() => preview.mutate()}>Preview</Button></>
         : <><Button variant="text" onClick={() => setStep(1)}>Back</Button><Button loading={create.isPending} disabled={!pv?.items.length} onClick={() => create.mutate()}>Create draft run</Button></>}>
       {step === 1 && (<div className="grid gap-4 sm:grid-cols-2">
-        <Select label="Month" placeholder={null} value={String(month)} onChange={(e) => setMonth(Number(e.target.value))} options={MONTHS.map((m, i) => ({ value: String(i + 1), label: m }))} />
+        <Select label="Month" placeholder={null} value={String(month)} onChange={(e) => { touched.current = true; setMonth(Number(e.target.value)) }} options={MONTHS.map((m, i) => ({ value: String(i + 1), label: m }))} />
         <Select label="Year" placeholder={null} value={String(year)} onChange={(e) => setYear(Number(e.target.value))} options={[year - 1, year, year + 1].map((y) => ({ value: String(y), label: String(y) }))} />
         <p className="sm:col-span-2 text-small text-ink-muted">The preview calculates everyone but saves nothing. Attendance is read up to the company cut-off day.</p></div>)}
       {step === 2 && pv && (<div className="space-y-3">

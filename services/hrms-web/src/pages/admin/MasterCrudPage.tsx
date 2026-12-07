@@ -6,6 +6,7 @@ import type { DefaultValues, FieldValues } from 'react-hook-form'
 import type { ZodType } from 'zod'
 import { Button, IconButton } from '@/components/ui/Button'
 import { StatusBadge } from '@/components/ui/Badge'
+import { ConfirmDialog } from '@/components/ui/ConfirmDialog'
 import { Modal } from '@/components/ui/Modal'
 import { useToast } from '@/components/ui/Toast'
 import { DataTable } from '@/components/data/DataTable'
@@ -29,6 +30,7 @@ export function MasterCrudPage<V extends { id: string; active: boolean }, F exte
   const qc = useQueryClient()
   const toast = useToast()
   const [editing, setEditing] = useState<V | 'new' | null>(null)
+  const [off, setOff] = useState<V | null>(null)
   const key = ['org', cfg.kind]
   const list = useQuery({ queryKey: key, queryFn: () => orgApi.list<V>(cfg.kind) })
   const save = useMutation({
@@ -50,8 +52,10 @@ export function MasterCrudPage<V extends { id: string; active: boolean }, F exte
         rowActions={(r) => (
           <>
             <IconButton label="Edit" onClick={() => setEditing(r)}><Pencil className="size-4" /></IconButton>
-            <IconButton label={r.active ? 'Deactivate' : 'Activate'} onClick={() => toggle.mutate(r)}><Power className={`size-4 ${r.active ? 'text-danger' : 'text-success'}`} /></IconButton>
+            <IconButton label={r.active ? 'Deactivate' : 'Activate'} onClick={() => (r.active ? setOff(r) : toggle.mutate(r))}><Power className={`size-4 ${r.active ? 'text-danger' : 'text-success'}`} /></IconButton>
           </>)} />
+      <ConfirmDialog open={!!off} title={`Deactivate ${cfg.title.toLowerCase()}?`} message="It will no longer be available for new records. Existing records keep their history. You can reactivate it any time." confirmLabel="Deactivate" loading={toggle.isPending}
+        onCancel={() => setOff(null)} onConfirm={() => { if (off) toggle.mutate(off, { onSettled: () => setOff(null) }) }} />
       <Modal open={!!editing} onClose={() => setEditing(null)} title={editing === 'new' ? `Add ${cfg.title}` : `Edit ${cfg.title}`}
         footer={<><Button variant="text" onClick={() => setEditing(null)}>Cancel</Button><Button type="submit" form="master-form" loading={save.isPending}>Save</Button></>}>
         {editing && (

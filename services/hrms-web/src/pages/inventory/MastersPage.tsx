@@ -1,12 +1,13 @@
 import { useMutation, useQueryClient } from '@tanstack/react-query'
 import type { ColumnDef } from '@tanstack/react-table'
-import { Pencil } from 'lucide-react'
+import { Pencil, Power } from 'lucide-react'
 import { useState, type ReactNode } from 'react'
 import { DataTable } from '@/components/data/DataTable'
 import { PageHeader } from '@/components/layout/PageHeader'
 import { Badge } from '@/components/ui/Badge'
 import { Button, IconButton } from '@/components/ui/Button'
 import { Checkbox } from '@/components/ui/Checkbox'
+import { ConfirmDialog } from '@/components/ui/ConfirmDialog'
 import { Input, Textarea } from '@/components/ui/Input'
 import { Modal } from '@/components/ui/Modal'
 import { Select } from '@/components/ui/Select'
@@ -36,6 +37,7 @@ function useSave<T>(fn: (id: string | null, body: T) => Promise<unknown>, key: s
 function ItemsTab() {
   const m = useMasters()
   const [edit, setEdit] = useState<Item | 'new' | null>(null)
+  const [off, setOff] = useState<Item | null>(null)
   const [f, setF] = useState({ code: '', name: '', item_type: 'UNIFORM', group_id: '', gst_slab_id: '', hsn_code: '', uom: 'PCS', size_applicable: false, sizes: '', cost: '', reorder_level: '0', is_active: true })
   const open = (it: Item | 'new') => {
     setEdit(it)
@@ -43,6 +45,9 @@ function ItemsTab() {
       : { code: it.code, name: it.name, item_type: it.item_type, group_id: it.group_id ?? '', gst_slab_id: it.gst_slab_id ?? '', hsn_code: it.hsn_code ?? '', uom: it.uom, size_applicable: it.size_applicable, sizes: it.sizes.join(', '), cost: paiseToRupees(it.unit_cost_paise), reorder_level: String(it.reorder_level), is_active: it.is_active })
   }
   const save = useSave((id, b: unknown) => inventoryApi.saveItem(id, b), 'items', 'Item', () => setEdit(null))
+  const flip = useSave((id, b: unknown) => inventoryApi.saveItem(id, b), 'items', 'Item', () => {})
+  const toggleBody = (r: Item) => ({ name: r.name, item_type: r.item_type, group_id: r.group_id, gst_slab_id: r.gst_slab_id, hsn_code: r.hsn_code, uom: r.uom, size_applicable: r.size_applicable, sizes: r.sizes, unit_cost_paise: r.unit_cost_paise, reorder_level: r.reorder_level, is_active: !r.is_active })
+  const doFlip = (r: Item, done?: () => void) => flip.mutate({ id: r.id, body: toggleBody(r) }, { onSettled: done })
   const cost = rupeesToPaise(f.cost || '0')
   const submit = () => save.mutate({ id: edit === 'new' ? null : (edit as Item).id, body: {
     ...(edit === 'new' && { code: f.code }), name: f.name, item_type: f.item_type, group_id: f.group_id || null, gst_slab_id: f.gst_slab_id || null, hsn_code: f.hsn_code || null, uom: f.uom,
@@ -59,7 +64,8 @@ function ItemsTab() {
   ]
   return (<>
     <DataTable<Item> columns={cols} data={m.items} loading={m.loading} getRowId={(r) => r.id} exportName="Inventory items" onAdd={() => open('new')} addLabel="Add item"
-      rowActions={(r) => <IconButton label={`Edit ${r.name}`} onClick={() => open(r)}><Pencil className="size-4" /></IconButton>} />
+      rowActions={(r) => <><IconButton label={`Edit ${r.name}`} onClick={() => open(r)}><Pencil className="size-4" /></IconButton><IconButton label={`${r.is_active ? 'Deactivate' : 'Activate'} ${r.name}`} onClick={() => (r.is_active ? setOff(r) : doFlip(r))}><Power className={`size-4 ${r.is_active ? 'text-danger' : 'text-success'}`} /></IconButton></>} />
+    <ConfirmDialog open={!!off} title="Deactivate item?" message={`${off?.name ?? 'This item'} will no longer be issuable or purchasable. Stock and history are kept.`} confirmLabel="Deactivate" loading={flip.isPending} onCancel={() => setOff(null)} onConfirm={() => { if (off) doFlip(off, () => setOff(null)) }} />
     <EditModal open={!!edit} title={edit === 'new' ? 'Add item' : 'Edit item'} onClose={() => setEdit(null)} save={submit} saving={save.isPending}>
       <Input label="Code" required disabled={edit !== 'new'} value={f.code} onChange={(e) => setF({ ...f, code: e.target.value.toUpperCase() })} maxLength={30} />
       <Input label="Name" required value={f.name} onChange={(e) => setF({ ...f, name: e.target.value })} />

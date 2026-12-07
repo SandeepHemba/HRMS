@@ -25,7 +25,8 @@ export function CheckInCard() {
   const me = useQuery({ queryKey: ['employees', 'me'], queryFn: employeeApi.me })
   const locs = useQuery({ queryKey: ['org', 'locations'], queryFn: () => orgApi.list<Location>('locations') })
   const needGps = !!locs.data?.items.find((l) => l.id === me.data?.location_id)?.capture_gps
-  const open = today.data?.open_session
+  // The latest still-open session wins, so a second check-in shows its own start time rather than the first session's.
+  const open = today.data?.open_session ?? [...(today.data?.sessions ?? [])].filter((s) => !s.check_out_at).sort((a, b) => b.check_in_at.localeCompare(a.check_in_at))[0]
   const [now, setNow] = useState(() => Date.now())
   useEffect(() => { if (!open) return; const t = setInterval(() => setNow(Date.now()), 1000); return () => clearInterval(t) }, [open])
 
@@ -34,7 +35,7 @@ export function CheckInCard() {
       const pos = needGps ? await getPosition() : undefined
       return kind === 'in' ? attendanceApi.checkIn(pos) : attendanceApi.checkOut(pos)
     },
-    onSuccess: (_, k) => { toast.success(k === 'in' ? 'Checked in' : 'Checked out'); void qc.invalidateQueries({ queryKey: ['attendance'] }) },
+    onSuccess: (_, k) => { toast.success(k === 'in' ? 'Checked in' : 'Checked out'); void qc.refetchQueries({ queryKey: ['attendance'] }) },
     onError: toast.error,
   })
 
