@@ -1,6 +1,6 @@
 /** Money is integer paise end to end; only these helpers convert for display and input. */
 const inr = new Intl.NumberFormat('en-IN', { minimumFractionDigits: 2, maximumFractionDigits: 2 })
-export const fmtPaise = (p?: number | null) => (p === undefined || p === null ? '—' : `₹${inr.format(p / 100)}`)
+export const fmtPaise = (p?: number | null) => (p === undefined || p === null ? '—' : `${p < 0 ? '-' : ''}₹${inr.format(Math.abs(p) / 100)}`)
 /** Parses a rupee string ("12,500.50") into paise without floating-point drift. */
 export function rupeesToPaise(s: string): number {
   const t = s.replace(/[,₹\s]/g, '')

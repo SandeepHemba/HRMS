@@ -87,7 +87,7 @@ export function MySalaryPage() {
           {d?.verification_status === 'REJECTED' && d.remarks && <p role="alert" className="text-small text-danger">Rejected: {d.remarks}</p>}
           <Select label="Tax regime" placeholder={null} value={regime} onChange={(e) => setRegime(e.target.value)} options={[{ value: 'NEW', label: 'New regime' }, { value: 'OLD', label: 'Old regime' }]} />
           <div className="grid gap-3 sm:grid-cols-2">{FIELDS.map(([k, l]) => (<Input key={k} label={l} inputMode="decimal" value={txt[k] ?? ''} onChange={(e) => setTxt({ ...txt, [k]: e.target.value })} error={txt[k] && Number.isNaN(rupeesToPaise(txt[k]!)) ? 'Enter a valid amount' : undefined} />))}</div>
-          <Checkbox label="I live in a metro city (Delhi, Mumbai, Kolkata, Chennai)" checked={metro} onChange={(e) => setMetro(e.target.checked)} />
+          <Checkbox label="Metro city (50% HRA exemption)" hint="Delhi, Mumbai, Kolkata or Chennai" aria-label="Metro city (50% HRA exemption)" checked={metro} onChange={(e) => setMetro(e.target.checked)} />
           <p className="text-caption text-ink-muted">Deductions apply only under the old regime. Your admin verifies the figures; until then they are used provisionally.</p>
           <div className="flex justify-end"><Button disabled={bad} loading={save.isPending} onClick={() => save.mutate()}>Submit declaration</Button></div>
           {(dc.data?.projection.length ?? 0) > 0 && (<div><h3 className="mb-1 text-small font-medium">Estimated tax by regime</h3><table className="w-full text-small"><caption className="sr-only">Regime comparison</caption>

@@ -1,0 +1,61 @@
+# Automatic HTTPS: set SITE_DOMAIN / FILES_DOMAIN to DNS names pointing at this host and ACME_EMAIL to a real mailbox.
+{
+	email {$ACME_EMAIL}
+	servers {
+		protocols h1 h2 h3
+	}
+}
+
+(security) {
+	header {
+		Strict-Transport-Security "max-age=63072000; includeSubDomains; preload"
+		X-Content-Type-Options "nosniff"
+		X-Frame-Options "DENY"
+		Referrer-Policy "strict-origin-when-cross-origin"
+		Permissions-Policy "geolocation=(self), camera=(), microphone=(), payment=()"
+		Cross-Origin-Opener-Policy "same-origin"
+		-Server
+	}
+}
+
+{$SITE_DOMAIN} {
+	import security
+	header Content-Security-Policy "default-src 'self'; script-src 'self'; style-src 'self' 'unsafe-inline'; img-src 'self' data: blob: https://{$FILES_DOMAIN}; font-src 'self' data:; connect-src 'self' https://{$FILES_DOMAIN}; frame-src https://{$FILES_DOMAIN} blob:; worker-src 'self' blob:; object-src 'none'; base-uri 'self'; form-action 'self'; frame-ancestors 'none'"
+	encode zstd gzip
+
+	handle /healthz {
+		reverse_proxy hrms-gateway:8080
+	}
+
+	handle /api/* {
+		reverse_proxy hrms-gateway:8080 {
+			header_up X-Real-IP {remote_host}
+			health_uri /healthz
+			health_interval 15s
+		}
+	}
+
+	handle {
+		root * /srv
+		@assets path /assets/*
+		header @assets Cache-Control "public, max-age=31536000, immutable"
+		header /index.html Cache-Control "no-cache"
+		try_files {path} /index.html
+		file_server
+	}
+
+	log {
+		output stdout
+		format json
+	}
+}
+
+# Presigned object-storage URLs (documents, receipts, payslips). Host header is preserved so S3 signatures validate.
+{$FILES_DOMAIN} {
+	import security
+	reverse_proxy minio:9000
+	log {
+		output stdout
+		format json
+	}
+}
