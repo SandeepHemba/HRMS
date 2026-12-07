@@ -76,6 +76,9 @@ func (s *Service) Request(ctx context.Context, p middleware.Principal, in RegInp
 		if bd.After(today) || bd.Before(today.AddDate(0, 0, -regWindowDays)) {
 			return httpx.Validation(map[string]string{"business_date": "must be within the last 14 days and not in the future"})
 		}
+		if in.ReqIn.In(companyLoc(co)).Format(dateLayout) != bd.Format(dateLayout) {
+			return httpx.Validation(map[string]string{"req_in": "must fall on the business date (overnight shifts are filed against the day they started)"})
+		}
 		if in.ReqIn.After(s.now().Add(5*time.Minute)) || in.ReqOut.After(s.now().Add(5*time.Minute)) {
 			return httpx.Validation(map[string]string{"req_out": "cannot be in the future"})
 		}
