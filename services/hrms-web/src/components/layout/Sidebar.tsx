@@ -7,7 +7,7 @@ import type { NavItem } from '@/routes/nav'
 function Leaf({ item, collapsed, depth, onNavigate }: { item: NavItem; collapsed: boolean; depth: number; onNavigate: () => void }) {
   const Icon = item.icon
   return (
-    <NavLink to={item.to!} end={item.to!.split('/').length <= 2} onClick={onNavigate} title={collapsed ? item.label : undefined}
+    <NavLink to={item.to!} end={item.to!.split('/').length <= 2} onClick={onNavigate} title={item.label}
       className={({ isActive }) => cn(
         'flex h-10 items-center gap-4 rounded-lg px-3 text-body transition-colors',
         depth > 0 && !collapsed && 'pl-4',

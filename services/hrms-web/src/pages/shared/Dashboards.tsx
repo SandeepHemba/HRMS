@@ -8,6 +8,7 @@ import { StatusBadge } from '@/components/ui/Badge'
 import { useAuth } from '@/lib/auth/AuthContext'
 import { leaveApi } from '@/lib/api/endpoints'
 import { reportsApi, type DashboardSummary } from '@/lib/api/reports'
+import { fmtDate } from '@/lib/format'
 import { fmtPaise, monthLabel } from '@/lib/money'
 import { Progress } from '@/pages/people/shared'
 import { CheckInCard } from '../employee/CheckInCard'
@@ -57,7 +58,7 @@ export function ManagerDashboard({ base }: { base: '/admin' | '/supervisor' }) {
     <StatCard label={label} value={n ?? 0} tone={n ? 'warning' : 'info'} icon={icon} loading={loading} hint={hint} onClick={() => nav(to)} />)
   return (
     <>
-      <PageHeader title={admin ? 'Admin Dashboard' : 'Supervisor Dashboard'} subtitle={`Welcome, ${user?.full_name}${s ? ` · ${s.as_of}` : ''}`} />
+      <PageHeader title={admin ? 'Admin Dashboard' : 'Supervisor Dashboard'} subtitle={`Welcome, ${user?.full_name}${s ? ` · ${fmtDate(s.as_of)}` : ''}`} />
       <div className={grid}>
         <StatCard label={admin ? 'Active employees' : 'My team'} value={admin ? s?.headcount?.active ?? 0 : s?.team_size ?? 0} icon={<Users className={ic} />} loading={loading}
           hint={admin ? `${s?.headcount?.on_notice ?? 0} on notice` : undefined} onClick={() => nav(admin ? '/admin/employees' : '/supervisor/team')} />
@@ -87,7 +88,7 @@ export function ManagerDashboard({ base }: { base: '/admin' | '/supervisor' }) {
                 <div><dt className="text-caption text-ink-muted">Deductions</dt><dd className="text-h6 tabular-nums">{fmtPaise(s.payroll.deductions_paise)}</dd></div>
                 <div><dt className="text-caption text-ink-muted">Net pay</dt><dd className="text-h6 tabular-nums">{fmtPaise(s.payroll.net_paise)}</dd></div>
               </dl>
-              <button type="button" className="mt-3 text-small text-primary hover:underline" onClick={() => nav('/admin/payroll/runs')}>Open payroll runs</button></CardBody></Card>)}
+              <button type="button" className="mt-3 inline-flex min-h-8 items-center text-small text-primary hover:underline" onClick={() => nav('/admin/payroll/runs')}>Open payroll runs</button></CardBody></Card>)}
         {s && <AppraisalCard s={s} />}
       </div>
       {!admin && <div className="mt-6"><CheckInCard /></div>}
@@ -113,11 +114,11 @@ export function EmployeeDashboard() {
           <StatCard label="Urgent announcements" value={s?.urgent_announcements ?? 0} tone={s?.urgent_announcements ? 'danger' : 'info'} icon={<Megaphone className={ic} />} loading={loading} onClick={() => nav('/employee/announcements')} />
           <StatCard label="Open HR tickets" value={s?.open_tickets ?? 0} tone={s?.open_tickets ? 'warning' : 'info'} icon={<LifeBuoy className={ic} />} loading={loading} onClick={() => nav('/employee/tickets')} />
         </div>
-        <Card><CardHeader title="Leave balances" action={<button className="text-small text-primary hover:underline" onClick={() => nav('/employee/leave')}><CalendarClock className="mr-1 inline size-4" />Apply</button>} />
+        <Card><CardHeader title="Leave balances" action={<button className="inline-flex min-h-8 items-center text-small text-primary hover:underline" onClick={() => nav('/employee/leave')}><CalendarClock className="mr-1 inline size-4" />Apply</button>} />
           <CardBody><BalanceCards items={bal.data?.items} loading={bal.isLoading} /></CardBody></Card>
         <div className="flex flex-wrap gap-4 text-small">
-          <button type="button" className="inline-flex items-center gap-1 text-primary hover:underline" onClick={() => nav('/employee/performance')}><Target className="size-4" />My goals & appraisal</button>
-          <button type="button" className="inline-flex items-center gap-1 text-primary hover:underline" onClick={() => nav('/employee/payslips?tab=annual')}><ClipboardList className="size-4" />Annual statement & Form 16</button>
+          <button type="button" className="inline-flex min-h-8 items-center gap-1 text-primary hover:underline" onClick={() => nav('/employee/performance')}><Target className="size-4" />My goals & appraisal</button>
+          <button type="button" className="inline-flex min-h-8 items-center gap-1 text-primary hover:underline" onClick={() => nav('/employee/payslips?tab=annual')}><ClipboardList className="size-4" />Annual statement & Form 16</button>
         </div>
       </div>
     </>

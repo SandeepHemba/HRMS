@@ -13,7 +13,7 @@ export function PageHeader({ title, crumbs = [], actions, subtitle }: { title: s
         {trail.map((c, i) => (
           <Fragment key={`${c.label}-${i}`}>
             {i > 0 && <span aria-hidden>/</span>}
-            {c.to ? <Link to={c.to} className="hover:text-primary hover:underline">{c.label}</Link> : <span>{c.label}</span>}
+            {c.to ? <Link to={c.to} className="-mx-1 inline-block px-1 py-1 hover:text-primary hover:underline">{c.label}</Link> : <span>{c.label}</span>}
           </Fragment>))}
         <span aria-hidden>/</span>
         <span className="text-lg text-ink" aria-current="page">{title}</span>

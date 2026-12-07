@@ -133,7 +133,7 @@ export function DataTable<T>({
             {table.getHeaderGroups().map((hg) => (
               <tr key={hg.id} className="h-row-head bg-primary/[0.537] text-left font-semibold">
                 {(rowActions || onAdd) && (
-                  <th className={cn('w-24 px-2.5', headBorder)} scope="col">
+                  <th className={cn('w-px min-w-24 whitespace-nowrap px-2.5', headBorder)} scope="col">
                     {onAdd ? <Button variant="grid" onClick={onAdd}>{addLabel}</Button> : <span className="sr-only">Actions</span>}
                   </th>
                 )}

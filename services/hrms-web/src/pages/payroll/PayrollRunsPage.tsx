@@ -15,7 +15,7 @@ import { Select } from '@/components/ui/Select'
 import { PageLoader } from '@/components/ui/Skeleton'
 import { useToast } from '@/components/ui/Toast'
 import { downloadExport, payrollApi, type Run, type RunDetail, type RunItem } from '@/lib/api/payroll'
-import { fmtDateTime } from '@/lib/format'
+import { fmtDate, fmtDateTime } from '@/lib/format'
 import { fmtPaise, MONTHS, monthLabel } from '@/lib/money'
 import { LinesTable } from './SalaryFixationPage'
 
@@ -51,7 +51,7 @@ function Wizard({ onClose }: { onClose: () => void }) {
         <Select label="Year" placeholder={null} value={String(year)} onChange={(e) => setYear(Number(e.target.value))} options={[year - 1, year, year + 1].map((y) => ({ value: String(y), label: String(y) }))} />
         <p className="sm:col-span-2 text-small text-ink-muted">The preview calculates everyone but saves nothing. Attendance is read up to the company cut-off day.</p></div>)}
       {step === 2 && pv && (<div className="space-y-3">
-        <p className="text-small">{monthLabel(month, year)} · attendance {pv.cutoff_start_date} to {pv.cutoff_end_date}</p>
+        <p className="text-small">{monthLabel(month, year)} · attendance {fmtDate(pv.cutoff_start_date)} to {fmtDate(pv.cutoff_end_date)}</p>
         <div className="grid grid-cols-2 gap-3 sm:grid-cols-4"><Stat l="Employees" v={String(pv.totals.employees)} /><Stat l="Gross" v={fmtPaise(pv.totals.gross_paise)} /><Stat l="Net pay" v={fmtPaise(pv.totals.net_paise)} /><Stat l="TDS" v={fmtPaise(pv.totals.tds_paise)} /></div>
         {warn > 0 && <p role="alert" className="text-small text-warning">{warn} employee(s) have warnings; review them in the run after creating it.</p>}
         {pv.skipped.length > 0 && (<div role="status" className="rounded border border-line-soft p-3 text-small"><strong>Skipped ({pv.skipped.length})</strong><ul className="mt-1 list-disc pl-5">{pv.skipped.map((s) => <li key={s.employee_id}>{s.emp_code} {s.employee_name}: {s.reason}</li>)}</ul></div>)}
@@ -106,7 +106,7 @@ export function RunDetailPage() {
         {run.status === 'LOCKED' && <Button onClick={() => setConfirm('mark-paid')}>Mark paid</Button>}</div>} />
     <Card className="mb-4"><CardBody className="grid grid-cols-2 gap-4 sm:grid-cols-5"><div><div className="text-caption text-ink-muted">Status</div><StatusBadge status={run.status} /></div>
       <Stat l="Employees" v={String(totals.employees)} /><Stat l="Gross" v={fmtPaise(totals.gross_paise)} /><Stat l="Net pay" v={fmtPaise(totals.net_paise)} /><Stat l="Employer cost" v={fmtPaise(totals.employer_cost_paise)} /></CardBody></Card>
-    <p className="mb-3 text-small text-ink-muted">Attendance {q.data.cutoff_start_date} to {q.data.cutoff_end_date}{run.processed_at && ` · processed ${fmtDateTime(run.processed_at)}`}{run.locked_at && ` · locked ${fmtDateTime(run.locked_at)}`}</p>
+    <p className="mb-3 text-small text-ink-muted">Attendance {fmtDate(q.data.cutoff_start_date)} to {fmtDate(q.data.cutoff_end_date)}{run.processed_at && ` · processed ${fmtDateTime(run.processed_at)}`}{run.locked_at && ` · locked ${fmtDateTime(run.locked_at)}`}</p>
     <DataTable<RunItem> columns={cols} data={items} getRowId={(r) => r.employee_id} exportName={`Payroll ${label}`}
       rowActions={(r) => <IconButton label={`View breakup for ${r.employee_name}`} onClick={() => setItem(r)}><Eye className="size-4" /></IconButton>} />
     <Modal open={!!item} onClose={() => setItem(null)} title={item ? `${item.employee_name} · ${item.emp_code}` : ''}>
