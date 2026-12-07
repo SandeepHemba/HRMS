@@ -164,6 +164,28 @@ func BodyLimit(max, uploadMax int64) gin.HandlerFunc {
 	}
 }
 
+// hasEscapedNUL reports a JSON \u0000 escape. An even run of backslashes before the u is an
+// escaped backslash followed by plain text, which is legitimate.
+func hasEscapedNUL(raw []byte) bool {
+	low := bytes.ToLower(raw)
+	needle := []byte(`\u0000`)
+	for off := 0; ; {
+		i := bytes.Index(low[off:], needle)
+		if i < 0 {
+			return false
+		}
+		at := off + i
+		n := 0
+		for j := at; j >= 0 && low[j] == '\\'; j-- {
+			n++
+		}
+		if n%2 == 1 {
+			return true
+		}
+		off = at + 1
+	}
+}
+
 // RejectNUL answers 400 when the path, query or a JSON body carries a NUL character.
 // PostgreSQL text columns cannot store U+0000, so without this guard such input surfaces as a 500.
 func RejectNUL() gin.HandlerFunc {
@@ -176,7 +198,7 @@ func RejectNUL() gin.HandlerFunc {
 				return
 			}
 			c.Request.Body = io.NopCloser(bytes.NewReader(raw))
-			bad = bytes.IndexByte(raw, 0) >= 0 || bytes.Contains(bytes.ToLower(raw), []byte(`\u0000`))
+			bad = bytes.IndexByte(raw, 0) >= 0 || hasEscapedNUL(raw)
 		}
 		if bad {
 			httpx.Fail(c, httpx.BadRequest("input contains an unsupported NUL character"))
