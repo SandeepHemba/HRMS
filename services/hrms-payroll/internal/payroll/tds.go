@@ -15,12 +15,12 @@ import (
 
 // DeclDoc is the declaration payload (all amounts annual, paise).
 type DeclDoc struct {
-	Sec80C        int64 `json:"sec_80c_paise" binding:"min=0"`
-	Sec80D        int64 `json:"sec_80d_paise" binding:"min=0"`
-	NPS80CCD1B    int64 `json:"nps_80ccd1b_paise" binding:"min=0"`
-	HRARentAnnual int64 `json:"hra_rent_annual_paise" binding:"min=0"`
+	Sec80C        int64 `json:"sec_80c_paise" binding:"min=0,max=10000000000"`
+	Sec80D        int64 `json:"sec_80d_paise" binding:"min=0,max=10000000000"`
+	NPS80CCD1B    int64 `json:"nps_80ccd1b_paise" binding:"min=0,max=10000000000"`
+	HRARentAnnual int64 `json:"hra_rent_annual_paise" binding:"min=0,max=10000000000"`
 	HRAMetro      bool  `json:"hra_metro"`
-	Other         int64 `json:"other_paise" binding:"min=0"`
+	Other         int64 `json:"other_paise" binding:"min=0,max=10000000000"`
 	HRAExemption  int64 `json:"hra_exemption_paise"` // derived by the server; admins may override on verification
 }
 

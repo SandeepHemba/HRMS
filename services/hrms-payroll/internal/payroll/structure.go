@@ -3,6 +3,7 @@ package payroll
 import (
 	"context"
 	"fmt"
+	"regexp"
 	"strings"
 	"time"
 
@@ -18,7 +19,7 @@ import (
 type ComponentInput struct {
 	HeadID          *uuid.UUID `json:"head_id"`
 	HeadCode        string     `json:"head_code"`
-	AmountPaise     int64      `json:"amount_paise" binding:"min=0"`
+	AmountPaise     int64      `json:"amount_paise" binding:"min=0,max=10000000000"`
 	FormulaOverride *string    `json:"formula_override"`
 }
 
@@ -103,6 +104,9 @@ func loadEmployee(ctx context.Context, tx pgx.Tx, cid, id uuid.UUID) (empFacts, 
 }
 
 // resolveComponents maps the request onto the company's heads.
+// maxComponentPaise caps one monthly component at ₹10 crore so sums can never overflow int64.
+const maxComponentPaise = 1_000_000_000
+
 func resolveComponents(in []ComponentInput, heads []HeadView) ([]engine.HeadDef, map[string]engine.Paise, map[string]HeadView, map[string]ComponentInput, error) {
 	byID, byCode := map[uuid.UUID]HeadView{}, map[string]HeadView{}
 	for _, h := range heads {
@@ -121,6 +125,9 @@ func resolveComponents(in []ComponentInput, heads []HeadView) ([]engine.HeadDef,
 			h, ok = byCode[strings.ToUpper(c.HeadCode)]
 		}
 		key := fmt.Sprintf("components[%d]", i)
+		if c.AmountPaise < 0 || c.AmountPaise > maxComponentPaise {
+			return nil, nil, nil, nil, httpx.Validation(map[string]string{key: "amount must be between 0 and ₹10,00,00,000 per month"})
+		}
 		if !ok || !h.IsActive {
 			return nil, nil, nil, nil, httpx.Validation(map[string]string{key: "unknown or inactive salary head"})
 		}
@@ -433,6 +440,13 @@ type ProfileInput struct {
 	IFSC        string `json:"ifsc" binding:"omitempty,len=11"`
 }
 
+var (
+	panRe  = regexp.MustCompile(`^[A-Z]{5}[0-9]{4}[A-Z]$`)
+	ifscRe = regexp.MustCompile(`^[A-Z]{4}0[A-Z0-9]{6}$`)
+	uanRe  = regexp.MustCompile(`^[0-9]{12}$`)
+	esicRe = regexp.MustCompile(`^[0-9]{10,17}$`)
+)
+
 type ProfileView struct {
 	EmployeeID      uuid.UUID `json:"employee_id"`
 	PAN             *string   `json:"pan"`
@@ -463,6 +477,22 @@ func (s *Service) GetProfile(ctx context.Context, p middleware.Principal, empID 
 func (s *Service) PutProfile(ctx context.Context, p middleware.Principal, empID uuid.UUID, in ProfileInput) (out ProfileView, err error) {
 	up := strings.ToUpper
 	in.PAN, in.IFSC = up(in.PAN), up(in.IFSC)
+	bad := map[string]string{}
+	if in.PAN != "" && !panRe.MatchString(in.PAN) {
+		bad["pan"] = "use the format ABCDE1234F"
+	}
+	if in.IFSC != "" && !ifscRe.MatchString(in.IFSC) {
+		bad["ifsc"] = "use the format HDFC0001234 (4 letters, 0, 6 letters or digits)"
+	}
+	if in.UAN != "" && !uanRe.MatchString(in.UAN) {
+		bad["uan"] = "must be 12 digits"
+	}
+	if in.ESICNo != "" && !esicRe.MatchString(in.ESICNo) {
+		bad["esic_no"] = "must be 10 to 17 digits"
+	}
+	if len(bad) > 0 {
+		return out, httpx.Validation(bad)
+	}
 	var enc *string
 	var last4 *string
 	if in.BankAccount != "" {
