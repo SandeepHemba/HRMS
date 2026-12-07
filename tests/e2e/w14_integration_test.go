@@ -175,8 +175,8 @@ func TestW14ReportsDashboardsSearch(t *testing.T) {
 	if r := find(supTok, "test"); !has(r, "EMPLOYEE", "Ravi") || has(r, "EMPLOYEE", "Nina") || has(r, "EMPLOYEE", "Omar") {
 		t.Fatalf("supervisor must only find the direct team: %v", r)
 	}
-	if r := find(supTok, "payslip"); !has(r, "TICKET", "Payslip query") {
-		t.Fatalf("supervisor team tickets: %v", r)
+	if r := find(supTok, "payslip"); has(r, "TICKET", "Payslip query") { // tickets are private to the raiser and admins
+		t.Fatalf("supervisor must not see a report's ticket: %v", r)
 	}
 	if r := find(supTok, "balance"); has(r, "TICKET", "Leave balance") {
 		t.Fatalf("supervisor must not see another team's ticket: %v", r)
