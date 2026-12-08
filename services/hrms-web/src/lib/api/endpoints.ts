@@ -7,6 +7,10 @@ export const authApi = {
   me: () => http.get<T.UserView>('/auth/me'),
   changePassword: (current_password: string, new_password: string) =>
     http.post<void>('/auth/change-password', { current_password, new_password }),
+  forgotPassword: (i: { company_code?: string; identifier: string }) =>
+    http.post<{ message: string; dev_otp?: string }>('/auth/forgot-password', i, { auth: false }),
+  resetPassword: (i: { company_code?: string; identifier: string; otp: string; new_password: string }) =>
+    http.post<{ message: string }>('/auth/reset-password', i, { auth: false }),
   totpSetup: () => http.post<T.TotpSetup>('/auth/totp/setup'),
   totpEnable: (code: string) => http.post<{ access_token: string; totp_enabled: boolean }>('/auth/totp/enable', { code }),
 }

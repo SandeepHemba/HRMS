@@ -11,6 +11,7 @@ import { HolidaysPage } from '@/pages/admin/HolidaysPage'
 import { LeaveTypesPage } from '@/pages/admin/LeaveTypesPage'
 import { DepartmentsPage, DesignationsPage, LocationsPage, ShiftsPage } from '@/pages/admin/MasterPages'
 import { ChangePasswordPage } from '@/pages/auth/ChangePasswordPage'
+import { ForgotPasswordPage } from '@/pages/auth/ForgotPasswordPage'
 import { LoginPage } from '@/pages/auth/LoginPage'
 import { SignupWizard } from '@/pages/auth/SignupWizard'
 import { TotpSetupPage } from '@/pages/auth/TotpSetupPage'
@@ -60,6 +61,7 @@ export function App() {
   return (
     <Routes>
       <Route path="/login" element={<LoginPage />} />
+      <Route path="/forgot-password" element={<ForgotPasswordPage />} />
       <Route path="/signup" element={<SignupWizard />} />
       <Route element={<RoleGuard />}>
         <Route path="/change-password" element={<ChangePasswordPage />} />
