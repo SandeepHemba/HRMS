@@ -80,3 +80,12 @@ func (c *Client) DropSessions(ctx context.Context, sids ...string) error {
 	}
 	return c.Del(ctx, keys...).Err()
 }
+
+// GetDel atomically reads and removes a key (single-use values).
+func (c *Client) GetDel(ctx context.Context, key string) (string, bool, error) {
+	v, err := c.Client.GetDel(ctx, key).Result()
+	if err == goredis.Nil {
+		return "", false, nil
+	}
+	return v, err == nil, err
+}

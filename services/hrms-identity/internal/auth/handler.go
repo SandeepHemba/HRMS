@@ -1,6 +1,7 @@
 package auth
 
 import (
+	"errors"
 	"net/http"
 	"time"
 
@@ -19,6 +20,18 @@ type loginRequest struct {
 	Identifier  string `json:"identifier" binding:"required,max=254"`
 	Password    string `json:"password" binding:"required,max=256"`
 	TOTPCode    string `json:"totp_code" binding:"omitempty,max=10"`
+}
+
+type forgotRequest struct {
+	CompanyCode string `json:"company_code" binding:"omitempty,max=12"`
+	Identifier  string `json:"identifier" binding:"required,max=254"`
+}
+
+type resetRequest struct {
+	CompanyCode string `json:"company_code" binding:"omitempty,max=12"`
+	Identifier  string `json:"identifier" binding:"required,max=254"`
+	OTP         string `json:"otp" binding:"required,len=6,numeric"`
+	NewPassword string `json:"new_password" binding:"required,max=128"`
 }
 
 type refreshRequest struct {
@@ -46,6 +59,8 @@ func (h *Handler) Routes(rg *gin.RouterGroup, public gin.HandlersChain, loginLim
 	pub := g.Group("", public...)
 	pub.POST("/login", loginLimit, h.login)
 	pub.POST("/refresh", h.refresh)
+	pub.POST("/forgot-password", h.forgotPassword)
+	pub.POST("/reset-password", h.resetPassword)
 
 	// full sessions only
 	full := g.Group("", mw.Authenticate(false))
@@ -155,4 +170,45 @@ func (h *Handler) changePassword(c *gin.Context) {
 		return
 	}
 	c.Status(http.StatusNoContent)
+}
+
+func (h *Handler) forgotPassword(c *gin.Context) {
+	var req forgotRequest
+	if err := httpx.Bind(c, &req); err != nil {
+		httpx.Fail(c, err)
+		return
+	}
+	res, err := h.Svc.ForgotPassword(c.Request.Context(), ForgotInput{CompanyCode: req.CompanyCode, Identifier: req.Identifier, IP: httpx.ClientIP(c)})
+	c.Header("Cache-Control", "no-store")
+	if err != nil {
+		failRetry(c, err)
+		return
+	}
+	c.JSON(http.StatusOK, res)
+}
+
+func (h *Handler) resetPassword(c *gin.Context) {
+	var req resetRequest
+	if err := httpx.Bind(c, &req); err != nil {
+		httpx.Fail(c, err)
+		return
+	}
+	err := h.Svc.ResetPassword(c.Request.Context(), ResetInput{CompanyCode: req.CompanyCode, Identifier: req.Identifier, OTP: req.OTP,
+		NewPassword: req.NewPassword, UserAgent: c.Request.UserAgent(), IP: httpx.ClientIP(c)})
+	c.Header("Cache-Control", "no-store")
+	if err != nil {
+		failRetry(c, err)
+		return
+	}
+	c.JSON(http.StatusOK, gin.H{"message": "Password updated. Sign in with your new password."})
+}
+
+// failRetry adds Retry-After to throttling errors raised by the reset flow.
+func failRetry(c *gin.Context, err error) {
+	var he *httpx.Error
+	if errors.As(err, &he) && he.Status == http.StatusTooManyRequests {
+		c.Header("Retry-After", he.Details["retry_after"])
+		delete(he.Details, "retry_after")
+	}
+	httpx.Fail(c, err)
 }
