@@ -4,6 +4,7 @@
 # Env: BACKUP_DIR (default /var/backups/hrms), BACKUP_RETENTION_DAYS (default 14), COMPOSE_FILES (default prod overlay if present)
 # Schedule: 0 2 * * *  /opt/hrms/deploy/scripts/backup.sh >> /var/log/hrms-backup.log 2>&1
 set -euo pipefail
+export MSYS_NO_PATHCONV=1   # Git Bash on Windows must not rewrite container paths such as /bin/sh; no-op on Linux
 
 DEPLOY_DIR="$(cd "$(dirname "${BASH_SOURCE[0]}")/.." && pwd)"
 cd "$DEPLOY_DIR"
