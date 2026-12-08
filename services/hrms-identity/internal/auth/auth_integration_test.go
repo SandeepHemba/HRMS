@@ -161,13 +161,13 @@ func TestLockoutAndGenericErrors(t *testing.T) {
 		code(t, err, httpx.CodeUnauthorized)
 	}
 	_, err := r.login("admin@acme.co", "wrong-password-1", "") // 3rd failure -> lock
-	code(t, err, httpx.CodeAccountLocked)
+	code(t, err, httpx.CodeUnauthorized)
 	_, err = r.login("admin@acme.co", goodPw, "") // even the right password is refused while locked
-	code(t, err, httpx.CodeAccountLocked)
+	code(t, err, httpx.CodeUnauthorized)
 	// unknown user gets the same shape of error as a wrong password
 	_, err = r.login("ghost@acme.co", "whatever-12345", "")
 	var he *httpx.Error
-	if !errors.As(err, &he) || he.Message != "invalid credentials" {
+	if !errors.As(err, &he) || he.Message != genericAuthMsg {
 		t.Fatalf("unknown user error must be generic: %v", err)
 	}
 	if r.auditCount(t, "LOGIN_FAILED") < 3 || r.auditCount(t, "ACCOUNT_LOCKED") != 1 {

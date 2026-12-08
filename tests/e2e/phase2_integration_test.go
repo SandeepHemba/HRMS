@@ -5,6 +5,7 @@ package e2e
 import (
 	"context"
 	"fmt"
+	"sync/atomic"
 	"strings"
 	"sync"
 	"testing"
@@ -60,6 +61,8 @@ func (p *p2) hire(first, email, role string, supervisor string, shift, desg, loc
 	return p.must("POST", "/api/v1/employees", p.admin, body, 201)
 }
 
+var activations atomic.Int64
+
 // activate signs a new employee in with the temporary password, changes it, and signs in again.
 func (p *p2) activate(h map[string]any) string {
 	code, tmp := str(h, "emp_code"), str(h, "temporary_password")
@@ -71,14 +74,15 @@ func (p *p2) activate(h map[string]any) string {
 		p.t.Fatalf("first login %d %v", c, s)
 	}
 	restricted := s["access_token"].(string)
+	pw := fmt.Sprintf("Fresh-Pass-2026-%d", activations.Add(1)) // unique: password history rejects reuse for a re-activated user
 	if c, out := p.do("GET", "/api/v1/attendance/today", restricted, nil); c != 403 || out["error"].(map[string]any)["code"] != "PASSWORD_CHANGE_REQUIRED" {
 		p.t.Fatalf("restricted token should be blocked: %d %v", c, out)
 	}
-	p.must("POST", "/api/v1/auth/change-password", restricted, map[string]any{"current_password": tmp, "new_password": "Fresh-Pass-2026"}, 204)
+	p.must("POST", "/api/v1/auth/change-password", restricted, map[string]any{"current_password": tmp, "new_password": pw}, 204)
 	if c, _ := p.do("GET", "/api/v1/auth/me", restricted, nil); c != 401 {
 		p.t.Fatalf("old session must be revoked after password change, got %d", c)
 	}
-	c, s = login("Fresh-Pass-2026")
+	c, s = login(pw)
 	if c != 200 || s["password_change_required"] != false {
 		p.t.Fatalf("second login %d %v", c, s)
 	}

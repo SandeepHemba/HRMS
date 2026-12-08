@@ -86,7 +86,11 @@ type Session struct {
 	User                   UserView  `json:"user"`
 }
 
-var errInvalidCreds = httpx.Unauthorized("invalid credentials")
+// genericAuthMsg is returned for every failed sign-in (unknown user, wrong password, inactive, locked)
+// so the response never reveals whether an account exists or is locked.
+const genericAuthMsg = "Invalid credentials or account temporarily locked. Try again later or contact your administrator."
+
+var errInvalidCreds = httpx.Unauthorized(genericAuthMsg)
 
 func view(u db.User) UserView {
 	return UserView{ID: u.ID, CompanyID: u.CompanyID, Role: string(u.Role), FullName: u.FullName,
@@ -142,7 +146,8 @@ func (s *Service) Login(ctx context.Context, in LoginInput) (*Session, error) {
 		return nil, errInvalidCreds
 	}
 	if user.LockedUntil != nil && user.LockedUntil.After(time.Now()) {
-		return nil, httpx.New(423, httpx.CodeAccountLocked, "account temporarily locked after repeated failed sign-ins; try again later")
+		s.burn(in.Password)
+		return nil, errInvalidCreds
 	}
 	if user.Status != db.UserStatusACTIVE {
 		s.burn(in.Password)
@@ -223,9 +228,6 @@ func (s *Service) failLogin(ctx context.Context, u *db.User, reason string) erro
 	})
 	if err != nil {
 		return httpx.Internal(err)
-	}
-	if locked {
-		return httpx.New(423, httpx.CodeAccountLocked, "account temporarily locked after repeated failed sign-ins; try again later")
 	}
 	return errInvalidCreds
 }
@@ -612,9 +614,6 @@ func ptr[T any](v T) *T { return &v }
 // must-change flag and revokes EVERY session of the user (all devices); the
 // caller signs in again with the new password.
 func (s *Service) ChangePassword(ctx context.Context, p middleware.Principal, current, next string) error {
-	if msg := identity.ValidatePassword(next); msg != "" {
-		return httpx.Validation(map[string]string{"new_password": msg})
-	}
 	if current == next {
 		return httpx.Validation(map[string]string{"new_password": "must differ from the current password"})
 	}
@@ -631,12 +630,18 @@ func (s *Service) ChangePassword(ctx context.Context, p middleware.Principal, cu
 		s.burn(current)
 		return httpx.Unauthorized("current password is incorrect")
 	}
+	if msg := identity.ValidatePasswordFor(next, (*string)(u.Email), u.EmployeeCode, u.Mobile); msg != "" {
+		return httpx.Validation(map[string]string{"new_password": msg})
+	}
 	hash, err := s.HashPassword(next)
 	if err != nil {
 		return httpx.Internal(err)
 	}
 	var sids []uuid.UUID
-	err = s.DB.WithTenantTx(ctx, p.Tenant(), func(ctx context.Context, _ pgx.Tx, q *db.Queries) error {
+	err = s.DB.WithTenantTx(ctx, p.Tenant(), func(ctx context.Context, tx pgx.Tx, q *db.Queries) error {
+		if err := s.checkReuse(ctx, tx, u.ID, next); err != nil {
+			return err
+		}
 		if err := q.SetPassword(ctx, db.SetPasswordParams{ID: u.ID, PasswordHash: hash, MustChange: false}); err != nil {
 			return err
 		}
@@ -647,6 +652,10 @@ func (s *Service) ChangePassword(ctx context.Context, p middleware.Principal, cu
 		return audit.Record(ctx, q, audit.Entry{CompanyID: u.CompanyID, Action: "PASSWORD_CHANGED", EntityType: "user", EntityID: u.ID.String()})
 	})
 	if err != nil {
+		var he *httpx.Error
+		if errors.As(err, &he) {
+			return err
+		}
 		return httpx.Internal(err)
 	}
 	ids := make([]string, len(sids))
@@ -655,6 +664,33 @@ func (s *Service) ChangePassword(ctx context.Context, p middleware.Principal, cu
 	}
 	if err := s.Redis.DropSessions(ctx, ids...); err != nil {
 		return httpx.Unavailable("session store unavailable", err)
+	}
+	return nil
+}
+
+// checkReuse rejects a password equal to any of the user's last three (including the current one).
+func (s *Service) checkReuse(ctx context.Context, tx pgx.Tx, userID uuid.UUID, pw string) error {
+	rows, err := tx.Query(ctx, `SELECT password_hash FROM password_history WHERE user_id=$1 ORDER BY id DESC LIMIT 3`, userID)
+	if err != nil {
+		return err
+	}
+	var hashes []string
+	for rows.Next() {
+		var h string
+		if err := rows.Scan(&h); err != nil {
+			rows.Close()
+			return err
+		}
+		hashes = append(hashes, h)
+	}
+	rows.Close()
+	if err := rows.Err(); err != nil {
+		return err
+	}
+	for _, h := range hashes {
+		if ok, _, _ := crypto.VerifyPassword(pw, h, s.pwParams); ok {
+			return httpx.Validation(map[string]string{"new_password": "must not match any of your last 3 passwords"})
+		}
 	}
 	return nil
 }
