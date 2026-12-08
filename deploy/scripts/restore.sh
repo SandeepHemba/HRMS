@@ -4,6 +4,7 @@
 # Steps performed: verify checksum -> stop app services -> pg_restore --clean -> (mirror files back) -> start services.
 # Restore the matching MinIO mirror from the same day; object keys referenced by the DB must exist.
 set -euo pipefail
+export MSYS_NO_PATHCONV=1   # Git Bash on Windows must not rewrite container paths such as /bin/sh; no-op on Linux
 
 DUMP="${1:-}"; shift || true
 WITH_FILES=0; YES=0
@@ -23,7 +24,13 @@ if [ -z "${COMPOSE_FILES:-}" ]; then
 fi
 # shellcheck disable=SC2086
 DC="docker compose $COMPOSE_FILES"
-APP_SERVICES="web hrms-gateway hrms-identity hrms-workforce hrms-time hrms-payroll hrms-operations hrms-platform"
+APP_SERVICES=""
+# only services defined in the active compose files (the "web" container exists in the prod overlay only)
+DEFINED="$($DC config --services)"
+for svc in web hrms-gateway hrms-identity hrms-workforce hrms-time hrms-payroll hrms-operations hrms-platform; do
+  if printf '%s
+' "$DEFINED" | grep -qx "$svc"; then APP_SERVICES="$APP_SERVICES $svc"; fi
+done
 
 if [ -f "$DUMP.sha256" ]; then ( cd "$(dirname "$DUMP")" && sha256sum -c "$(basename "$DUMP").sha256" ); else echo "warning: no checksum file next to the dump" >&2; fi
 
