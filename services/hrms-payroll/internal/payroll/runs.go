@@ -366,6 +366,9 @@ func (s *Service) ProcessRun(ctx context.Context, p middleware.Principal, id uui
 	err = s.tx(ctx, p, "payroll run", func(ctx context.Context, tx pgx.Tx, q *db.Queries, cid uuid.UUID) error {
 		prev, _ := scanRun(tx.QueryRow(ctx, `SELECT `+runCols+` FROM payroll_runs WHERE id=$1`, id))
 		out, err = scanRun(tx.QueryRow(ctx, `UPDATE payroll_runs SET status='PROCESSED', processed_by=$3, processed_at=now() WHERE id=$1 AND company_id=$2 AND status='DRAFT' RETURNING `+runCols, id, cid, p.UserID))
+		if errors.Is(err, pgx.ErrNoRows) {
+			return httpx.Conflict("this run was processed or changed by another request")
+		}
 		if err != nil {
 			return err
 		}

@@ -3,7 +3,10 @@
 // once, per head, using the configured rounding mode.
 package engine
 
-import "math/big"
+import (
+	"math"
+	"math/big"
+)
 
 // Paise is an amount in 1/100 rupee.
 type Paise = int64
@@ -53,7 +56,14 @@ func RoundRat(x *big.Rat, mode Rounding) Paise {
 			fl.Add(fl, big.NewInt(1))
 		}
 	}
-	return fl.Mul(fl, step).Int64()
+	fl.Mul(fl, step)
+	if !fl.IsInt64() { // saturate rather than wrap
+		if fl.Sign() < 0 {
+			return math.MinInt64
+		}
+		return math.MaxInt64
+	}
+	return fl.Int64()
 }
 
 // Pct returns amount * num/den rounded per mode (e.g. Pct(basic, 12, 100, mode)).

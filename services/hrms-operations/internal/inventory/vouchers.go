@@ -253,9 +253,9 @@ type VoucherInput struct {
 		ItemID    uuid.UUID `json:"item_id" binding:"required"`
 		Size      string    `json:"size"`
 		Qty       int       `json:"qty" binding:"required,min=1,max=100000"`
-		RatePaise int64     `json:"rate_paise" binding:"min=0"`
+		RatePaise int64     `json:"rate_paise" binding:"min=0,max=10000000000"`
 	} `json:"lines" binding:"dive"`
-	AmountPaise  int64      `json:"amount_paise" binding:"min=0"`
+	AmountPaise  int64      `json:"amount_paise" binding:"min=0,max=10000000000"`
 	PaymentMode  string     `json:"payment_mode" binding:"max=20"`
 	RefVoucherID *uuid.UUID `json:"ref_voucher_id"`
 	Notes        string     `json:"notes" binding:"max=300"`

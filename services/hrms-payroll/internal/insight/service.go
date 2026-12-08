@@ -412,14 +412,12 @@ func (s *Service) Search(ctx context.Context, p middleware.Principal, q string) 
 				return err
 			}
 		}
-		// HR tickets: admin = all; supervisor = team's; employee = own.
+		// HR tickets: admin = all; everyone else only their own (a supervisor cannot open a
+		// report's ticket, so search must not reveal its number or subject either).
 		tscope, targs := "", []any{cid, like, perKind}
 		route := "/admin/tickets"
 		switch p.Role {
-		case RoleSupervisor:
-			tscope, targs = ` AND t.employee_id IN (SELECT id FROM employees WHERE company_id=$1 AND supervisor_id=$4)`, append(targs, me)
-			route = "/supervisor/team"
-		case RoleEmployee:
+		case RoleSupervisor, RoleEmployee:
 			tscope, targs = ` AND t.employee_id=$4`, append(targs, me)
 			route = "/employee/tickets"
 		}

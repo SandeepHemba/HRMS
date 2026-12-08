@@ -138,8 +138,15 @@ func (f *Formula) Eval(lookup func(code string) (Paise, bool)) (*big.Rat, error)
 	if err != nil {
 		return nil, err
 	}
-	return r.Mul(r, big.NewRat(100, 1)), nil
+	r.Mul(r, big.NewRat(100, 1))
+	if new(big.Rat).Abs(r).Cmp(maxFormulaPaise) > 0 {
+		return nil, fmt.Errorf("result is out of range")
+	}
+	return r, nil
 }
+
+// maxFormulaPaise bounds a formula result (₹10 trillion) so rounding to int64 can never wrap.
+var maxFormulaPaise = new(big.Rat).SetInt64(1_000_000_000_000_000)
 
 func (p *parser) ws() {
 	for p.i < len(p.s) && (p.s[p.i] == ' ' || p.s[p.i] == '\t') {

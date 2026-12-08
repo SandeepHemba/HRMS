@@ -8,7 +8,8 @@ import { Card, CardBody, CardHeader } from '@/components/ui/Card'
 import { useToast } from '@/components/ui/Toast'
 import { adminApi, downloadImportTemplate, type BulkResult } from '@/lib/api/admin'
 
-const csvCell = (s: string) => `"${s.replace(/"/g, '""')}"`
+// Quote the cell and neutralise spreadsheet formulas (a name such as =HYPERLINK(...) must not execute when opened in Excel).
+const csvCell = (s: string) => `"${(/^[=+\-@\t\r]/.test(s) ? "'" + s : s).replace(/"/g, '""')}"`
 
 function downloadCredentials(res: BulkResult) {
   const lines = ['row,name,employee_id,temporary_password', ...res.rows.filter((r) => r.status === 'CREATED').map((r) => [r.row, csvCell(r.name), r.emp_code, csvCell(r.temporary_password ?? '')].join(','))]

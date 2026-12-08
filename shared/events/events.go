@@ -92,3 +92,18 @@ type PayslipEvent struct {
 	CompanyName  string    `json:"company_name"`
 	To           []string  `json:"to"`
 }
+
+const (
+	SubjectPasswordReset = "hrms.auth.password_reset"
+	// AuthFilter selects every authentication event.
+	AuthFilter = "hrms.auth.*"
+)
+
+// PasswordResetEvent carries a one-time reset code to the notifier. It is delivered through the
+// outbox, so the code lives in the outbox row only until the published row is purged.
+type PasswordResetEvent struct {
+	To         string `json:"to"`
+	Name       string `json:"name"`
+	OTP        string `json:"otp"`
+	TTLMinutes int    `json:"ttl_minutes"`
+}

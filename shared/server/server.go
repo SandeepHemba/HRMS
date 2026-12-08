@@ -44,7 +44,7 @@ func NewEngine(d Deps) (*gin.Engine, error) {
 	if d.Edge {
 		r.Use(middleware.SecureHeaders(d.Cfg.IsProduction()), middleware.CORS(d.Cfg.HTTP.CORSOrigins))
 	}
-	r.Use(middleware.BodyLimit(d.Cfg.HTTP.MaxBodyBytes, d.Cfg.HTTP.MaxUploadBytes), middleware.Meta())
+	r.Use(middleware.BodyLimit(d.Cfg.HTTP.MaxBodyBytes, d.Cfg.HTTP.MaxUploadBytes), middleware.RejectNUL(), middleware.Meta())
 
 	r.GET("/healthz", func(c *gin.Context) { c.JSON(http.StatusOK, gin.H{"status": "ok"}) })
 	r.GET("/readyz", func(c *gin.Context) {

@@ -1,5 +1,5 @@
 import { zodResolver } from '@hookform/resolvers/zod'
-import { useEffect, type ReactNode } from 'react'
+import { useEffect, useRef, type ReactNode } from 'react'
 import {
   Controller, FormProvider, useForm, useFormContext,
   type DefaultValues, type FieldValues, type Path, type SubmitHandler, type UseFormReturn,
@@ -62,9 +62,16 @@ export function FormField<T extends FieldValues>({ name, label, kind = 'text', o
 export function Form<T extends FieldValues>({ form, onSubmit, children, id, className }: {
   form: UseFormReturn<T>; onSubmit: SubmitHandler<T>; children: ReactNode; id?: string; className?: string
 }) {
+  // A fast double-click fires two submits before the button re-renders as disabled; drop the second.
+  const busy = useRef(false)
+  const guarded: SubmitHandler<T> = async (values, event) => {
+    if (busy.current) return
+    busy.current = true
+    try { await onSubmit(values, event) } finally { busy.current = false }
+  }
   return (
     <FormProvider {...form}>
-      <form id={id} noValidate onSubmit={form.handleSubmit(onSubmit)} className={className}>{children}</form>
+      <form id={id} noValidate onSubmit={form.handleSubmit(guarded)} className={className}>{children}</form>
     </FormProvider>
   )
 }

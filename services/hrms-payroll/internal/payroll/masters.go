@@ -676,7 +676,7 @@ type SlabView struct {
 type SlabInput struct {
 	FinancialYear string `json:"financial_year"`
 	Regime        string `json:"regime" binding:"omitempty,oneof=NEW OLD"`
-	FromPaise     int64  `json:"from_paise" binding:"min=0"`
+	FromPaise     int64  `json:"from_paise" binding:"min=0,max=10000000000"`
 	ToPaise       *int64 `json:"to_paise"`
 	RateBP        int    `json:"rate_bp" binding:"min=0,max=10000"`
 }

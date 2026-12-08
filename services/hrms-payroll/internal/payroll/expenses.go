@@ -36,9 +36,9 @@ type ExpenseHeadInput struct {
 	Code      string `json:"code" binding:"omitempty,max=20"`
 	Name      string `json:"name" binding:"required,max=80"`
 	Type      string `json:"expense_type" binding:"required,oneof=GENERAL_REIMBURSEMENT TRAVEL_ACTUAL TRAVEL_PER_KM TRAVEL_FIXED_ALLOWANCE FOOD MATERIAL_PURCHASE"`
-	RatePerKm int64  `json:"rate_per_km_paise" binding:"min=0"`
-	Fixed     int64  `json:"fixed_allowance_paise" binding:"min=0"`
-	MaxLimit  int64  `json:"max_limit_paise" binding:"min=0"`
+	RatePerKm int64  `json:"rate_per_km_paise" binding:"min=0,max=10000000000"`
+	Fixed     int64  `json:"fixed_allowance_paise" binding:"min=0,max=10000000000"`
+	MaxLimit  int64  `json:"max_limit_paise" binding:"min=0,max=10000000000"`
 	NeedsRcpt bool   `json:"requires_receipt"`
 	IsActive  *bool  `json:"is_active"`
 }
@@ -146,7 +146,7 @@ func scanAdv(r pgx.Row) (v AdvanceView, err error) {
 type AdvanceInput struct {
 	Program   string `json:"program_name" binding:"required,max=120"`
 	Purpose   string `json:"purpose" binding:"max=300"`
-	Requested int64  `json:"requested_paise" binding:"required,min=1"`
+	Requested int64  `json:"requested_paise" binding:"required,min=1,max=10000000000"`
 }
 
 func (s *Service) RequestAdvance(ctx context.Context, p middleware.Principal, in AdvanceInput) (out AdvanceView, err error) {
@@ -267,7 +267,7 @@ func (s *Service) SupervisorReviewAdvance(ctx context.Context, p middleware.Prin
 
 type AdvanceDecision struct {
 	Approve    bool   `json:"approve"`
-	Approved   *int64 `json:"approved_paise" binding:"omitempty,min=1"`
+	Approved   *int64 `json:"approved_paise" binding:"omitempty,min=1,max=10000000000"`
 	PaymentRef string `json:"payment_ref" binding:"max=60"`
 	Notes      string `json:"notes" binding:"max=300"`
 }
@@ -413,7 +413,7 @@ type ClaimLineInput struct {
 	Date        string    `json:"expense_date" binding:"required"`
 	Description string    `json:"description" binding:"max=300"`
 	DistanceKm  float64   `json:"distance_km" binding:"min=0,max=5000"`
-	AmountPaise int64     `json:"amount_paise" binding:"min=0"`
+	AmountPaise int64     `json:"amount_paise" binding:"min=0,max=10000000000"`
 }
 type ClaimInput struct {
 	Title     string           `json:"title" binding:"required,max=120"`
@@ -718,7 +718,7 @@ func (s *Service) SubmitClaim(ctx context.Context, p middleware.Principal, id uu
 
 type LineApproval struct {
 	ID       uuid.UUID `json:"id" binding:"required"`
-	Approved int64     `json:"approved_paise" binding:"min=0"`
+	Approved int64     `json:"approved_paise" binding:"min=0,max=10000000000"`
 }
 type ClaimReview struct {
 	Approve bool           `json:"approve"`

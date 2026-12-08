@@ -41,3 +41,21 @@ func TestValidatePassword(t *testing.T) {
 		}
 	}
 }
+
+func TestValidatePasswordForRejectsPersonalData(t *testing.T) {
+	email, code, mobile := "ravi.kumar@acme.co", "SUP26-00042", "+919811111111"
+	bad := []string{
+		"xRAVI.KUMAR@acme.co1A", "Ravi.Kumar#2026x", "sup26-00042-Aa1x", "Aa1-9811111111-zz", "Aa1-+919811111111",
+	}
+	for _, p := range bad {
+		if msg := ValidatePasswordFor(p, &email, &code, &mobile); msg == "" {
+			t.Errorf("%q must be rejected", p)
+		}
+	}
+	if msg := ValidatePasswordFor("Correct-Horse-9", &email, &code, &mobile); msg != "" {
+		t.Errorf("unrelated password rejected: %s", msg)
+	}
+	if msg := ValidatePasswordFor("Correct-Horse-9", nil, nil, nil); msg != "" {
+		t.Errorf("nil context rejected: %s", msg)
+	}
+}

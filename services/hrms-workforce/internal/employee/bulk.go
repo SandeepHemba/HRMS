@@ -141,6 +141,13 @@ func (s *Service) BulkImport(ctx context.Context, p middleware.Principal, mode s
 	if err != nil {
 		return nil, httpx.Validation(map[string]string{"file": "not a valid CSV: " + err.Error()})
 	}
+	for _, rec := range recs {
+		for _, cell := range rec {
+			if strings.IndexByte(cell, 0) >= 0 {
+				return nil, httpx.Validation(map[string]string{"file": "the file contains an unsupported NUL character"})
+			}
+		}
+	}
 	if len(recs) == 0 {
 		return nil, httpx.Validation(map[string]string{"file": "the file is empty"})
 	}

@@ -105,7 +105,7 @@ type LoanHeadInput struct {
 	Code         string `json:"code" binding:"omitempty,max=20"`
 	Name         string `json:"name" binding:"required,max=80"`
 	Category     string `json:"category" binding:"required,oneof=LOAN SALARY_ADVANCE"`
-	MaxAmount    int64  `json:"max_amount_paise" binding:"required,min=1"`
+	MaxAmount    int64  `json:"max_amount_paise" binding:"required,min=1,max=10000000000"`
 	MaxTenure    int    `json:"max_tenure_months" binding:"required,min=1,max=120"`
 	InterestBP   int    `json:"annual_interest_rate_bps" binding:"min=0,max=6000"`
 	InterestMeth string `json:"interest_method" binding:"omitempty,oneof=FLAT REDUCING"`
@@ -230,7 +230,7 @@ func scanLoan(r pgx.Row) (v LoanView, err error) {
 
 type ApplyInput struct {
 	HeadID    uuid.UUID `json:"head_id" binding:"required"`
-	Principal int64     `json:"principal_paise" binding:"required,min=1"`
+	Principal int64     `json:"principal_paise" binding:"required,min=1,max=10000000000"`
 	Tenure    int       `json:"tenure_months" binding:"required,min=1,max=120"`
 	Reason    string    `json:"reason" binding:"max=300"`
 }
@@ -462,7 +462,7 @@ func lockLoan(ctx context.Context, tx pgx.Tx, cid, id uuid.UUID) (v LoanView, er
 
 type AdminLoanDecision struct {
 	Approve   bool   `json:"approve"`
-	Principal *int64 `json:"principal_paise" binding:"omitempty,min=1"`
+	Principal *int64 `json:"principal_paise" binding:"omitempty,min=1,max=10000000000"`
 	Tenure    *int   `json:"tenure_months" binding:"omitempty,min=1,max=120"`
 	Notes     string `json:"notes" binding:"max=300"`
 }
@@ -620,7 +620,7 @@ func (s *Service) SkipInstallment(ctx context.Context, p middleware.Principal, i
 }
 
 type PrepayInput struct {
-	AmountPaise int64  `json:"amount_paise" binding:"min=0"`
+	AmountPaise int64  `json:"amount_paise" binding:"min=0,max=10000000000"`
 	Foreclose   bool   `json:"foreclose"`
 	Note        string `json:"note" binding:"max=200"`
 }

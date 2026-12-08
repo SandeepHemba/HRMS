@@ -1,6 +1,7 @@
 package engine
 
 import (
+	"math"
 	"math/big"
 	"testing"
 	"time"
@@ -262,5 +263,18 @@ func TestRecoveriesNeverNegativeNet(t *testing.T) {
 	}
 	if r.Net < 0 {
 		t.Fatalf("net negative: %d", r.Net)
+	}
+}
+
+func TestFormulaOverflowRejected(t *testing.T) {
+	f, err := ParseFormula("99999999999999999999 * BASIC")
+	if err != nil {
+		t.Fatal(err)
+	}
+	if _, err := f.Eval(func(string) (Paise, bool) { return 1000000, true }); err == nil {
+		t.Fatal("expected out-of-range error, got a wrapped value")
+	}
+	if got := RoundRat(new(big.Rat).SetInt(new(big.Int).Lsh(big.NewInt(1), 70)), RoundExact2); got != math.MaxInt64 {
+		t.Fatalf("RoundRat must saturate, got %d", got)
 	}
 }

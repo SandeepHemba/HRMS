@@ -100,6 +100,9 @@ type Auth struct {
 	LoginRatePerMinute int
 	AuthRatePerMinute  int
 	TOTPIssuer         string
+	// ExposeResetOTP returns the forgot-password code in the API response. Development/test only;
+	// validation refuses it in production.
+	ExposeResetOTP bool
 	// TOTPEnforcedRoles: roles that must enrol TOTP. A session of such a user without TOTP
 	// is restricted to the TOTP enrolment endpoints until enrolment completes.
 	TOTPEnforcedRoles map[string]bool
@@ -278,6 +281,7 @@ func loadWith(get func(string) string, edge bool) (*Config, error) {
 		LoginRatePerMinute: integer("LOGIN_RATE_PER_MINUTE", 10),
 		AuthRatePerMinute:  integer("AUTH_RATE_PER_MINUTE", 30),
 		TOTPIssuer:         str("TOTP_ISSUER", "HRMS"),
+		ExposeResetOTP:     boolean("AUTH_EXPOSE_RESET_OTP", false),
 		TOTPEnforcedRoles:  enforced,
 	}
 
@@ -338,6 +342,9 @@ func (c *Config) validate(errs *[]error) {
 	}
 	if c.Auth.RefreshTTL <= c.Auth.AccessTTL {
 		add("REFRESH_TOKEN_TTL must exceed ACCESS_TOKEN_TTL")
+	}
+	if c.Env == "production" && c.Auth.ExposeResetOTP {
+		add("AUTH_EXPOSE_RESET_OTP must not be enabled in production")
 	}
 	if c.Auth.MaxFailedAttempts < 3 {
 		add("LOGIN_MAX_FAILED_ATTEMPTS must be >= 3")

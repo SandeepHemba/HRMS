@@ -1,5 +1,5 @@
 import { X } from 'lucide-react'
-import { useId, type ReactNode } from 'react'
+import { useId, useRef, type ReactNode } from 'react'
 import { cn } from '@/lib/cn'
 import { Button } from './Button'
 import { Overlay } from './Overlay'
@@ -36,10 +36,13 @@ export function Modal({ open, onClose, title, children, footer, size = 'md', dis
 export function ModalActions({ onCancel, submitLabel = 'Save', loading, disabled, onSubmit, form, cancelLabel = 'Cancel' }: {
   onCancel: () => void; submitLabel?: string; loading?: boolean; disabled?: boolean; onSubmit?: () => void; form?: string; cancelLabel?: string
 }) {
+  // A fast double-click lands before `loading` disables the button; swallow the repeat.
+  const last = useRef(0)
+  const click = onSubmit ? () => { const now = Date.now(); if (now - last.current < 700) return; last.current = now; onSubmit() } : undefined
   return (
     <>
       <Button variant="text" onClick={onCancel}>{cancelLabel}</Button>
-      <Button type={form ? 'submit' : 'button'} form={form} onClick={onSubmit} loading={loading} disabled={disabled}>{submitLabel}</Button>
+      <Button type={form ? 'submit' : 'button'} form={form} onClick={click} loading={loading} disabled={disabled}>{submitLabel}</Button>
     </>
   )
 }

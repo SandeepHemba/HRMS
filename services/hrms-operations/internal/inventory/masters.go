@@ -53,7 +53,7 @@ type ItemInput struct {
 	GSTSlab        *uuid.UUID `json:"gst_slab_id"`
 	SizeApplicable bool       `json:"size_applicable"`
 	Sizes          []string   `json:"sizes"`
-	UnitCostPaise  int64      `json:"unit_cost_paise" binding:"min=0"`
+	UnitCostPaise  int64      `json:"unit_cost_paise" binding:"min=0,max=10000000000"`
 	ReorderLevel   int        `json:"reorder_level" binding:"min=0"`
 	IsActive       *bool      `json:"is_active"`
 }

@@ -77,3 +77,32 @@ func ValidatePassword(p string) string {
 	}
 	return ""
 }
+
+// ValidatePasswordFor applies ValidatePassword and additionally rejects passwords that contain
+// (case-insensitively) the user's e-mail, e-mail local part, employee code or mobile number.
+func ValidatePasswordFor(p string, email, empCode, mobile *string) string {
+	if msg := ValidatePassword(p); msg != "" {
+		return msg
+	}
+	lp := strings.ToLower(p)
+	const personal = "must not contain your e-mail, employee code or mobile number"
+	hit := func(v string) bool { return len(v) >= 3 && strings.Contains(lp, strings.ToLower(v)) }
+	if email != nil {
+		if hit(*email) {
+			return personal
+		}
+		if at := strings.IndexByte(*email, '@'); at > 0 && hit((*email)[:at]) {
+			return personal
+		}
+	}
+	if empCode != nil && hit(*empCode) {
+		return personal
+	}
+	if mobile != nil && *mobile != "" {
+		digits := strings.TrimPrefix(strings.TrimPrefix(*mobile, "+"), "91")
+		if hit(*mobile) || (len(digits) >= 10 && strings.Contains(lp, digits)) {
+			return personal
+		}
+	}
+	return ""
+}

@@ -48,6 +48,7 @@ export function LoginPage() {
         <FormField<Values> name="password" label="Password" kind="password" required autoComplete="current-password" />
         {needTotp && <FormField<Values> name="totp_code" label="Authenticator code" hint="6-digit code from your authenticator app" autoComplete="one-time-code" maxLength={6} />}
         <Button type="submit" fullWidth loading={form.formState.isSubmitting}>{needTotp ? 'Verify and sign in' : 'Sign in'}</Button>
+        <p className="text-center text-small"><Link to="/forgot-password" className="font-medium text-primary hover:underline">Forgot password?</Link></p>
       </Form>
       <p className="mt-6 text-center text-small text-ink-muted">New company? <Link to="/signup" className="font-medium text-primary hover:underline">Register</Link></p>
     </AuthLayout>
