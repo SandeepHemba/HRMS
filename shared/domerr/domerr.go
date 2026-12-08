@@ -16,6 +16,10 @@ const (
 	KindForbidden
 	KindBadRequest
 	KindInternal
+	KindUnauthorized
+	KindUnavailable
+	KindRateLimited
+	KindTOTPRequired
 )
 
 // Error is a typed business error.
@@ -43,20 +47,36 @@ func (e *Error) Is(target error) bool {
 
 // Sentinels for kind matching with errors.Is.
 var (
-	ErrValidation = &Error{Kind: KindValidation}
-	ErrNotFound   = &Error{Kind: KindNotFound}
-	ErrConflict   = &Error{Kind: KindConflict}
-	ErrForbidden  = &Error{Kind: KindForbidden}
-	ErrBadRequest = &Error{Kind: KindBadRequest}
+	ErrValidation   = &Error{Kind: KindValidation}
+	ErrNotFound     = &Error{Kind: KindNotFound}
+	ErrConflict     = &Error{Kind: KindConflict}
+	ErrForbidden    = &Error{Kind: KindForbidden}
+	ErrBadRequest   = &Error{Kind: KindBadRequest}
+	ErrUnauthorized = &Error{Kind: KindUnauthorized}
+	ErrUnavailable  = &Error{Kind: KindUnavailable}
+	ErrRateLimited  = &Error{Kind: KindRateLimited}
 )
 
 func Validation(details map[string]string) *Error {
 	return &Error{Kind: KindValidation, Message: "validation failed", Details: details}
 }
-func NotFound(msg string) *Error   { return &Error{Kind: KindNotFound, Message: msg} }
-func Conflict(msg string) *Error   { return &Error{Kind: KindConflict, Message: msg} }
-func Forbidden(msg string) *Error  { return &Error{Kind: KindForbidden, Message: msg} }
-func BadRequest(msg string) *Error { return &Error{Kind: KindBadRequest, Message: msg} }
+func NotFound(msg string) *Error     { return &Error{Kind: KindNotFound, Message: msg} }
+func Conflict(msg string) *Error     { return &Error{Kind: KindConflict, Message: msg} }
+func Forbidden(msg string) *Error    { return &Error{Kind: KindForbidden, Message: msg} }
+func BadRequest(msg string) *Error   { return &Error{Kind: KindBadRequest, Message: msg} }
+func Unauthorized(msg string) *Error { return &Error{Kind: KindUnauthorized, Message: msg} }
+func Unavailable(msg string, cause error) *Error {
+	return &Error{Kind: KindUnavailable, Message: msg, Cause: cause}
+}
+
+// RateLimited reports throttling; details may carry "retry_after" seconds.
+func RateLimited(msg string, details map[string]string) *Error {
+	return &Error{Kind: KindRateLimited, Message: msg, Details: details}
+}
+
+// TOTPRequired asks the client for a second-factor code.
+func TOTPRequired(msg string) *Error { return &Error{Kind: KindTOTPRequired, Message: msg} }
+
 func Internal(cause error) *Error {
 	return &Error{Kind: KindInternal, Message: "an internal error occurred", Cause: cause}
 }

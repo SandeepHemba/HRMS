@@ -1,4 +1,4 @@
-package admin
+package httptransport
 
 import (
 	"net/http"
@@ -7,26 +7,25 @@ import (
 	"github.com/gin-gonic/gin"
 	"github.com/google/uuid"
 
+	"github.com/SandeepHemba/HRMS/services/hrms-identity/internal/domain/admin"
 	"github.com/SandeepHemba/HRMS/shared/httpx"
 	"github.com/SandeepHemba/HRMS/shared/middleware"
 )
 
-type Handler struct{ Svc *Service }
-
-// Routes mounts /admin/users, /admin/roles and /admin/audit-logs.
-func (h *Handler) Routes(rg *gin.RouterGroup, mw *middleware.Auth) {
+// registerUsers mounts /admin/users, /admin/roles and /admin/audit-logs.
+func (h *Handlers) registerUsers(rg *gin.RouterGroup, mw *middleware.Auth) {
 	g := rg.Group("/admin", mw.Authenticate(false))
 	g.GET("/users", mw.Require("user.read"), h.users)
 	g.PUT("/users/:id/role", mw.Require("user.manage"), h.setRole)
 	g.POST("/users/:id/unlock", mw.Require("user.manage"), h.unlock)
-	g.POST("/users/:id/reset-password", mw.Require("user.manage"), h.resetPassword)
-	g.POST("/users/:id/totp/disable", mw.Require("user.manage"), h.disableTOTP)
+	g.POST("/users/:id/reset-password", mw.Require("user.manage"), h.resetUserPassword)
+	g.POST("/users/:id/totp/disable", mw.Require("user.manage"), h.disableUserTOTP)
 	g.GET("/roles", mw.RequireAny("user.read", "audit.read"), h.roles)
 	g.GET("/audit-logs", mw.Require("audit.read"), h.audit)
 	g.GET("/audit-logs/facets", mw.Require("audit.read"), h.facets)
 }
 
-func pid(c *gin.Context) (uuid.UUID, bool) {
+func userID(c *gin.Context) (uuid.UUID, bool) {
 	id, err := uuid.Parse(c.Param("id"))
 	if err != nil {
 		httpx.Fail(c, httpx.NotFound("user not found"))
@@ -35,52 +34,52 @@ func pid(c *gin.Context) (uuid.UUID, bool) {
 	return id, true
 }
 
-func (h *Handler) users(c *gin.Context) {
+func (h *Handlers) users(c *gin.Context) {
 	pg, sz, perr := httpx.PageParams(c)
 	if perr != nil {
 		httpx.Fail(c, perr)
 		return
 	}
-	out, err := h.Svc.ListUsers(c.Request.Context(), middleware.PrincipalFrom(c), UserFilter{Q: c.Query("q"), Role: c.Query("role"), Status: c.Query("status"),
+	out, err := h.Admin.ListUsers(c.Request.Context(), actorOf(c), admin.UserFilter{Q: c.Query("q"), Role: c.Query("role"), Status: c.Query("status"),
 		Locked: c.Query("locked") == "true", Page: pg, Size: sz})
 	respond(c, http.StatusOK, out, err)
 }
 
-func (h *Handler) setRole(c *gin.Context) {
-	id, ok := pid(c)
+func (h *Handlers) setRole(c *gin.Context) {
+	id, ok := userID(c)
 	if !ok {
 		return
 	}
-	var in RoleInput
+	var in admin.RoleInput
 	if err := httpx.Bind(c, &in); err != nil {
 		httpx.Fail(c, err)
 		return
 	}
-	out, err := h.Svc.SetRole(c.Request.Context(), middleware.PrincipalFrom(c), id, in)
+	out, err := h.Admin.SetRole(c.Request.Context(), actorOf(c), id, in)
 	respond(c, http.StatusOK, out, err)
 }
 
-func (h *Handler) unlock(c *gin.Context) {
-	id, ok := pid(c)
+func (h *Handlers) unlock(c *gin.Context) {
+	id, ok := userID(c)
 	if !ok {
 		return
 	}
-	out, err := h.Svc.Unlock(c.Request.Context(), middleware.PrincipalFrom(c), id)
+	out, err := h.Admin.Unlock(c.Request.Context(), actorOf(c), id)
 	respond(c, http.StatusOK, out, err)
 }
 
-func (h *Handler) resetPassword(c *gin.Context) {
-	id, ok := pid(c)
+func (h *Handlers) resetUserPassword(c *gin.Context) {
+	id, ok := userID(c)
 	if !ok {
 		return
 	}
-	out, err := h.Svc.ResetPassword(c.Request.Context(), middleware.PrincipalFrom(c), id)
+	out, err := h.Admin.ResetPassword(c.Request.Context(), actorOf(c), id)
 	c.Header("Cache-Control", "no-store")
 	respond(c, http.StatusOK, out, err)
 }
 
-func (h *Handler) disableTOTP(c *gin.Context) {
-	id, ok := pid(c)
+func (h *Handlers) disableUserTOTP(c *gin.Context) {
+	id, ok := userID(c)
 	if !ok {
 		return
 	}
@@ -91,12 +90,12 @@ func (h *Handler) disableTOTP(c *gin.Context) {
 		httpx.Fail(c, err)
 		return
 	}
-	out, err := h.Svc.DisableTOTP(c.Request.Context(), middleware.PrincipalFrom(c), id, in.Reason)
+	out, err := h.Admin.DisableTOTP(c.Request.Context(), actorOf(c), id, in.Reason)
 	respond(c, http.StatusOK, out, err)
 }
 
-func (h *Handler) roles(c *gin.Context) {
-	out, err := h.Svc.Roles(c.Request.Context(), middleware.PrincipalFrom(c))
+func (h *Handlers) roles(c *gin.Context) {
+	out, err := h.Admin.Roles(c.Request.Context(), actorOf(c))
 	if err != nil {
 		httpx.Fail(c, err)
 		return
@@ -104,8 +103,8 @@ func (h *Handler) roles(c *gin.Context) {
 	c.JSON(http.StatusOK, gin.H{"items": out})
 }
 
-func (h *Handler) facets(c *gin.Context) {
-	out, err := h.Svc.AuditFacets(c.Request.Context(), middleware.PrincipalFrom(c))
+func (h *Handlers) facets(c *gin.Context) {
+	out, err := h.Admin.AuditFacets(c.Request.Context(), actorOf(c))
 	respond(c, http.StatusOK, out, err)
 }
 
@@ -127,7 +126,7 @@ func parseDay(c *gin.Context, key string, end bool) (*time.Time, bool) {
 	return &t, true
 }
 
-func (h *Handler) audit(c *gin.Context) {
+func (h *Handlers) audit(c *gin.Context) {
 	from, ok := parseDay(c, "from_date", false)
 	if !ok {
 		return
@@ -154,7 +153,7 @@ func (h *Handler) audit(c *gin.Context) {
 		httpx.Fail(c, perr)
 		return
 	}
-	out, err := h.Svc.AuditLogs(c.Request.Context(), middleware.PrincipalFrom(c), AuditFilter{From: from, To: to, ActorID: actor, EntityType: c.Query("entity_type"),
+	out, err := h.Admin.AuditLogs(c.Request.Context(), actorOf(c), admin.AuditFilter{From: from, To: to, ActorID: actor, EntityType: c.Query("entity_type"),
 		Action: c.Query("action"), EntID: c.Query("entity_id"), Q: c.Query("q"), Page: pg, Size: sz})
 	respond(c, http.StatusOK, out, err)
 }

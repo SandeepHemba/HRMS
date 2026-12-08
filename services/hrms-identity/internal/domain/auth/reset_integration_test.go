@@ -1,10 +1,10 @@
 //go:build integration
 
-package auth
+package auth_test
 
 import (
 	"context"
-	"errors"
+	"github.com/SandeepHemba/HRMS/services/hrms-identity/internal/domain/auth"
 	"net/http"
 	"testing"
 
@@ -13,7 +13,7 @@ import (
 
 func httpStatus(err error) int {
 	var he *httpx.Error
-	if errors.As(err, &he) {
+	if asHTTP(err, &he) {
 		return he.Status
 	}
 	return 0
@@ -26,7 +26,7 @@ func TestLoginFailuresAreIndistinguishable(t *testing.T) {
 	rec := func(err error) {
 		t.Helper()
 		var he *httpx.Error
-		if !errors.As(err, &he) {
+		if !asHTTP(err, &he) {
 			t.Fatalf("want http error, got %v", err)
 		}
 		got = append(got, he)
@@ -47,7 +47,7 @@ func TestLoginFailuresAreIndistinguishable(t *testing.T) {
 	_, err = r.login("sup26-00042", goodPw, "") // disabled account
 	rec(err)
 	for _, e := range got {
-		if e.Status != http.StatusUnauthorized || e.Code != httpx.CodeUnauthorized || e.Message != genericAuthMsg {
+		if e.Status != http.StatusUnauthorized || e.Code != httpx.CodeUnauthorized || e.Message != genericMsg() {
 			t.Fatalf("non-uniform failure: %+v", e)
 		}
 	}
@@ -62,7 +62,7 @@ func (r *rig) changePw(t *testing.T, ident, cur, next string) error {
 	if err != nil {
 		t.Fatalf("login %s: %v", ident, err)
 	}
-	return r.svc.ChangePassword(context.Background(), principal(t, r, s), cur, next)
+	return r.svc.ChangePassword(context.Background(), principal(t, r, s).A, cur, next)
 }
 
 func TestPasswordPolicyAndHistory(t *testing.T) {
@@ -100,9 +100,9 @@ func TestPasswordPolicyAndHistory(t *testing.T) {
 	}
 }
 
-func (r *rig) forgot(t *testing.T, co, ident string) ForgotResult {
+func (r *rig) forgot(t *testing.T, co, ident string) auth.ForgotResult {
 	t.Helper()
-	res, err := r.svc.ForgotPassword(context.Background(), ForgotInput{CompanyCode: co, Identifier: ident})
+	res, err := r.svc.ForgotPassword(context.Background(), auth.ForgotInput{CompanyCode: co, Identifier: ident})
 	if err != nil {
 		t.Fatalf("forgot: %v", err)
 	}
@@ -116,7 +116,7 @@ func (r *rig) otpOf(t *testing.T, ident string) string {
 }
 
 func (r *rig) reset(otp, pw string) error {
-	return r.svc.ResetPassword(context.Background(), ResetInput{CompanyCode: "ACME001", Identifier: "admin@acme.co", OTP: otp, NewPassword: pw})
+	return r.svc.ResetPassword(context.Background(), auth.ResetInput{CompanyCode: "ACME001", Identifier: "admin@acme.co", OTP: otp, NewPassword: pw})
 }
 
 func TestForgotPasswordIsAccountBlindAndNeverLeaksOTP(t *testing.T) {
@@ -124,7 +124,7 @@ func TestForgotPasswordIsAccountBlindAndNeverLeaksOTP(t *testing.T) {
 	known := r.forgot(t, "ACME001", "admin@acme.co")
 	unknown := r.forgot(t, "ACME001", "ghost@acme.co")
 	noCompany := r.forgot(t, "NOPE999", "admin@acme.co")
-	if known != unknown || known != noCompany || known.Message != ForgotAccepted || known.DevOTP != "" {
+	if known != unknown || known != noCompany || known.Message != auth.ForgotAccepted || known.DevOTP != "" {
 		t.Fatalf("responses must be identical and OTP-free in production mode: %+v %+v %+v", known, unknown, noCompany)
 	}
 	var n int
@@ -188,14 +188,14 @@ func TestResetPasswordWrongAttemptCapAndExpiry(t *testing.T) {
 	if otp == wrong {
 		wrong = "111111"
 	}
-	for i := 0; i < resetMaxAttempts; i++ {
+	for i := 0; i < auth.ResetMaxAttempts; i++ {
 		if err := r.reset(wrong, "Brand-New-Pass-55!"); httpStatus(err) != http.StatusBadRequest {
 			t.Fatalf("attempt %d: %v", i, err)
 		}
 	}
 	// 5 wrong attempts burn the code: even the right one is dead now
 	if err := r.reset(otp, "Brand-New-Pass-55!"); httpStatus(err) != http.StatusBadRequest {
-		t.Fatalf("code must be invalidated after %d wrong attempts, got %v", resetMaxAttempts, err)
+		t.Fatalf("code must be invalidated after %d wrong attempts, got %v", auth.ResetMaxAttempts, err)
 	}
 	// expiry
 	otp = r.otpOf(t, "sup26-00042") // different user, own code
@@ -203,7 +203,7 @@ func TestResetPasswordWrongAttemptCapAndExpiry(t *testing.T) {
 	otp = r.otpOf(t, "admin@acme.co")
 	mr := r.rc.Options().Addr
 	_ = mr
-	if err := r.rc.Del(context.Background(), otpKey(r.admin)).Err(); err != nil { // simulate TTL expiry
+	if err := r.rc.Del(context.Background(), "hrms:pwreset:otp:"+r.admin.String()).Err(); err != nil { // simulate TTL expiry
 		t.Fatal(err)
 	}
 	if err := r.reset(otp, "Brand-New-Pass-55!"); httpStatus(err) != http.StatusBadRequest {
@@ -217,32 +217,32 @@ func TestResetPasswordWrongAttemptCapAndExpiry(t *testing.T) {
 func TestForgotAndResetRateLimits(t *testing.T) {
 	r := setup(t)
 	ctx := context.Background()
-	// per-identifier: only forgotPerIdentifier codes are issued per window, answers stay identical
+	// per-identifier: only auth.ForgotPerIdentifier codes are issued per window, answers stay identical
 	r.svc.Cfg.ExposeResetOTP = true
 	issued := 0
-	for i := 0; i < forgotPerIdentifier+3; i++ {
-		res, err := r.svc.ForgotPassword(ctx, ForgotInput{CompanyCode: "ACME001", Identifier: "admin@acme.co"})
-		if err != nil || res.Message != ForgotAccepted {
+	for i := 0; i < auth.ForgotPerIdentifier+3; i++ {
+		res, err := r.svc.ForgotPassword(ctx, auth.ForgotInput{CompanyCode: "ACME001", Identifier: "admin@acme.co"})
+		if err != nil || res.Message != auth.ForgotAccepted {
 			t.Fatalf("forgot %d: %v", i, err)
 		}
 		if res.DevOTP != "" {
 			issued++
 		}
 	}
-	if issued != forgotPerIdentifier {
-		t.Fatalf("issued %d codes, want %d", issued, forgotPerIdentifier)
+	if issued != auth.ForgotPerIdentifier {
+		t.Fatalf("issued %d codes, want %d", issued, auth.ForgotPerIdentifier)
 	}
 	// per-IP: 429 once the hourly quota is spent
 	var last error
-	for i := 0; i < forgotPerIP+2; i++ {
-		_, last = r.svc.ForgotPassword(ctx, ForgotInput{CompanyCode: "ACME001", Identifier: "ghost@acme.co"})
+	for i := 0; i < auth.ForgotPerIP+2; i++ {
+		_, last = r.svc.ForgotPassword(ctx, auth.ForgotInput{CompanyCode: "ACME001", Identifier: "ghost@acme.co"})
 	}
 	if httpStatus(last) != http.StatusTooManyRequests {
 		t.Fatalf("per-IP limit must yield 429, got %v", last)
 	}
 	// reset endpoint is throttled as well
-	for i := 0; i < resetPerIdentifier+2; i++ {
-		last = r.svc.ResetPassword(ctx, ResetInput{CompanyCode: "ACME001", Identifier: "ghost@acme.co", OTP: "123456", NewPassword: "Whatever-Pass-1!"})
+	for i := 0; i < auth.ResetPerIdentifier+2; i++ {
+		last = r.svc.ResetPassword(ctx, auth.ResetInput{CompanyCode: "ACME001", Identifier: "ghost@acme.co", OTP: "123456", NewPassword: "Whatever-Pass-1!"})
 	}
 	if httpStatus(last) != http.StatusTooManyRequests {
 		t.Fatalf("reset must be throttled, got %v", last)

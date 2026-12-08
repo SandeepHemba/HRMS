@@ -1,19 +1,15 @@
-package auth
+package httptransport
 
 import (
-	"errors"
 	"net/http"
 	"time"
 
 	"github.com/gin-gonic/gin"
 
+	"github.com/SandeepHemba/HRMS/services/hrms-identity/internal/domain/auth"
 	"github.com/SandeepHemba/HRMS/shared/httpx"
 	"github.com/SandeepHemba/HRMS/shared/middleware"
 )
-
-type Handler struct {
-	Svc *Service
-}
 
 type loginRequest struct {
 	CompanyCode string `json:"company_code" binding:"omitempty,max=12"`
@@ -52,9 +48,9 @@ type totpDisableRequest struct {
 	Code     string `json:"code" binding:"required,len=6,numeric"`
 }
 
-// Routes registers /auth endpoints. public carries rate-limit middleware for
+// registerAuth registers /auth endpoints. public carries rate-limit middleware for
 // unauthenticated endpoints; mw provides authentication.
-func (h *Handler) Routes(rg *gin.RouterGroup, public gin.HandlersChain, loginLimit gin.HandlerFunc, mw *middleware.Auth) {
+func (h *Handlers) registerAuth(rg *gin.RouterGroup, public gin.HandlersChain, loginLimit gin.HandlerFunc, mw *middleware.Auth) {
 	g := rg.Group("/auth")
 	pub := g.Group("", public...)
 	pub.POST("/login", loginLimit, h.login)
@@ -75,13 +71,13 @@ func (h *Handler) Routes(rg *gin.RouterGroup, public gin.HandlersChain, loginLim
 	t.POST("/disable", h.totpDisable)
 }
 
-func (h *Handler) login(c *gin.Context) {
+func (h *Handlers) login(c *gin.Context) {
 	var req loginRequest
 	if err := httpx.Bind(c, &req); err != nil {
 		httpx.Fail(c, err)
 		return
 	}
-	s, err := h.Svc.Login(c.Request.Context(), LoginInput{
+	s, err := h.Auth.Login(c.Request.Context(), auth.LoginInput{
 		CompanyCode: req.CompanyCode, Identifier: req.Identifier, Password: req.Password, TOTPCode: req.TOTPCode,
 		UserAgent: c.Request.UserAgent(), IP: httpx.ClientIP(c),
 	})
@@ -92,13 +88,13 @@ func (h *Handler) login(c *gin.Context) {
 	c.JSON(http.StatusOK, s)
 }
 
-func (h *Handler) refresh(c *gin.Context) {
+func (h *Handlers) refresh(c *gin.Context) {
 	var req refreshRequest
 	if err := httpx.Bind(c, &req); err != nil {
 		httpx.Fail(c, err)
 		return
 	}
-	s, err := h.Svc.Refresh(c.Request.Context(), req.RefreshToken, c.Request.UserAgent(), httpx.ClientIP(c))
+	s, err := h.Auth.Refresh(c.Request.Context(), req.RefreshToken, c.Request.UserAgent(), httpx.ClientIP(c))
 	if err != nil {
 		httpx.Fail(c, err)
 		return
@@ -106,16 +102,16 @@ func (h *Handler) refresh(c *gin.Context) {
 	c.JSON(http.StatusOK, s)
 }
 
-func (h *Handler) logout(c *gin.Context) {
-	if err := h.Svc.Logout(c.Request.Context(), middleware.PrincipalFrom(c)); err != nil {
+func (h *Handlers) logout(c *gin.Context) {
+	if err := h.Auth.Logout(c.Request.Context(), actorOf(c), middleware.PrincipalFrom(c).SessionID); err != nil {
 		httpx.Fail(c, err)
 		return
 	}
 	c.Status(http.StatusNoContent)
 }
 
-func (h *Handler) me(c *gin.Context) {
-	u, err := h.Svc.Me(c.Request.Context(), middleware.PrincipalFrom(c))
+func (h *Handlers) me(c *gin.Context) {
+	u, err := h.Auth.Me(c.Request.Context(), actorOf(c))
 	if err != nil {
 		httpx.Fail(c, err)
 		return
@@ -123,8 +119,8 @@ func (h *Handler) me(c *gin.Context) {
 	c.JSON(http.StatusOK, u)
 }
 
-func (h *Handler) totpSetup(c *gin.Context) {
-	out, err := h.Svc.BeginTOTP(c.Request.Context(), middleware.PrincipalFrom(c))
+func (h *Handlers) totpSetup(c *gin.Context) {
+	out, err := h.Auth.BeginTOTP(c.Request.Context(), actorOf(c))
 	if err != nil {
 		httpx.Fail(c, err)
 		return
@@ -132,13 +128,13 @@ func (h *Handler) totpSetup(c *gin.Context) {
 	c.JSON(http.StatusOK, out)
 }
 
-func (h *Handler) totpEnable(c *gin.Context) {
+func (h *Handlers) totpEnable(c *gin.Context) {
 	var req totpCodeRequest
 	if err := httpx.Bind(c, &req); err != nil {
 		httpx.Fail(c, err)
 		return
 	}
-	access, exp, err := h.Svc.EnableTOTP(c.Request.Context(), middleware.PrincipalFrom(c), req.Code)
+	access, exp, err := h.Auth.EnableTOTP(c.Request.Context(), actorOf(c), middleware.PrincipalFrom(c).SessionID, req.Code)
 	if err != nil {
 		httpx.Fail(c, err)
 		return
@@ -146,39 +142,39 @@ func (h *Handler) totpEnable(c *gin.Context) {
 	c.JSON(http.StatusOK, gin.H{"access_token": access, "access_expires_at": exp.UTC().Format(time.RFC3339), "totp_enabled": true})
 }
 
-func (h *Handler) totpDisable(c *gin.Context) {
+func (h *Handlers) totpDisable(c *gin.Context) {
 	var req totpDisableRequest
 	if err := httpx.Bind(c, &req); err != nil {
 		httpx.Fail(c, err)
 		return
 	}
-	if err := h.Svc.DisableTOTP(c.Request.Context(), middleware.PrincipalFrom(c), req.Password, req.Code); err != nil {
+	if err := h.Auth.DisableTOTP(c.Request.Context(), actorOf(c), req.Password, req.Code); err != nil {
 		httpx.Fail(c, err)
 		return
 	}
 	c.Status(http.StatusNoContent)
 }
 
-func (h *Handler) changePassword(c *gin.Context) {
+func (h *Handlers) changePassword(c *gin.Context) {
 	var req changePasswordRequest
 	if err := httpx.Bind(c, &req); err != nil {
 		httpx.Fail(c, err)
 		return
 	}
-	if err := h.Svc.ChangePassword(c.Request.Context(), middleware.PrincipalFrom(c), req.CurrentPassword, req.NewPassword); err != nil {
+	if err := h.Auth.ChangePassword(c.Request.Context(), actorOf(c), req.CurrentPassword, req.NewPassword); err != nil {
 		httpx.Fail(c, err)
 		return
 	}
 	c.Status(http.StatusNoContent)
 }
 
-func (h *Handler) forgotPassword(c *gin.Context) {
+func (h *Handlers) forgotPassword(c *gin.Context) {
 	var req forgotRequest
 	if err := httpx.Bind(c, &req); err != nil {
 		httpx.Fail(c, err)
 		return
 	}
-	res, err := h.Svc.ForgotPassword(c.Request.Context(), ForgotInput{CompanyCode: req.CompanyCode, Identifier: req.Identifier, IP: httpx.ClientIP(c)})
+	res, err := h.Auth.ForgotPassword(c.Request.Context(), auth.ForgotInput{CompanyCode: req.CompanyCode, Identifier: req.Identifier, IP: httpx.ClientIP(c)})
 	c.Header("Cache-Control", "no-store")
 	if err != nil {
 		failRetry(c, err)
@@ -187,13 +183,13 @@ func (h *Handler) forgotPassword(c *gin.Context) {
 	c.JSON(http.StatusOK, res)
 }
 
-func (h *Handler) resetPassword(c *gin.Context) {
+func (h *Handlers) resetPassword(c *gin.Context) {
 	var req resetRequest
 	if err := httpx.Bind(c, &req); err != nil {
 		httpx.Fail(c, err)
 		return
 	}
-	err := h.Svc.ResetPassword(c.Request.Context(), ResetInput{CompanyCode: req.CompanyCode, Identifier: req.Identifier, OTP: req.OTP,
+	err := h.Auth.ResetPassword(c.Request.Context(), auth.ResetInput{CompanyCode: req.CompanyCode, Identifier: req.Identifier, OTP: req.OTP,
 		NewPassword: req.NewPassword, UserAgent: c.Request.UserAgent(), IP: httpx.ClientIP(c)})
 	c.Header("Cache-Control", "no-store")
 	if err != nil {
@@ -205,10 +201,10 @@ func (h *Handler) resetPassword(c *gin.Context) {
 
 // failRetry adds Retry-After to throttling errors raised by the reset flow.
 func failRetry(c *gin.Context, err error) {
-	var he *httpx.Error
-	if errors.As(err, &he) && he.Status == http.StatusTooManyRequests {
+	he := httpx.Normalize(err)
+	if he.Status == http.StatusTooManyRequests {
 		c.Header("Retry-After", he.Details["retry_after"])
 		delete(he.Details, "retry_after")
 	}
-	httpx.Fail(c, err)
+	httpx.Fail(c, he)
 }

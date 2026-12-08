@@ -1,10 +1,12 @@
 //go:build integration
 
-package auth
+package auth_test
 
 import (
 	"context"
-	"errors"
+	"github.com/SandeepHemba/HRMS/services/hrms-identity/internal/domain/auth"
+	repo "github.com/SandeepHemba/HRMS/services/hrms-identity/internal/repository/postgres"
+	cache "github.com/SandeepHemba/HRMS/services/hrms-identity/internal/repository/redis"
 	"io"
 	"log/slog"
 	"testing"
@@ -17,8 +19,8 @@ import (
 
 	"github.com/SandeepHemba/HRMS/shared/config"
 	"github.com/SandeepHemba/HRMS/shared/db"
+	"github.com/SandeepHemba/HRMS/shared/domain"
 	"github.com/SandeepHemba/HRMS/shared/httpx"
-	"github.com/SandeepHemba/HRMS/shared/middleware"
 	"github.com/SandeepHemba/HRMS/shared/platform/crypto"
 	"github.com/SandeepHemba/HRMS/shared/platform/postgres"
 	"github.com/SandeepHemba/HRMS/shared/platform/redis"
@@ -29,7 +31,7 @@ import (
 const goodPw = "Correct-Horse-9"
 
 type rig struct {
-	svc   *Service
+	svc   *auth.Service
 	env   *testutil.Env
 	rc    *redis.Client
 	co    uuid.UUID
@@ -52,11 +54,11 @@ func setup(t *testing.T) *rig {
 		MaxFailedAttempts: 3, LockDuration: 10 * time.Minute, TOTPIssuer: "HRMS",
 		TOTPEnforcedRoles: map[string]bool{"COMPANY_ADMIN": true, "PLATFORM_ADMIN": true},
 	}
-	svc, err := NewService(env.App, rc, token.NewManager(cfg.JWTSecret, cfg.JWTIssuer, cfg.AccessTTL), cipher, cfg, slog.New(slog.NewTextHandler(io.Discard, nil)))
+	svc, err := auth.NewService(&repo.AuthUnitOfWork{Store: &repo.Store{DB: env.App}}, &cache.Cache{C: rc}, token.NewManager(cfg.JWTSecret, cfg.JWTIssuer, cfg.AccessTTL), cipher, cfg, slog.New(slog.NewTextHandler(io.Discard, nil)))
 	if err != nil {
 		t.Fatal(err)
 	}
-	svc.pwParams = crypto.PasswordParams{Memory: 8 * 1024, Iterations: 1, Parallelism: 1, SaltLen: 16, KeyLen: 32}
+	svc.PasswordParams = crypto.PasswordParams{Memory: 8 * 1024, Iterations: 1, Parallelism: 1, SaltLen: 16, KeyLen: 32}
 	hash, _ := svc.HashPassword(goodPw)
 
 	r := &rig{svc: svc, env: env, rc: rc, co: uuid.New(), admin: uuid.New(), emp: uuid.New()}
@@ -74,14 +76,14 @@ func setup(t *testing.T) *rig {
 	return r
 }
 
-func (r *rig) login(ident, pw, code string) (*Session, error) {
-	return r.svc.Login(context.Background(), LoginInput{CompanyCode: "acme001", Identifier: ident, Password: pw, TOTPCode: code, UserAgent: "test"})
+func (r *rig) login(ident, pw, code string) (*auth.Session, error) {
+	return r.svc.Login(context.Background(), auth.LoginInput{CompanyCode: "acme001", Identifier: ident, Password: pw, TOTPCode: code, UserAgent: "test"})
 }
 
 func code(t *testing.T, err error, want httpx.Code) {
 	t.Helper()
 	var he *httpx.Error
-	if !errors.As(err, &he) || he.Code != want {
+	if !asHTTP(err, &he) || he.Code != want {
 		t.Fatalf("want %s, got %v", want, err)
 	}
 }
@@ -95,14 +97,31 @@ func (r *rig) auditCount(t *testing.T, action string) int {
 	return n
 }
 
-func principal(t *testing.T, r *rig, s *Session) middleware.Principal {
+// who is the authenticated caller plus the session the token belongs to.
+type who struct {
+	A         domain.Actor
+	SID       uuid.UUID
+	TOTPSetup bool
+}
+
+func asHTTP(err error, dst **httpx.Error) bool {
+	if err == nil {
+		return false
+	}
+	*dst = httpx.Normalize(err)
+	return true
+}
+
+func genericMsg() string { return httpx.Normalize(auth.ErrInvalidCredentials()).Message }
+
+func principal(t *testing.T, r *rig, s *auth.Session) who {
 	t.Helper()
 	c, err := r.svc.Tokens.Parse(s.AccessToken)
 	if err != nil {
 		t.Fatal(err)
 	}
 	uid, _ := c.UserID()
-	return middleware.Principal{UserID: uid, CompanyID: c.CompanyID, Role: c.Role, SessionID: c.SessionID, TOTPSetup: c.TOTPSetup}
+	return who{A: domain.Actor{UserID: uid, CompanyID: c.CompanyID, Role: c.Role}, SID: c.SessionID, TOTPSetup: c.TOTPSetup}
 }
 
 func TestLoginByEveryIdentifier(t *testing.T) {
@@ -138,15 +157,15 @@ func TestLoginByEveryIdentifier(t *testing.T) {
 		t.Fatal("company admin must be forced to enrol TOTP")
 	}
 	// platform admin: no company code
-	ps, err := r.svc.Login(context.Background(), LoginInput{Identifier: "plat@hrms.io", Password: goodPw})
+	ps, err := r.svc.Login(context.Background(), auth.LoginInput{Identifier: "plat@hrms.io", Password: goodPw})
 	if err != nil || ps.User.Role != "PLATFORM_ADMIN" || ps.User.CompanyID != nil {
 		t.Fatalf("platform login: %v %+v", err, ps)
 	}
 	// a company user cannot use the company-less path, nor another company's code
-	if _, err := r.svc.Login(context.Background(), LoginInput{Identifier: "admin@acme.co", Password: goodPw}); err == nil {
+	if _, err := r.svc.Login(context.Background(), auth.LoginInput{Identifier: "admin@acme.co", Password: goodPw}); err == nil {
 		t.Fatal("company admin must not authenticate without a company code")
 	}
-	if _, err := r.svc.Login(context.Background(), LoginInput{CompanyCode: "NOPE999", Identifier: "admin@acme.co", Password: goodPw}); err == nil {
+	if _, err := r.svc.Login(context.Background(), auth.LoginInput{CompanyCode: "NOPE999", Identifier: "admin@acme.co", Password: goodPw}); err == nil {
 		t.Fatal("unknown company accepted")
 	}
 	if r.auditCount(t, "LOGIN_SUCCESS") < 5 {
@@ -167,7 +186,7 @@ func TestLockoutAndGenericErrors(t *testing.T) {
 	// unknown user gets the same shape of error as a wrong password
 	_, err = r.login("ghost@acme.co", "whatever-12345", "")
 	var he *httpx.Error
-	if !errors.As(err, &he) || he.Message != genericAuthMsg {
+	if !asHTTP(err, &he) || he.Message != genericMsg() {
 		t.Fatalf("unknown user error must be generic: %v", err)
 	}
 	if r.auditCount(t, "LOGIN_FAILED") < 3 || r.auditCount(t, "ACCOUNT_LOCKED") != 1 {
@@ -201,7 +220,7 @@ func TestTOTPLifecycleAndReplay(t *testing.T) {
 	if !p.TOTPSetup {
 		t.Fatal("setup-restricted token expected")
 	}
-	setup, err := r.svc.BeginTOTP(ctx, p)
+	setup, err := r.svc.BeginTOTP(ctx, p.A)
 	if err != nil || setup.Secret == "" || setup.OTPAuthURL == "" {
 		t.Fatalf("begin: %v", err)
 	}
@@ -210,11 +229,11 @@ func TestTOTPLifecycleAndReplay(t *testing.T) {
 	if len(enc) == 0 || string(enc) == setup.Secret {
 		t.Fatal("secret must be stored encrypted")
 	}
-	if _, _, err := r.svc.EnableTOTP(ctx, p, "000000"); err == nil {
+	if _, _, err := r.svc.EnableTOTP(ctx, p.A, p.SID, "000000"); err == nil {
 		t.Fatal("wrong code enabled TOTP")
 	}
 	c1, _ := totp.GenerateCode(setup.Secret, time.Now())
-	access, _, err := r.svc.EnableTOTP(ctx, p, c1)
+	access, _, err := r.svc.EnableTOTP(ctx, p.A, p.SID, c1)
 	if err != nil {
 		t.Fatalf("enable: %v", err)
 	}
@@ -235,7 +254,7 @@ func TestTOTPLifecycleAndReplay(t *testing.T) {
 		t.Fatal("TOTP enablement must be audited")
 	}
 	// enforced role cannot disable
-	if err := r.svc.DisableTOTP(ctx, p, goodPw, c2); err == nil {
+	if err := r.svc.DisableTOTP(ctx, p.A, goodPw, c2); err == nil {
 		t.Fatal("company admin must not disable TOTP")
 	}
 }
@@ -244,8 +263,8 @@ func TestRefreshRotationAndReuseDetection(t *testing.T) {
 	r := setup(t)
 	ctx := context.Background()
 	s1, _ := r.login("sup26-00042", goodPw, "")
-	live := func(s *Session) bool {
-		ok, _ := r.rc.SessionLive(ctx, principal(t, r, s).SessionID.String())
+	live := func(s *auth.Session) bool {
+		ok, _ := r.rc.SessionLive(ctx, principal(t, r, s).SID.String())
 		return ok
 	}
 	if !live(s1) {
@@ -281,10 +300,10 @@ func TestLogoutRevokesImmediately(t *testing.T) {
 	ctx := context.Background()
 	s, _ := r.login("sup26-00042", goodPw, "")
 	p := principal(t, r, s)
-	if err := r.svc.Logout(ctx, p); err != nil {
+	if err := r.svc.Logout(ctx, p.A, p.SID); err != nil {
 		t.Fatal(err)
 	}
-	if ok, _ := r.rc.SessionLive(ctx, p.SessionID.String()); ok {
+	if ok, _ := r.rc.SessionLive(ctx, p.SID.String()); ok {
 		t.Fatal("session still live after logout")
 	}
 	if _, err := r.svc.Refresh(ctx, s.RefreshToken, "ua", nil); err == nil {
@@ -293,7 +312,7 @@ func TestLogoutRevokesImmediately(t *testing.T) {
 	if r.auditCount(t, "LOGOUT") != 1 {
 		t.Fatal("logout must be audited")
 	}
-	me, err := r.svc.Me(ctx, principal(t, r, s))
+	me, err := r.svc.Me(ctx, principal(t, r, s).A)
 	if err != nil || me.EmployeeCode == nil || *me.EmployeeCode != "SUP26-00042" {
 		t.Fatalf("me: %v", err)
 	}

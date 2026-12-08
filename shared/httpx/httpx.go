@@ -120,6 +120,16 @@ func FromDomain(de *domerr.Error) *Error {
 		return withCause(Forbidden(de.Message), de.Cause)
 	case domerr.KindBadRequest:
 		return withCause(BadRequest(de.Message), de.Cause)
+	case domerr.KindUnauthorized:
+		return withCause(Unauthorized(de.Message), de.Cause)
+	case domerr.KindUnavailable:
+		return Unavailable(de.Message, de.Cause)
+	case domerr.KindRateLimited:
+		e := New(http.StatusTooManyRequests, CodeRateLimited, de.Message)
+		e.Details = de.Details
+		return withCause(e, de.Cause)
+	case domerr.KindTOTPRequired:
+		return withCause(New(http.StatusUnauthorized, CodeTOTPRequired, de.Message), de.Cause)
 	default:
 		return Internal(de.Cause)
 	}

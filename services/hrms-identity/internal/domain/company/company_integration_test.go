@@ -1,11 +1,12 @@
 //go:build integration
 
-package company
+package company_test
 
 import (
 	"bytes"
 	"context"
-	"errors"
+	"github.com/SandeepHemba/HRMS/services/hrms-identity/internal/domain/company"
+	repo "github.com/SandeepHemba/HRMS/services/hrms-identity/internal/repository/postgres"
 	"io"
 	"log/slog"
 	"mime/multipart"
@@ -18,8 +19,9 @@ import (
 	"github.com/google/uuid"
 
 	"github.com/SandeepHemba/HRMS/shared/config"
+	"github.com/SandeepHemba/HRMS/shared/domain"
 	"github.com/SandeepHemba/HRMS/shared/httpx"
-	"github.com/SandeepHemba/HRMS/shared/middleware"
+	"github.com/SandeepHemba/HRMS/shared/platform/crypto"
 	"github.com/SandeepHemba/HRMS/shared/testutil"
 )
 
@@ -63,18 +65,38 @@ func fileHeader(t *testing.T, name string, content []byte) *multipart.FileHeader
 	return f.File["gst_certificate"][0]
 }
 
+func ptr[T any](v T) *T { return &v }
+
+func asHTTP(err error, dst **httpx.Error) bool {
+	if err == nil {
+		return false
+	}
+	*dst = httpx.Normalize(err)
+	return true
+}
+
+// cert adapts a multipart upload to the domain's transport-neutral certificate.
+func cert(fh *multipart.FileHeader) *company.Certificate {
+	return &company.Certificate{Filename: fh.Filename, Size: fh.Size, Open: func() (io.ReadCloser, error) { return fh.Open() }}
+}
+
+// lowCost keeps Argon2id cheap in tests.
+func lowCost(p string) (string, error) {
+	return crypto.HashPassword(p, crypto.PasswordParams{Memory: 8 * 1024, Iterations: 1, Parallelism: 1, SaltLen: 16, KeyLen: 32})
+}
+
 var pdf = append([]byte("%PDF-1.4\n"), bytes.Repeat([]byte("x"), 200)...)
 
-func newSvc(t *testing.T) (*Service, *testutil.Env, *memStore) {
+func newSvc(t *testing.T) (*company.Service, *testutil.Env, *memStore) {
 	env := testutil.Start(t)
 	log := slog.New(slog.NewTextHandler(io.Discard, nil))
 	st := &memStore{m: map[string][]byte{}}
-	return &Service{DB: env.App, Store: st, Cfg: config.Onboarding{TokenTTL: time.Hour, MaxCertBytes: 1 << 20, AllowedCertMIME: []string{"application/pdf", "image/jpeg", "image/png"}}, Log: log}, env, st
+	return &company.Service{UoW: &repo.CompanyUnitOfWork{Store: &repo.Store{DB: env.App}}, HashPassword: lowCost, Store: st, Cfg: config.Onboarding{TokenTTL: time.Hour, MaxCertBytes: 1 << 20, AllowedCertMIME: []string{"application/pdf", "image/jpeg", "image/png"}}, Log: log}, env, st
 }
 
-func step1(t *testing.T, gstin string) Step1Input {
-	return Step1Input{LegalName: "Acme Industries Pvt Ltd", TradeName: "Acme Industries", GSTIN: gstin, Address: "12 MG Road, Bengaluru",
-		City: "Bengaluru", Pincode: "560001", ContactEmail: "Hr@Acme.co", ContactMobile: "98765 43210", Certificate: fileHeader(t, "gst.pdf", pdf)}
+func step1(t *testing.T, gstin string) company.Step1Input {
+	return company.Step1Input{LegalName: "Acme Industries Pvt Ltd", TradeName: "Acme Industries", GSTIN: gstin, Address: "12 MG Road, Bengaluru",
+		City: "Bengaluru", Pincode: "560001", ContactEmail: "Hr@Acme.co", ContactMobile: "98765 43210", Certificate: cert(fileHeader(t, "gst.pdf", pdf))}
 }
 
 func TestOnboardingEndToEnd(t *testing.T) {
@@ -85,11 +107,11 @@ func TestOnboardingEndToEnd(t *testing.T) {
 	bad := step1(t, "27AAPFU0939F1ZW") // wrong checksum
 	_, err := s.StartOnboarding(ctx, bad)
 	var he *httpx.Error
-	if !errors.As(err, &he) || he.Code != httpx.CodeValidation || he.Details["gstin"] == "" {
+	if !asHTTP(err, &he) || he.Code != httpx.CodeValidation || he.Details["gstin"] == "" {
 		t.Fatalf("checksum failure must be a validation error on gstin: %v", err)
 	}
 	txt := step1(t, "27AAPFU0939F1ZV")
-	txt.Certificate = fileHeader(t, "x.exe", []byte("MZ\x90\x00 not a document"))
+	txt.Certificate = cert(fileHeader(t, "x.exe", []byte("MZ\x90\x00 not a document")))
 	if _, err := s.StartOnboarding(ctx, txt); err == nil {
 		t.Fatal("non-document upload accepted")
 	}
@@ -117,20 +139,20 @@ func TestOnboardingEndToEnd(t *testing.T) {
 	}
 
 	// --- step 2 -------------------------------------------------------------
-	if _, err := s.CompleteOnboarding(ctx, Step2Input{Token: "bogus", FullName: "Priya", Email: "priya@acme.co", Mobile: "9811111111", Password: "Correct-Horse-9"}); err == nil {
+	if _, err := s.CompleteOnboarding(ctx, company.Step2Input{Token: "bogus", FullName: "Priya", Email: "priya@acme.co", Mobile: "9811111111", Password: "Correct-Horse-9"}); err == nil {
 		t.Fatal("bogus token accepted")
 	}
-	if _, err := s.CompleteOnboarding(ctx, Step2Input{Token: r1.OnboardingToken, FullName: "Priya", Email: "priya@acme.co", Mobile: "9811111111", Password: "weak"}); err == nil {
+	if _, err := s.CompleteOnboarding(ctx, company.Step2Input{Token: r1.OnboardingToken, FullName: "Priya", Email: "priya@acme.co", Mobile: "9811111111", Password: "weak"}); err == nil {
 		t.Fatal("weak password accepted")
 	}
-	r2, err := s.CompleteOnboarding(ctx, Step2Input{Token: r1.OnboardingToken, FullName: "Priya Nair", Email: "Priya@Acme.co", Mobile: "98111 11111", Password: "Correct-Horse-9"})
+	r2, err := s.CompleteOnboarding(ctx, company.Step2Input{Token: r1.OnboardingToken, FullName: "Priya Nair", Email: "Priya@Acme.co", Mobile: "98111 11111", Password: "Correct-Horse-9"})
 	if err != nil {
 		t.Fatalf("step2: %v", err)
 	}
 	if r2.Status != "PENDING_APPROVAL" || r2.CompanyCode != r1.CompanyCode {
 		t.Fatalf("unexpected result: %+v", r2)
 	}
-	if _, err := s.CompleteOnboarding(ctx, Step2Input{Token: r1.OnboardingToken, FullName: "Priya Nair", Email: "x@acme.co", Mobile: "9811111112", Password: "Correct-Horse-9"}); err == nil {
+	if _, err := s.CompleteOnboarding(ctx, company.Step2Input{Token: r1.OnboardingToken, FullName: "Priya Nair", Email: "x@acme.co", Mobile: "9811111112", Password: "Correct-Horse-9"}); err == nil {
 		t.Fatal("onboarding token must be single-use")
 	}
 
@@ -152,7 +174,7 @@ func TestOnboardingEndToEnd(t *testing.T) {
 	// --- platform review -----------------------------------------------------
 	var pid uuid.UUID
 	_ = env.Owner.QueryRow(ctx, `INSERT INTO users (role, full_name, email, password_hash) VALUES ('PLATFORM_ADMIN','Plat','plat@hrms.io','x') RETURNING id`).Scan(&pid)
-	plat := middleware.Principal{UserID: pid, Role: "PLATFORM_ADMIN"}
+	plat := domain.Actor{UserID: pid, Role: "PLATFORM_ADMIN"}
 
 	list, err := s.List(ctx, plat, "PENDING_APPROVAL", 10, 0)
 	if err != nil || len(list) != 1 || list[0].PANMasked != "AA******9F" || list[0].StateName != "Maharashtra" {
@@ -166,7 +188,7 @@ func TestOnboardingEndToEnd(t *testing.T) {
 		t.Fatalf("certificate link: %v", err)
 	}
 	// a company admin principal sees no other tenant's company even if it asks by id
-	tenant := middleware.Principal{UserID: uuid.New(), CompanyID: ptr(uuid.New()), Role: "COMPANY_ADMIN"}
+	tenant := domain.Actor{UserID: uuid.New(), CompanyID: ptr(uuid.New()), Role: "COMPANY_ADMIN"}
 	if _, err := s.Get(ctx, tenant, list[0].ID); err == nil {
 		t.Fatal("RLS must hide the company from another tenant")
 	}
@@ -191,7 +213,7 @@ func TestOnboardingEndToEnd(t *testing.T) {
 	if err != nil {
 		t.Fatal(err)
 	}
-	if _, err := s.CompleteOnboarding(ctx, Step2Input{Token: r3.OnboardingToken, FullName: "Ravi K", Email: "ravi@gff.co", Mobile: "9822222222", Password: "Correct-Horse-9"}); err != nil {
+	if _, err := s.CompleteOnboarding(ctx, company.Step2Input{Token: r3.OnboardingToken, FullName: "Ravi K", Email: "ravi@gff.co", Mobile: "9822222222", Password: "Correct-Horse-9"}); err != nil {
 		t.Fatal(err)
 	}
 	var cid uuid.UUID
