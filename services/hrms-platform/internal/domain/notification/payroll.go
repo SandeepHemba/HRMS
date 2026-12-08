@@ -1,4 +1,4 @@
-package notify
+package notification
 
 import (
 	"context"
@@ -7,10 +7,7 @@ import (
 	"log/slog"
 	"time"
 
-	"github.com/nats-io/nats.go/jetstream"
-
 	"github.com/SandeepHemba/HRMS/shared/events"
-	"github.com/SandeepHemba/HRMS/shared/platform/nats"
 )
 
 // PayrollNotifier e-mails employees when their payslip is ready.
@@ -20,13 +17,13 @@ type PayrollNotifier struct {
 	PublicURL string
 }
 
-func (n *PayrollNotifier) Handle(ctx context.Context, m jetstream.Msg) error {
+func (n *PayrollNotifier) Handle(ctx context.Context, m Message) error {
 	var ev events.PayslipEvent
-	if err := json.Unmarshal(m.Data(), &ev); err != nil {
-		return &nats.TermError{Err: fmt.Errorf("decode %s: %w", m.Subject(), err)}
+	if err := json.Unmarshal(m.Data, &ev); err != nil {
+		return &PermanentError{Err: fmt.Errorf("decode %s: %w", m.Subject, err)}
 	}
-	if m.Subject() != events.SubjectPayslipReady {
-		return &nats.TermError{Err: fmt.Errorf("unexpected subject %s", m.Subject())}
+	if m.Subject != events.SubjectPayslipReady {
+		return &PermanentError{Err: fmt.Errorf("unexpected subject %s", m.Subject)}
 	}
 	if len(ev.To) == 0 {
 		return nil

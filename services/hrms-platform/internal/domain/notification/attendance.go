@@ -1,4 +1,4 @@
-package notify
+package notification
 
 import (
 	"context"
@@ -6,10 +6,7 @@ import (
 	"fmt"
 	"log/slog"
 
-	"github.com/nats-io/nats.go/jetstream"
-
 	"github.com/SandeepHemba/HRMS/shared/events"
-	"github.com/SandeepHemba/HRMS/shared/platform/nats"
 )
 
 // AttendanceNotifier turns hrms.attendance.* events into e-mails. Recipients were
@@ -20,14 +17,14 @@ type AttendanceNotifier struct {
 	PublicURL string
 }
 
-func (n *AttendanceNotifier) Handle(ctx context.Context, m jetstream.Msg) error {
+func (n *AttendanceNotifier) Handle(ctx context.Context, m Message) error {
 	var ev events.AttendanceEvent
-	if err := json.Unmarshal(m.Data(), &ev); err != nil {
-		return &nats.TermError{Err: fmt.Errorf("decode %s: %w", m.Subject(), err)}
+	if err := json.Unmarshal(m.Data, &ev); err != nil {
+		return &PermanentError{Err: fmt.Errorf("decode %s: %w", m.Subject, err)}
 	}
 	who := fmt.Sprintf("%s (%s)", ev.EmployeeName, ev.EmpCode)
 	var subject, body string
-	switch m.Subject() {
+	switch m.Subject {
 	case events.SubjectAttLate:
 		subject = "Late check-in: " + who
 		body = fmt.Sprintf("%s checked in %d minute(s) after the allowed start on %s.", who, ev.LateMin, ev.BusinessDate)
@@ -49,10 +46,10 @@ func (n *AttendanceNotifier) Handle(ctx context.Context, m jetstream.Msg) error 
 			body += "\n\nRemarks: " + ev.Remarks
 		}
 	default:
-		return &nats.TermError{Err: fmt.Errorf("unexpected subject %s", m.Subject())}
+		return &PermanentError{Err: fmt.Errorf("unexpected subject %s", m.Subject)}
 	}
 	if len(ev.To) == 0 {
-		n.Log.WarnContext(ctx, "attendance event has no recipients", "subject", m.Subject(), "employee_id", ev.EmployeeID)
+		n.Log.WarnContext(ctx, "attendance event has no recipients", "subject", m.Subject, "employee_id", ev.EmployeeID)
 		return nil
 	}
 	return n.Mailer.Send(ctx, ev.To, subject, body+"\n\n-- HRMS")

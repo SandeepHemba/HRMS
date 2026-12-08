@@ -1,4 +1,4 @@
-package notify
+package notification
 
 import (
 	"context"
@@ -6,10 +6,7 @@ import (
 	"fmt"
 	"log/slog"
 
-	"github.com/nats-io/nats.go/jetstream"
-
 	"github.com/SandeepHemba/HRMS/shared/events"
-	"github.com/SandeepHemba/HRMS/shared/platform/nats"
 )
 
 // LeaveNotifier turns hrms.leave.* events into e-mails (recipients resolved at raise time).
@@ -19,10 +16,10 @@ type LeaveNotifier struct {
 	PublicURL string
 }
 
-func (n *LeaveNotifier) Handle(ctx context.Context, m jetstream.Msg) error {
+func (n *LeaveNotifier) Handle(ctx context.Context, m Message) error {
 	var ev events.LeaveEvent
-	if err := json.Unmarshal(m.Data(), &ev); err != nil {
-		return &nats.TermError{Err: fmt.Errorf("decode %s: %w", m.Subject(), err)}
+	if err := json.Unmarshal(m.Data, &ev); err != nil {
+		return &PermanentError{Err: fmt.Errorf("decode %s: %w", m.Subject, err)}
 	}
 	who := fmt.Sprintf("%s (%s)", ev.EmployeeName, ev.EmpCode)
 	span := ev.FromDate
@@ -30,7 +27,7 @@ func (n *LeaveNotifier) Handle(ctx context.Context, m jetstream.Msg) error {
 		span += " to " + ev.ToDate
 	}
 	var subject, body string
-	switch m.Subject() {
+	switch m.Subject {
 	case events.SubjectLeaveRequested:
 		subject = "Leave request from " + who
 		body = fmt.Sprintf("%s requested %.1f day(s) of %s (%s).\n\nReason: %s\n\nReview: %s/leave/approvals", who, ev.Days, ev.LeaveType, span, ev.Reason, n.PublicURL)
@@ -42,10 +39,10 @@ func (n *LeaveNotifier) Handle(ctx context.Context, m jetstream.Msg) error {
 			body += "\n\nRemarks: " + ev.Remarks
 		}
 	default:
-		return &nats.TermError{Err: fmt.Errorf("unexpected subject %s", m.Subject())}
+		return &PermanentError{Err: fmt.Errorf("unexpected subject %s", m.Subject)}
 	}
 	if len(ev.To) == 0 {
-		n.Log.WarnContext(ctx, "leave event has no recipients", "subject", m.Subject(), "employee_id", ev.EmployeeID)
+		n.Log.WarnContext(ctx, "leave event has no recipients", "subject", m.Subject, "employee_id", ev.EmployeeID)
 		return nil
 	}
 	return n.Mailer.Send(ctx, ev.To, subject, body+"\n\n-- HRMS")

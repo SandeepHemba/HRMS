@@ -1,5 +1,5 @@
-// Package notify renders and sends e-mail notifications triggered by NATS events.
-package notify
+// Package mail sends plain-text e-mail over SMTP (or logs and drops it when SMTP is not configured).
+package mail
 
 import (
 	"context"
@@ -14,13 +14,9 @@ import (
 	"strings"
 	"time"
 
+	"github.com/SandeepHemba/HRMS/services/hrms-platform/internal/domain/notification"
 	"github.com/SandeepHemba/HRMS/shared/config"
 )
-
-// Mailer sends a plain-text e-mail.
-type Mailer interface {
-	Send(ctx context.Context, to []string, subject, body string) error
-}
 
 // SMTPMailer talks to an SMTP relay (STARTTLS optional, AUTH when credentials set).
 type SMTPMailer struct {
@@ -28,7 +24,7 @@ type SMTPMailer struct {
 	log *slog.Logger
 }
 
-func NewMailer(cfg config.SMTP, log *slog.Logger) Mailer {
+func NewMailer(cfg config.SMTP, log *slog.Logger) notification.Mailer {
 	if cfg.Host == "" {
 		return &noopMailer{log: log}
 	}

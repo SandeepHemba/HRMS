@@ -1,36 +1,29 @@
-package notify
+package notification
 
 import (
 	"context"
 	"encoding/json"
 	"fmt"
 	"log/slog"
-	"strings"
 
-	"github.com/jackc/pgx/v5"
-	"github.com/nats-io/nats.go/jetstream"
-
-	"github.com/SandeepHemba/HRMS/shared/db"
 	"github.com/SandeepHemba/HRMS/shared/events"
-	"github.com/SandeepHemba/HRMS/shared/platform/nats"
-	"github.com/SandeepHemba/HRMS/shared/platform/postgres"
 )
 
 // CompanyNotifier turns hrms.company.* events into e-mails.
 type CompanyNotifier struct {
-	DB        *postgres.DB
+	Admins    AdminDirectory
 	Mailer    Mailer
 	Log       *slog.Logger
 	PublicURL string
 	OpsEmail  string // optional fixed ops mailbox in addition to platform admins
 }
 
-func (n *CompanyNotifier) Handle(ctx context.Context, m jetstream.Msg) error {
+func (n *CompanyNotifier) Handle(ctx context.Context, m Message) error {
 	var ev events.CompanyEvent
-	if err := json.Unmarshal(m.Data(), &ev); err != nil {
-		return &nats.TermError{Err: fmt.Errorf("decode %s: %w", m.Subject(), err)}
+	if err := json.Unmarshal(m.Data, &ev); err != nil {
+		return &PermanentError{Err: fmt.Errorf("decode %s: %w", m.Subject, err)}
 	}
-	switch m.Subject() {
+	switch m.Subject {
 	case events.SubjectCompanySubmitted:
 		return n.submitted(ctx, ev)
 	case events.SubjectCompanyApproved:
@@ -44,7 +37,7 @@ func (n *CompanyNotifier) Handle(ctx context.Context, m jetstream.Msg) error {
 			fmt.Sprintf("Hello %s,\n\nThe registration of %s (GSTIN %s) was not approved.\n\nReason: %s\n\nYou may register again with corrected details.\n\n-- HRMS",
 				ev.AdminName, ev.LegalName, ev.GSTIN, ev.Reason))
 	default:
-		return &nats.TermError{Err: fmt.Errorf("unexpected subject %s", m.Subject())}
+		return &PermanentError{Err: fmt.Errorf("unexpected subject %s", m.Subject)}
 	}
 }
 
@@ -55,12 +48,7 @@ func (n *CompanyNotifier) submitted(ctx context.Context, ev events.CompanyEvent)
 			ev.AdminName, ev.LegalName, ev.CompanyCode)); err != nil {
 		return err
 	}
-	var ops []string
-	err := n.DB.WithSystemTx(ctx, func(ctx context.Context, _ pgx.Tx, q *db.Queries) error {
-		var e error
-		ops, e = q.ListPlatformAdminEmails(ctx)
-		return e
-	})
+	ops, err := n.Admins.PlatformAdminEmails(ctx)
 	if err != nil {
 		return err
 	}
@@ -71,17 +59,4 @@ func (n *CompanyNotifier) submitted(ctx context.Context, ev events.CompanyEvent)
 		"Company registration awaiting approval: "+ev.LegalName,
 		fmt.Sprintf("A new company registered and awaits approval.\n\nCompany: %s\nCode: %s\nGSTIN: %s\nAdmin: %s <%s>\n\nReview: %s/platform/companies/%s\n",
 			ev.LegalName, ev.CompanyCode, ev.GSTIN, ev.AdminName, ev.AdminEmail, n.PublicURL, ev.CompanyID))
-}
-
-func recipients(addrs ...string) []string {
-	seen := map[string]bool{}
-	var out []string
-	for _, a := range addrs {
-		a = strings.TrimSpace(strings.ToLower(a))
-		if a != "" && !seen[a] {
-			seen[a] = true
-			out = append(out, a)
-		}
-	}
-	return out
 }

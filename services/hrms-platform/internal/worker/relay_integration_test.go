@@ -1,6 +1,6 @@
 //go:build integration
 
-package relay
+package worker
 
 import (
 	"context"
@@ -14,7 +14,9 @@ import (
 	"github.com/nats-io/nats-server/v2/server"
 	"github.com/nats-io/nats.go/jetstream"
 
-	"github.com/SandeepHemba/HRMS/services/hrms-platform/internal/notify"
+	"github.com/SandeepHemba/HRMS/services/hrms-platform/internal/domain/notification"
+	domainoutbox "github.com/SandeepHemba/HRMS/services/hrms-platform/internal/domain/outbox"
+	repo "github.com/SandeepHemba/HRMS/services/hrms-platform/internal/repository/postgres"
 	"github.com/SandeepHemba/HRMS/shared/config"
 	"github.com/SandeepHemba/HRMS/shared/db"
 	"github.com/SandeepHemba/HRMS/shared/events"
@@ -65,11 +67,11 @@ func TestOutboxToJetStreamToMail(t *testing.T) {
 	}
 	log := slog.New(slog.NewTextHandler(io.Discard, nil))
 	mailer := &captureMailer{}
-	n := &notify.CompanyNotifier{DB: env.App, Mailer: mailer, Log: log, PublicURL: "https://hrms.test"}
+	n := &notification.CompanyNotifier{Admins: repo.Admins{DB: env.App}, Mailer: mailer, Log: log, PublicURL: "https://hrms.test"}
 	if _, err := env.Owner.Exec(ctx, `INSERT INTO users (role, full_name, email, password_hash) VALUES ('PLATFORM_ADMIN','P','ops@hrms.io','x')`); err != nil {
 		t.Fatal(err)
 	}
-	cc, err := nc.Consume(ctx, "notify-company", []string{events.ConsumerFilter}, 5, n.Handle)
+	cc, err := nc.Consume(ctx, "notify-company", []string{events.ConsumerFilter}, 5, Adapt(n))
 	if err != nil {
 		t.Fatal(err)
 	}
@@ -85,9 +87,9 @@ func TestOutboxToJetStreamToMail(t *testing.T) {
 		t.Fatal(err)
 	}
 
-	relay := &Relay{DB: env.App, NATS: nc, Log: log, Interval: 100 * time.Millisecond}
+	relay := &domainoutbox.Relay{UoW: repo.OutboxUoW{DB: env.App}, Bus: nc, Log: log, Interval: 100 * time.Millisecond}
 	rctx, rcancel := context.WithCancel(ctx)
-	go relay.Run(rctx)
+	go RunRelay(rctx, relay)
 	defer rcancel()
 
 	// submitted -> applicant ack + platform admins ; approved -> applicant  => 3 mails
