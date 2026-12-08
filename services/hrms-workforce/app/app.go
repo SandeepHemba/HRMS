@@ -1,38 +1,15 @@
-// Package app assembles hrms-workforce: organisation masters and the employee record.
+// Package app is the public entry point of hrms-workforce. It is a thin facade over the
+// internal packages so end-to-end tests (a separate module) can build the service.
 package app
 
 import (
-	"context"
-	"log/slog"
 	"net/http"
 
-	"github.com/SandeepHemba/HRMS/services/hrms-workforce/internal/employee"
-	"github.com/SandeepHemba/HRMS/services/hrms-workforce/internal/org"
-	"github.com/SandeepHemba/HRMS/shared/config"
-	"github.com/SandeepHemba/HRMS/shared/middleware"
-	"github.com/SandeepHemba/HRMS/shared/platform/postgres"
-	"github.com/SandeepHemba/HRMS/shared/platform/redis"
-	"github.com/SandeepHemba/HRMS/shared/server"
-	"github.com/SandeepHemba/HRMS/shared/token"
+	"github.com/SandeepHemba/HRMS/services/hrms-workforce/internal/app"
 )
 
-type Deps struct {
-	Cfg    *config.Config
-	Log    *slog.Logger
-	PG     *postgres.DB
-	Redis  *redis.Client
-	Probes map[string]func(context.Context) bool
-}
+// Deps are the process-level dependencies of the service.
+type Deps = app.Deps
 
-func New(d Deps) (http.Handler, error) {
-	tokens := token.NewManager(d.Cfg.Auth.JWTSecret, d.Cfg.Auth.JWTIssuer, d.Cfg.Auth.AccessTTL)
-	r, err := server.NewEngine(server.Deps{Cfg: d.Cfg, Log: d.Log, PG: d.PG, Redis: d.Redis, Probes: d.Probes})
-	if err != nil {
-		return nil, err
-	}
-	mw := &middleware.Auth{Tokens: tokens, Redis: d.Redis, DB: d.PG}
-	v1 := r.Group("/api/v1")
-	(&org.Handler{Svc: &org.Service{DB: d.PG}}).Routes(v1, mw)
-	(&employee.Handler{Svc: &employee.Service{DB: d.PG, Redis: d.Redis}}).Routes(v1, mw)
-	return r, nil
-}
+// New assembles the service and returns its HTTP handler.
+func New(d Deps) (http.Handler, error) { return app.New(d) }

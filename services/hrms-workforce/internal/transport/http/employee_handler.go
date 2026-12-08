@@ -1,20 +1,18 @@
-package employee
+package httptransport
 
 import (
+	"encoding/csv"
 	"net/http"
 
 	"github.com/gin-gonic/gin"
 	"github.com/google/uuid"
 
+	"github.com/SandeepHemba/HRMS/services/hrms-workforce/internal/domain/employee"
 	"github.com/SandeepHemba/HRMS/shared/httpx"
 	"github.com/SandeepHemba/HRMS/shared/middleware"
 )
 
-type Handler struct {
-	Svc *Service
-}
-
-func (h *Handler) Routes(rg *gin.RouterGroup, mw *middleware.Auth) {
+func (h *Handlers) registerEmployees(rg *gin.RouterGroup, mw *middleware.Auth) {
 	g := rg.Group("/employees", mw.Authenticate(false))
 	g.GET("/me", mw.Require("profile.self.read"), h.me)
 
@@ -50,7 +48,7 @@ func optUUID(c *gin.Context, key string) (*uuid.UUID, bool) {
 	return &id, true
 }
 
-func (h *Handler) list(c *gin.Context) {
+func (h *Handlers) list(c *gin.Context) {
 	dep, ok := optUUID(c, "department_id")
 	if !ok {
 		return
@@ -64,7 +62,7 @@ func (h *Handler) list(c *gin.Context) {
 		httpx.Fail(c, perr)
 		return
 	}
-	out, err := h.Svc.List(c.Request.Context(), middleware.PrincipalFrom(c), ListParams{
+	out, err := h.Employee.List(c.Request.Context(), actorOf(c), employee.ListParams{
 		Status: c.Query("status"), DepartmentID: dep, SupervisorID: sup, Q: c.Query("q"), Page: page, Size: size})
 	if err != nil {
 		httpx.Fail(c, err)
@@ -73,12 +71,12 @@ func (h *Handler) list(c *gin.Context) {
 	c.JSON(http.StatusOK, out)
 }
 
-func (h *Handler) get(c *gin.Context) {
+func (h *Handlers) get(c *gin.Context) {
 	id, ok := idParam(c)
 	if !ok {
 		return
 	}
-	out, err := h.Svc.Get(c.Request.Context(), middleware.PrincipalFrom(c), id)
+	out, err := h.Employee.Get(c.Request.Context(), actorOf(c), id)
 	if err != nil {
 		httpx.Fail(c, err)
 		return
@@ -86,8 +84,8 @@ func (h *Handler) get(c *gin.Context) {
 	c.JSON(http.StatusOK, out)
 }
 
-func (h *Handler) me(c *gin.Context) {
-	out, err := h.Svc.Me(c.Request.Context(), middleware.PrincipalFrom(c))
+func (h *Handlers) me(c *gin.Context) {
+	out, err := h.Employee.Me(c.Request.Context(), actorOf(c))
 	if err != nil {
 		httpx.Fail(c, err)
 		return
@@ -95,13 +93,13 @@ func (h *Handler) me(c *gin.Context) {
 	c.JSON(http.StatusOK, out)
 }
 
-func (h *Handler) create(c *gin.Context) {
-	var in Input
+func (h *Handlers) create(c *gin.Context) {
+	var in employee.Input
 	if err := httpx.Bind(c, &in); err != nil {
 		httpx.Fail(c, err)
 		return
 	}
-	out, err := h.Svc.Create(c.Request.Context(), middleware.PrincipalFrom(c), in)
+	out, err := h.Employee.Create(c.Request.Context(), actorOf(c), in)
 	if err != nil {
 		httpx.Fail(c, err)
 		return
@@ -110,17 +108,17 @@ func (h *Handler) create(c *gin.Context) {
 	c.JSON(http.StatusCreated, out)
 }
 
-func (h *Handler) update(c *gin.Context) {
+func (h *Handlers) update(c *gin.Context) {
 	id, ok := idParam(c)
 	if !ok {
 		return
 	}
-	var in Input
+	var in employee.Input
 	if err := httpx.Bind(c, &in); err != nil {
 		httpx.Fail(c, err)
 		return
 	}
-	out, err := h.Svc.Update(c.Request.Context(), middleware.PrincipalFrom(c), id, in)
+	out, err := h.Employee.Update(c.Request.Context(), actorOf(c), id, in)
 	if err != nil {
 		httpx.Fail(c, err)
 		return
@@ -128,17 +126,17 @@ func (h *Handler) update(c *gin.Context) {
 	c.JSON(http.StatusOK, out)
 }
 
-func (h *Handler) status(c *gin.Context) {
+func (h *Handlers) status(c *gin.Context) {
 	id, ok := idParam(c)
 	if !ok {
 		return
 	}
-	var in StatusInput
+	var in employee.StatusInput
 	if err := httpx.Bind(c, &in); err != nil {
 		httpx.Fail(c, err)
 		return
 	}
-	out, err := h.Svc.SetStatus(c.Request.Context(), middleware.PrincipalFrom(c), id, in)
+	out, err := h.Employee.SetStatus(c.Request.Context(), actorOf(c), id, in)
 	if err != nil {
 		httpx.Fail(c, err)
 		return
@@ -146,16 +144,55 @@ func (h *Handler) status(c *gin.Context) {
 	c.JSON(http.StatusOK, out)
 }
 
-func (h *Handler) resetPassword(c *gin.Context) {
+func (h *Handlers) resetPassword(c *gin.Context) {
 	id, ok := idParam(c)
 	if !ok {
 		return
 	}
-	out, err := h.Svc.ResetPassword(c.Request.Context(), middleware.PrincipalFrom(c), id)
+	out, err := h.Employee.ResetPassword(c.Request.Context(), actorOf(c), id)
 	if err != nil {
 		httpx.Fail(c, err)
 		return
 	}
 	c.Header("Cache-Control", "no-store")
 	c.JSON(http.StatusOK, out)
+}
+
+func (h *Handlers) bulkImport(c *gin.Context) {
+	mode := c.DefaultQuery("mode", "preview")
+	if mode != "preview" && mode != "commit" {
+		httpx.Fail(c, httpx.Validation(map[string]string{"mode": "use preview or commit"}))
+		return
+	}
+	c.Request.Body = http.MaxBytesReader(c.Writer, c.Request.Body, employee.BulkMaxBytes+4096)
+	fh, err := c.FormFile("file")
+	if err != nil {
+		httpx.Fail(c, httpx.Validation(map[string]string{"file": "attach a CSV file in the 'file' field"}))
+		return
+	}
+	f, err := fh.Open()
+	if err != nil {
+		httpx.Fail(c, httpx.Validation(map[string]string{"file": "unreadable"}))
+		return
+	}
+	defer f.Close()
+	out, err := h.Employee.BulkImport(c.Request.Context(), actorOf(c), mode, f)
+	if err != nil {
+		httpx.Fail(c, err)
+		return
+	}
+	if mode == "commit" {
+		c.Header("Cache-Control", "no-store")
+	}
+	c.JSON(http.StatusOK, out)
+}
+
+// bulkTemplate serves the downloadable CSV header with one example row.
+func (h *Handlers) bulkTemplate(c *gin.Context) {
+	c.Header("Content-Type", "text/csv; charset=utf-8")
+	c.Header("Content-Disposition", `attachment; filename="employee-import-template.csv"`)
+	w := csv.NewWriter(c.Writer)
+	_ = w.Write(employee.BulkColumns)
+	_ = w.Write(employee.BulkTemplateRow)
+	w.Flush()
 }

@@ -6,6 +6,7 @@ import (
 	"os"
 
 	"github.com/SandeepHemba/HRMS/services/hrms-workforce/app"
+	"github.com/SandeepHemba/HRMS/services/hrms-workforce/internal/config"
 	"github.com/SandeepHemba/HRMS/shared/boot"
 	"github.com/SandeepHemba/HRMS/shared/server"
 )
@@ -26,6 +27,9 @@ func run() error {
 		return err
 	}
 	defer release()
+	if _, err := config.Load(in.Cfg); err != nil {
+		return err
+	}
 	h, err := app.New(app.Deps{Cfg: in.Cfg, Log: in.Log, PG: in.PG, Redis: in.Redis})
 	if err != nil {
 		return err

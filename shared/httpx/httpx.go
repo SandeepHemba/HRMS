@@ -13,6 +13,8 @@ import (
 	"github.com/gin-gonic/gin/binding"
 	"github.com/go-playground/validator/v10"
 	"github.com/jackc/pgx/v5/pgconn"
+
+	"github.com/SandeepHemba/HRMS/shared/domerr"
 )
 
 func init() {
@@ -91,13 +93,44 @@ type body struct {
 	RequestID string            `json:"request_id,omitempty"`
 }
 
+// Normalize converts any error (typed API error, domain error or unknown) into *Error.
+func Normalize(err error) *Error {
+	var he *Error
+	if errors.As(err, &he) {
+		return he
+	}
+	if de, ok := domerr.As(err); ok {
+		return FromDomain(de)
+	}
+	return Internal(err)
+}
+
+// FromDomain maps a domain error to the identical API error the httpx constructors produce.
+func FromDomain(de *domerr.Error) *Error {
+	switch de.Kind {
+	case domerr.KindValidation:
+		e := Validation(de.Details)
+		e.Cause = de.Cause
+		return e
+	case domerr.KindNotFound:
+		return withCause(NotFound(de.Message), de.Cause)
+	case domerr.KindConflict:
+		return withCause(Conflict(de.Message), de.Cause)
+	case domerr.KindForbidden:
+		return withCause(Forbidden(de.Message), de.Cause)
+	case domerr.KindBadRequest:
+		return withCause(BadRequest(de.Message), de.Cause)
+	default:
+		return Internal(de.Cause)
+	}
+}
+
+func withCause(e *Error, cause error) *Error { e.Cause = cause; return e }
+
 // Fail writes the error envelope. Unknown errors become 500 with no detail leaked;
 // the cause is logged with the request id.
 func Fail(c *gin.Context, err error) {
-	var he *Error
-	if !errors.As(err, &he) {
-		he = Internal(err)
-	}
+	he := Normalize(err)
 	rid := RequestID(c)
 	if he.Status >= 500 {
 		slog.ErrorContext(c.Request.Context(), "request failed", append([]any{"request_id", rid, "code", he.Code}, logAttrs(err)...)...)
