@@ -1,0 +1,78 @@
+package httptransport
+
+import (
+	"strconv"
+
+	"github.com/gin-gonic/gin"
+
+	"github.com/SandeepHemba/HRMS/services/hrms-payroll/internal/domain/payroll"
+	"github.com/SandeepHemba/HRMS/shared/middleware"
+)
+
+// runRoutes mounts the payroll run state machine DRAFT -> PROCESSED -> LOCKED -> PAID and
+// the arrears list.
+func (h *Handlers) runRoutes(rg *gin.RouterGroup, mw *middleware.Auth) {
+	a := rg.Group("/admin/payroll", mw.Authenticate(false))
+	process, lock := mw.Require("payroll.runs.process"), mw.Require("payroll.runs.lock")
+
+	a.POST("/runs/preview", process, func(c *gin.Context) {
+		var in payroll.RunInput
+		if bind(c, &in) {
+			lines, _ := strconv.ParseBool(c.Query("lines"))
+			v, err := h.Payroll.PreviewRun(c.Request.Context(), actorOf(c), in, lines)
+			respond(c, 200, v, err)
+		}
+	})
+	a.GET("/runs", process, func(c *gin.Context) {
+		v, err := h.Payroll.ListRuns(c.Request.Context(), actorOf(c))
+		respond(c, 200, gin.H{"items": v}, err)
+	})
+	a.POST("/runs", process, func(c *gin.Context) {
+		var in payroll.RunInput
+		if bind(c, &in) {
+			v, err := h.Payroll.CreateRun(c.Request.Context(), actorOf(c), in)
+			respond(c, 201, v, err)
+		}
+	})
+	a.GET("/runs/:id", process, func(c *gin.Context) {
+		if id, ok := pid(c, "id"); ok {
+			lines, _ := strconv.ParseBool(c.Query("lines"))
+			v, err := h.Payroll.GetRun(c.Request.Context(), actorOf(c), id, lines)
+			respond(c, 200, v, err)
+		}
+	})
+	a.GET("/runs/:id/items/:item", process, func(c *gin.Context) {
+		rid, ok := pid(c, "id")
+		if !ok {
+			return
+		}
+		iid, ok := pid(c, "item")
+		if !ok {
+			return
+		}
+		v, err := h.Payroll.GetItem(c.Request.Context(), actorOf(c), rid, iid)
+		respond(c, 200, v, err)
+	})
+	a.POST("/runs/:id/process", process, func(c *gin.Context) {
+		if id, ok := pid(c, "id"); ok {
+			v, err := h.Payroll.ProcessRun(c.Request.Context(), actorOf(c), id)
+			respond(c, 200, v, err)
+		}
+	})
+	a.POST("/runs/:id/lock", lock, func(c *gin.Context) {
+		if id, ok := pid(c, "id"); ok {
+			v, err := h.Payroll.LockRun(c.Request.Context(), actorOf(c), id)
+			respond(c, 200, v, err)
+		}
+	})
+	a.POST("/runs/:id/mark-paid", lock, func(c *gin.Context) {
+		if id, ok := pid(c, "id"); ok {
+			v, err := h.Payroll.MarkPaid(c.Request.Context(), actorOf(c), id)
+			respond(c, 200, v, err)
+		}
+	})
+	a.GET("/arrears", process, func(c *gin.Context) {
+		v, err := h.Payroll.ListArrears(c.Request.Context(), actorOf(c), c.Query("status"))
+		respond(c, 200, gin.H{"items": v}, err)
+	})
+}
