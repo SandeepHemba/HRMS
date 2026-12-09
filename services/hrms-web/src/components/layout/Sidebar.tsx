@@ -38,8 +38,11 @@ function Group({ item, collapsed, onNavigate }: { item: NavItem; collapsed: bool
 
 const FOCUSABLE = 'a[href],button:not([disabled]),[tabindex]:not([tabindex="-1"])'
 
-export function Sidebar({ items, collapsed, mobileOpen, hidden, onClose }: { items: NavItem[]; collapsed: boolean; mobileOpen: boolean; hidden: boolean; onClose: (restoreFocus?: boolean) => void }) {
+export function Sidebar({ items, collapsed: desktopCollapsed, desktop, mobileOpen, hidden, onClose }: { items: NavItem[]; collapsed: boolean; desktop: boolean; mobileOpen: boolean; hidden: boolean; onClose: (restoreFocus?: boolean) => void }) {
   const ref = useRef<HTMLElement>(null)
+  // The icon-only rail is a desktop (>= lg) feature. Below lg this is a slide-over drawer, which is always
+  // expanded so every item shows its icon and label, whatever the desktop collapse toggle was left at.
+  const collapsed = desktop && desktopCollapsed
   // When the drawer opens, move focus inside and keep Tab/Shift+Tab cycling within it.
   useEffect(() => {
     if (!mobileOpen) return
@@ -70,8 +73,8 @@ export function Sidebar({ items, collapsed, mobileOpen, hidden, onClose }: { ite
       <nav ref={ref} id="app-nav" aria-label="Main navigation" {...hide}
         className={cn(
           'fixed bottom-0 left-0 top-topbar z-40 overflow-y-auto bg-surface px-2 py-2 shadow-e2 transition-[width,transform,visibility] duration-200 ease-mui lg:z-20',
-          collapsed ? 'lg:w-sidebar-collapsed' : 'lg:w-sidebar',
-          'w-sidebar', mobileOpen ? 'translate-x-0' : 'invisible -translate-x-full lg:visible lg:translate-x-0',
+          'w-72 max-w-[85vw] lg:max-w-none',
+          collapsed ? 'lg:w-sidebar-collapsed' : 'lg:w-sidebar', mobileOpen ? 'translate-x-0' : 'invisible -translate-x-full lg:visible lg:translate-x-0',
         )}>
         <div className="space-y-0.5">
           {items.map((it) => it.children
