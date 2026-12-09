@@ -6,7 +6,7 @@ import (
 	"github.com/google/uuid"
 	"github.com/jackc/pgx/v5"
 
-	"github.com/SandeepHemba/HRMS/services/hrms-payroll/internal/engine"
+	"github.com/SandeepHemba/HRMS/services/hrms-payroll/internal/domain/engine"
 )
 
 const defaultFY = "2026-27"
