@@ -143,9 +143,9 @@ export function DataTable<T>({
                   return (
                     <th key={h.id} scope="col" style={{ width: h.column.columnDef.size && h.column.columnDef.size !== 150 ? h.column.columnDef.size : undefined }}
                       aria-sort={dir === 'asc' ? 'ascending' : dir === 'desc' ? 'descending' : undefined}
-                      className={cn('px-2.5 py-0 font-semibold', headBorder, h.column.columnDef.meta?.className)}>
+                      className={cn('whitespace-nowrap px-2.5 py-0 font-semibold', headBorder, h.column.columnDef.meta?.className)}>
                       {h.isPlaceholder ? null : canSort ? (
-                        <button type="button" onClick={h.column.getToggleSortingHandler()} className="flex w-full items-center gap-1 text-left font-semibold">
+                        <button type="button" onClick={h.column.getToggleSortingHandler()} className="flex w-full items-center gap-1 whitespace-nowrap text-left font-semibold">
                           {flexRender(h.column.columnDef.header, h.getContext())}
                           {dir === 'asc' ? <ArrowUp className="size-3.5" /> : dir === 'desc' ? <ArrowDown className="size-3.5" /> : <ChevronsUpDown className="size-3.5 opacity-50" />}
                         </button>
@@ -188,7 +188,8 @@ export function DataTable<T>({
                   {onAdd && !rowActions && <td className="border-r border-black/15" />}
                   {row.getVisibleCells().map((cell) => (
                     <td key={cell.id} className={cn('border-r border-black/15 px-2.5 last:border-r-0', cell.column.columnDef.meta?.className)}>
-                      {flexRender(cell.column.columnDef.cell, cell.getContext())}
+                      {/* natural width, wrapping only past 22rem: a narrow screen scrolls the table sideways instead of squashing columns */}
+                      <div className="w-max max-w-[22rem]">{flexRender(cell.column.columnDef.cell, cell.getContext())}</div>
                     </td>
                   ))}
                 </tr>))}
