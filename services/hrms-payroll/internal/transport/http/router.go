@@ -8,6 +8,7 @@ import (
 	"github.com/google/uuid"
 
 	"github.com/SandeepHemba/HRMS/services/hrms-payroll/internal/domain/finance"
+	"github.com/SandeepHemba/HRMS/services/hrms-payroll/internal/domain/insight"
 	"github.com/SandeepHemba/HRMS/services/hrms-payroll/internal/domain/payroll"
 	"github.com/SandeepHemba/HRMS/shared/domain"
 	"github.com/SandeepHemba/HRMS/shared/domerr"
@@ -19,12 +20,14 @@ import (
 type Handlers struct {
 	Payroll *payroll.Service
 	Finance *finance.Service
+	Insight *insight.Service
 }
 
 // Register mounts every payroll route under rg (normally /api/v1).
 func (h *Handlers) Register(rg *gin.RouterGroup, mw *middleware.Auth) {
 	h.registerPayroll(rg, mw)
 	h.registerFinance(rg, mw)
+	h.insightRoutes(rg, mw)
 }
 
 // registerPayroll mounts setup, fixation, runs, payslips and statutory exports.

@@ -1,4 +1,4 @@
-package insight
+package httptransport
 
 import (
 	"github.com/gin-gonic/gin"
@@ -7,13 +7,11 @@ import (
 	"github.com/SandeepHemba/HRMS/shared/middleware"
 )
 
-type Handler struct{ Svc *Service }
-
-// Routes registers the dashboard summary and the global search for any signed-in company user.
-func (h *Handler) Routes(rg *gin.RouterGroup, mw *middleware.Auth) {
+// insightRoutes mounts the dashboard summary and the global search for any signed-in company user.
+func (h *Handlers) insightRoutes(rg *gin.RouterGroup, mw *middleware.Auth) {
 	g := rg.Group("", mw.Authenticate(false))
 	g.GET("/dashboard/summary", func(c *gin.Context) {
-		v, err := h.Svc.Summary(c.Request.Context(), middleware.PrincipalFrom(c))
+		v, err := h.Insight.Summary(c.Request.Context(), actorOf(c))
 		if err != nil {
 			httpx.Fail(c, err)
 			return
@@ -22,7 +20,7 @@ func (h *Handler) Routes(rg *gin.RouterGroup, mw *middleware.Auth) {
 		c.JSON(200, v)
 	})
 	g.GET("/search", func(c *gin.Context) {
-		v, err := h.Svc.Search(c.Request.Context(), middleware.PrincipalFrom(c), c.Query("q"))
+		v, err := h.Insight.Search(c.Request.Context(), actorOf(c), c.Query("q"))
 		if err != nil {
 			httpx.Fail(c, err)
 			return
