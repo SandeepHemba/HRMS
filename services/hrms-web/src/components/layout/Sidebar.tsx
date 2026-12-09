@@ -72,7 +72,7 @@ export function Sidebar({ items, collapsed: desktopCollapsed, desktop, mobileOpe
       {mobileOpen && <div className="fixed inset-0 top-topbar z-30 bg-black/40 lg:hidden" onClick={() => onClose()} aria-hidden />}
       <nav ref={ref} id="app-nav" aria-label="Main navigation" {...hide}
         className={cn(
-          'fixed bottom-0 left-0 top-topbar z-40 overflow-y-auto bg-surface px-2 py-2 shadow-e2 transition-[width,transform,visibility] duration-200 ease-mui lg:z-20',
+          'fixed bottom-[calc(56px+env(safe-area-inset-bottom))] left-0 top-topbar z-40 overflow-y-auto md:bottom-0 bg-surface px-2 py-2 shadow-e2 transition-[width,transform,visibility] duration-200 ease-mui lg:z-20',
           'w-72 max-w-[85vw] lg:max-w-none',
           collapsed ? 'lg:w-sidebar-collapsed' : 'lg:w-sidebar', mobileOpen ? 'translate-x-0' : 'invisible -translate-x-full lg:visible lg:translate-x-0',
         )}>

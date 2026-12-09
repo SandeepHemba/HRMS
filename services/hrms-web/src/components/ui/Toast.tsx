@@ -29,7 +29,7 @@ export function ToastProvider({ children }: { children: ReactNode }) {
   return (
     <Ctx.Provider value={api}>
       {children}
-      <div className="pointer-events-none fixed bottom-4 left-1/2 z-[1400] flex w-[min(92vw,420px)] -translate-x-1/2 flex-col gap-2" aria-live="polite">
+      <div className="pointer-events-none fixed bottom-[calc(5rem+env(safe-area-inset-bottom))] left-1/2 md:bottom-4 z-[1400] flex w-[min(92vw,420px)] -translate-x-1/2 flex-col gap-2" aria-live="polite">
         {items.map((t) => {
           const Icon = icons[t.kind]
           return (

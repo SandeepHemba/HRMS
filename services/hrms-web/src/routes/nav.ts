@@ -1,6 +1,6 @@
 import {
   Building2, CalendarCheck, CalendarDays, CalendarRange, ClipboardCheck, ClipboardList, Clock, FileCheck2, Fingerprint, LayoutDashboard,
-  MapPin, Network, Settings2, ShieldCheck, Timer, UserCog, UserRound, Users, Briefcase, Banknote, Calculator, Boxes, Shirt, Package, Receipt, Repeat, BarChart3, ReceiptText, Wallet, HandCoins, Plane, FileUp, FileSpreadsheet, History, Target, HeartPulse, Megaphone, LifeBuoy, FolderOpen, DoorOpen, type LucideIcon,
+  MapPin, Network, House, Settings2, ShieldCheck, Timer, UserCog, UserRound, Users, Briefcase, Banknote, Calculator, Boxes, Shirt, Package, Receipt, Repeat, BarChart3, ReceiptText, Wallet, HandCoins, Plane, FileUp, FileSpreadsheet, History, Target, HeartPulse, Megaphone, LifeBuoy, FolderOpen, DoorOpen, type LucideIcon,
 } from 'lucide-react'
 import type { Role } from '@/lib/api/types'
 
@@ -107,4 +107,38 @@ export const navFor = (role: Role): NavItem[] => NAV[role]
 
 export function flatten(items: NavItem[]): NavItem[] {
   return items.flatMap((i) => (i.children ? flatten(i.children) : [i]))
+}
+
+/** One pinned destination of the mobile bottom bar. `exact` tabs (Home) only match their own path, not every page beneath it. */
+export interface BottomTab { label: string; to: string; icon: LucideIcon; exact?: boolean }
+
+const selfTabs: BottomTab[] = [
+  { label: 'Attendance', to: '/employee/attendance', icon: Fingerprint },
+  { label: 'Leave', to: '/employee/leave', icon: CalendarDays },
+  { label: 'Payslips', to: '/employee/payslips', icon: ReceiptText },
+]
+
+const BOTTOM: Record<Role, BottomTab[]> = {
+  EMPLOYEE: [{ label: 'Home', to: '/employee', icon: House, exact: true }, ...selfTabs],
+  // Supervisors keep their own self-service pages one tap away; the team tools live under More.
+  SUPERVISOR: [{ label: 'Home', to: '/supervisor', icon: House, exact: true }, ...selfTabs],
+  COMPANY_ADMIN: [
+    { label: 'Home', to: '/admin', icon: House, exact: true },
+    { label: 'Employees', to: '/admin/employees', icon: Users },
+    { label: 'Attendance', to: '/admin/attendance', icon: ClipboardList },
+    { label: 'Payroll', to: '/admin/payroll/runs', icon: Banknote },
+  ],
+  // There is no platform audit page, so only real destinations are pinned.
+  PLATFORM_ADMIN: [
+    { label: 'Home', to: '/platform', icon: House, exact: true },
+    { label: 'Companies', to: '/platform/companies', icon: ShieldCheck },
+  ],
+}
+
+export const bottomTabsFor = (role: Role): BottomTab[] => BOTTOM[role]
+
+/** Payroll tab covers every /admin/payroll/* page, not just the runs list. */
+export const tabMatches = (tab: BottomTab, pathname: string): boolean => {
+  const base = tab.label === 'Payroll' ? '/admin/payroll' : tab.to
+  return pathname === base || (!tab.exact && pathname.startsWith(`${base}/`))
 }
