@@ -8,6 +8,7 @@ import (
 	"github.com/jackc/pgx/v5"
 	"github.com/jackc/pgx/v5/pgconn"
 
+	"github.com/SandeepHemba/HRMS/shared/domain"
 	"github.com/SandeepHemba/HRMS/shared/domerr"
 	"github.com/SandeepHemba/HRMS/shared/httpx"
 )
@@ -16,6 +17,7 @@ import (
 func TestMapDomainErrorMatchesMapError(t *testing.T) {
 	cases := []error{
 		pgx.ErrNoRows,
+		domain.ErrNoRows,
 		&pgconn.PgError{Code: CodeUniqueViolation, ConstraintName: "uq_x"},
 		&pgconn.PgError{Code: CodeFKViolation},
 		&pgconn.PgError{Code: CodeCheckViolation, ConstraintName: "ck_y"},

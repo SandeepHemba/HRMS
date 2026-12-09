@@ -6,6 +6,7 @@ import (
 	"github.com/jackc/pgx/v5"
 	"github.com/jackc/pgx/v5/pgconn"
 
+	"github.com/SandeepHemba/HRMS/shared/domain"
 	"github.com/SandeepHemba/HRMS/shared/domerr"
 	"github.com/SandeepHemba/HRMS/shared/httpx"
 )
@@ -23,7 +24,7 @@ func MapError(err error, what string) error {
 	if de, ok := domerr.As(err); ok {
 		return httpx.FromDomain(de)
 	}
-	if errors.Is(err, pgx.ErrNoRows) {
+	if errors.Is(err, pgx.ErrNoRows) || errors.Is(err, domain.ErrNoRows) {
 		return httpx.NotFound(what + " not found")
 	}
 	var pe *pgconn.PgError
@@ -54,7 +55,7 @@ func MapDomainError(err error, what string) error {
 	if errors.As(err, &he) {
 		return err
 	}
-	if errors.Is(err, pgx.ErrNoRows) {
+	if errors.Is(err, pgx.ErrNoRows) || errors.Is(err, domain.ErrNoRows) {
 		return domerr.NotFound(what + " not found")
 	}
 	var pe *pgconn.PgError

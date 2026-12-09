@@ -3,8 +3,6 @@ package leave
 import (
 	"errors"
 	"time"
-
-	"github.com/SandeepHemba/HRMS/shared/db"
 )
 
 // DayPlan is the outcome of counting a leave range.
@@ -31,8 +29,8 @@ func isOff(d time.Time, weeklyOff []int16) bool {
 // CountDays charges leave for [from, to] (dates are UTC midnights). Public holidays
 // are never charged. Weekly offs are charged only for types with the sandwich rule
 // (countOffs) and only when they fall between two working days of the range.
-func CountDays(from, to time.Time, half db.LeaveHalf, weeklyOff []int16, holidays map[time.Time]bool, countOffs bool) (DayPlan, error) {
-	if half != db.LeaveHalfNONE {
+func CountDays(from, to time.Time, half string, weeklyOff []int16, holidays map[time.Time]bool, countOffs bool) (DayPlan, error) {
+	if half != HalfNone {
 		if holidays[from] || isOff(from, weeklyOff) {
 			return DayPlan{}, errHalfNotWorking
 		}
