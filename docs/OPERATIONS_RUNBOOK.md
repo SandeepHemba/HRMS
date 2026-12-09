@@ -30,6 +30,25 @@ hrms-identity   hrms-workforce  hrms-time  hrms-payroll  hrms-operations      hr
 - Events: services write to a transactional outbox; `hrms-platform` relays to NATS and runs notification consumers and housekeeping.
 - Money is integer paise end to end. Files (documents, receipts, payslips, F&F PDFs) are in MinIO and served through short-lived presigned URLs.
 
+### Service code layout (all seven Go services)
+
+Every service follows the same clean / hexagonal vertical layout, so an engineer who has debugged one can debug any of them (rationale: `DECISIONS.md` A10).
+
+```
+services/<svc>/
+  cmd/server/main.go            entrypoint: boot, config.Load, app.New, serve
+  app/app.go                    public facade (used by tests/e2e)
+  internal/app/                 composition root (wires repositories, domain, handlers)
+  internal/config/              typed startup config, validated before the service listens
+  internal/domain/<context>/    business rules, no SQL / pgx / Gin
+  internal/repository/postgres/ all SQL, run inside tenant (RLS) transactions
+  internal/transport/http/      Gin routers and handlers
+```
+
+Where to look: a wrong HTTP status or payload -> `transport/http`; a business rule (state machine, limits, eligibility) -> `domain/<context>`; a data or RLS problem -> `repository/postgres` (and the migration under `migrations/`). `hrms-payroll` adds `domain/engine` (pure salary and tax maths) and `internal/render` (PDF).
+
+**Startup validation.** Each service validates its configuration before it listens and exits non-zero with every problem listed at once (for `hrms-payroll`: database URL, Redis address, JWT secret of at least 32 characters, NATS URL and stream, a 32-byte `FIELD_ENCRYPTION_KEY` (required in production), MinIO endpoint, credentials and bucket, presign TTL up to 7 days). A container that restarts in a loop right after a config change is almost always this check: read `docker logs <container>` for the list.
+
 ### Port map
 
 | Service | Container port | Published (dev) | Published (prod) |

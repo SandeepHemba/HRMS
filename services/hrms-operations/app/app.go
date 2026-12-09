@@ -1,49 +1,17 @@
-// Package app assembles hrms-operations: uniform and inventory, plus the people modules
-// (performance, insurance, announcements, HR tickets, employee documents).
+// Package app is the public face of hrms-operations: a thin facade over the internal
+// assembly, kept so the end-to-end tests and the server entrypoint depend on a small,
+// stable surface while the layers behind it evolve.
 package app
 
 import (
-	"context"
-	"log/slog"
-	"net/http"
-	"time"
-
-	"github.com/SandeepHemba/HRMS/services/hrms-operations/internal/inventory"
-	"github.com/SandeepHemba/HRMS/services/hrms-operations/internal/people"
-	"github.com/SandeepHemba/HRMS/shared/config"
-	"github.com/SandeepHemba/HRMS/shared/middleware"
-	"github.com/SandeepHemba/HRMS/shared/platform/postgres"
-	"github.com/SandeepHemba/HRMS/shared/platform/redis"
-	"github.com/SandeepHemba/HRMS/shared/server"
-	"github.com/SandeepHemba/HRMS/shared/token"
+	"github.com/SandeepHemba/HRMS/services/hrms-operations/internal/app"
 )
 
-type Deps struct {
-	Cfg    *config.Config
-	Log    *slog.Logger
-	PG     *postgres.DB
-	Redis  *redis.Client
-	Store  people.ObjectStore
-	Now    func() time.Time
-	Probes map[string]func(context.Context) bool
-}
+// Deps are the process-level dependencies of the service.
+type Deps = app.Deps
 
-type App struct {
-	Handler   http.Handler
-	Inventory *inventory.Service
-	People    *people.Service
-}
+// App is the assembled service (HTTP handler plus its domain services).
+type App = app.App
 
-func New(d Deps) (*App, error) {
-	tokens := token.NewManager(d.Cfg.Auth.JWTSecret, d.Cfg.Auth.JWTIssuer, d.Cfg.Auth.AccessTTL)
-	r, err := server.NewEngine(server.Deps{Cfg: d.Cfg, Log: d.Log, PG: d.PG, Redis: d.Redis, Probes: d.Probes})
-	if err != nil {
-		return nil, err
-	}
-	svc := &inventory.Service{DB: d.PG, Now: d.Now}
-	mw := &middleware.Auth{Tokens: tokens, Redis: d.Redis, DB: d.PG}
-	(&inventory.Handler{Svc: svc}).Routes(r.Group("/api/v1"), mw)
-	psvc := &people.Service{DB: d.PG, Now: d.Now, Store: d.Store}
-	(&people.Handler{Svc: psvc}).Routes(r.Group("/api/v1"), mw)
-	return &App{Handler: r, Inventory: svc, People: psvc}, nil
-}
+// New assembles hrms-operations.
+func New(d Deps) (*App, error) { return app.New(d) }

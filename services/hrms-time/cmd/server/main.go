@@ -7,6 +7,7 @@ import (
 	"os"
 
 	"github.com/SandeepHemba/HRMS/services/hrms-time/app"
+	"github.com/SandeepHemba/HRMS/services/hrms-time/internal/config"
 	"github.com/SandeepHemba/HRMS/shared/boot"
 	"github.com/SandeepHemba/HRMS/shared/server"
 )
@@ -27,6 +28,9 @@ func run() error {
 		return err
 	}
 	defer release()
+	if _, err := config.Load(in.Cfg); err != nil {
+		return err
+	}
 	a, err := app.New(app.Deps{Cfg: in.Cfg, Log: in.Log, PG: in.PG, Redis: in.Redis,
 		Probes: map[string]func(context.Context) bool{"nats": func(context.Context) bool { return in.NATS.Healthy() }}})
 	if err != nil {

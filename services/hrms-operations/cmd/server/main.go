@@ -1,4 +1,4 @@
-// Command server runs hrms-operations.
+// Command server runs hrms-operations (uniform and inventory plus the people modules).
 package main
 
 import (
@@ -7,6 +7,7 @@ import (
 	"os"
 
 	"github.com/SandeepHemba/HRMS/services/hrms-operations/app"
+	"github.com/SandeepHemba/HRMS/services/hrms-operations/internal/config"
 	"github.com/SandeepHemba/HRMS/shared/boot"
 	"github.com/SandeepHemba/HRMS/shared/platform/minio"
 	"github.com/SandeepHemba/HRMS/shared/server"
@@ -28,6 +29,9 @@ func run() error {
 		return err
 	}
 	defer release()
+	if _, err := config.Load(in.Cfg); err != nil {
+		return err
+	}
 	store, err := minio.New(in.Init, in.Cfg.MinIO)
 	if err != nil {
 		return err
