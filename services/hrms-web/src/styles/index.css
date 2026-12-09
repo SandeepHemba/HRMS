@@ -11,6 +11,26 @@
   :focus-visible { outline: 2px solid var(--primary); outline-offset: 2px; }
 }
 
+@layer base {
+  /* Autofill: keep the browser's yellow/blue fill from covering the field, keep our text colour, and
+     emit a no-op animation so Input can detect autofill from JS (Chrome reports autofilled fields as empty). */
+  input:-webkit-autofill,
+  input:-webkit-autofill:hover,
+  input:-webkit-autofill:focus,
+  textarea:-webkit-autofill,
+  select:-webkit-autofill {
+    -webkit-box-shadow: 0 0 0 1000px var(--field-bg) inset;
+    -webkit-text-fill-color: var(--text);
+    caret-color: var(--text);
+    transition: background-color 9999s ease-out 0s;
+    animation-name: hrms-autofill-start;
+    animation-duration: 1ms;
+  }
+  input:not(:-webkit-autofill) { animation-name: hrms-autofill-end; animation-duration: 1ms; }
+  @keyframes hrms-autofill-start { from { opacity: 1; } to { opacity: 1; } }
+  @keyframes hrms-autofill-end { from { opacity: 1; } to { opacity: 1; } }
+}
+
 @layer components {
   .skeleton { @apply rounded bg-[length:800px_100%] animate-shimmer;
     background-image: linear-gradient(90deg, #ececec 0%, #f6f6f6 40%, #ececec 80%); }
