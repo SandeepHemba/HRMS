@@ -3,6 +3,7 @@ import { Outlet, useLocation } from 'react-router-dom'
 import { useAuth } from '@/lib/auth/AuthContext'
 import { cn } from '@/lib/cn'
 import { navFor } from '@/routes/nav'
+import { BottomNav } from './BottomNav'
 import { Sidebar } from './Sidebar'
 import { Topbar } from './Topbar'
 
@@ -36,11 +37,13 @@ export function AppShell() {
     <div className="min-h-screen bg-page">
       <a href="#main" className="sr-only focus:not-sr-only focus:fixed focus:left-2 focus:top-2 focus:z-[2000] focus:rounded focus:bg-white focus:px-3 focus:py-2">Skip to content</a>
       <Topbar onMenu={toggle} items={items} menuRef={menuRef} drawerOpen={mobile} />
-      <Sidebar items={items} collapsed={collapsed} mobileOpen={mobile} hidden={!desktop && !mobile} onClose={closeDrawer} />
+      <Sidebar items={items} collapsed={collapsed} desktop={desktop} mobileOpen={mobile} hidden={!desktop && !mobile} onClose={closeDrawer} />
       <div className={cn('flex min-h-screen flex-col pt-topbar transition-[padding] duration-200 ease-mui', collapsed ? 'lg:pl-sidebar-collapsed' : 'lg:pl-sidebar')}>
-        <main id="main" className="flex-1 p-3 sm:p-4"><Outlet /></main>
-        <footer className="py-3 text-center text-small text-ink-muted">© {new Date().getFullYear()} company. All rights reserved.</footer>
+        {/* pb-24 keeps the last row of any page clear of the fixed bottom bar on phones */}
+        <main id="main" className="flex-1 p-3 pb-24 sm:p-4 sm:pb-24 md:pb-6"><Outlet /></main>
+        <footer className="mb-[calc(56px+env(safe-area-inset-bottom))] py-3 text-center text-small text-ink-muted md:mb-0">© {new Date().getFullYear()} company. All rights reserved.</footer>
       </div>
+      <BottomNav role={user.role} drawerOpen={mobile} onMore={() => setMobile((m) => !m)} />
     </div>
   )
 }

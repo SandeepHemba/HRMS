@@ -21,13 +21,13 @@ export function Modal({ open, onClose, title, children, footer, size = 'md', dis
   const tid = useId()
   return (
     <Overlay open={open} onClose={onClose} align="center" labelledBy={tid} dismissible={dismissible}>
-      <div className={cn('flex max-h-[90vh] animate-pop-in flex-col rounded bg-surface shadow-e16', widths[size])}>
-        <div className="flex items-start justify-between px-6 pb-2 pt-5">
+      <div className={cn('flex max-h-[90dvh] animate-pop-in flex-col rounded bg-surface shadow-e16', widths[size])}>
+        <div className="flex items-start justify-between px-4 pb-2 pt-4 sm:px-6 sm:pt-5">
           <h2 id={tid} className="text-h6">{title}</h2>
           {dismissible && <button type="button" aria-label="Close" onClick={onClose} className="-mr-2 -mt-1 rounded-full p-2 text-ink-icon hover:bg-black/5"><X className="size-5" /></button>}
         </div>
-        <div className="overflow-y-auto px-6 py-3">{children}</div>
-        {footer && <div className="flex justify-end gap-2 px-6 pb-4 pt-3">{footer}</div>}
+        <div className="overflow-y-auto px-4 py-3 sm:px-6">{children}</div>
+        {footer && <div className="flex justify-end gap-2 px-4 pb-4 pt-3 sm:px-6">{footer}</div>}
       </div>
     </Overlay>
   )
