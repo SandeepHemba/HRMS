@@ -236,8 +236,10 @@ func TestRetroAttendanceFoundation(t *testing.T) {
 		}
 		return string(b)
 	}
-	if _, err := p.env.Owner.Exec(ctx, read("000004_retro_attendance.down.sql")); err != nil {
-		t.Fatalf("down: %v", err)
+	for _, f := range []string{"000006_retro_disbursement.down.sql", "000005_retro_pricing.down.sql", "000004_retro_attendance.down.sql"} { // newest first, as the migrator does
+		if _, err := p.env.Owner.Exec(ctx, read(f)); err != nil {
+			t.Fatalf("down %s: %v", f, err)
+		}
 	}
 	var objs int
 	_ = p.env.Owner.QueryRow(ctx, `SELECT count(*) FROM information_schema.tables WHERE table_name IN ('payroll_retro_adjustments','payroll_retro_adjustment_days','payroll_payment_records')`).Scan(&objs)
@@ -248,8 +250,10 @@ func TestRetroAttendanceFoundation(t *testing.T) {
 	if n, _ := arrears(e3); n != 1 {
 		t.Fatalf("after down the original trigger is back: %d arrears", n)
 	}
-	if _, err := p.env.Owner.Exec(ctx, read("000004_retro_attendance.up.sql")); err != nil {
-		t.Fatalf("up again: %v", err)
+	for _, f := range []string{"000004_retro_attendance.up.sql", "000005_retro_pricing.up.sql", "000006_retro_disbursement.up.sql"} {
+		if _, err := p.env.Owner.Exec(ctx, read(f)); err != nil {
+			t.Fatalf("up again %s: %v", f, err)
+		}
 	}
 	manual(e3, "2026-03-26", "PRESENT", "SUPERVISOR_ENTRY")
 	if got := state(e3); got != (adj{1, "PENDING", 1, 1}) {

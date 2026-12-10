@@ -26,7 +26,11 @@ type datedStructure struct {
 }
 
 func (f *retroFake) RetroForUpdate(context.Context, uuid.UUID) (RetroRecord, error) {
-	return f.rec, nil
+	r := f.rec
+	if f.saved != nil {
+		r.Gross, r.Statutory, r.TDS, r.Net = f.saved.Gross, f.saved.Statutory, f.saved.TDS, f.saved.Net
+	}
+	return r, nil
 }
 func (f *retroFake) RetroSource(context.Context, uuid.UUID, uuid.UUID) (RetroSource, error) {
 	return f.src, nil

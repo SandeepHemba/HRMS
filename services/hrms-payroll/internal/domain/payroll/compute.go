@@ -6,6 +6,7 @@ import (
 	"errors"
 	"fmt"
 	"math"
+	"strconv"
 	"time"
 
 	"github.com/google/uuid"
@@ -191,6 +192,17 @@ func (s *Service) compute(ctx context.Context, tx Tx, month, year int, reserve *
 	for _, a := range arrRows {
 		arrBy[a.Emp] = append(arrBy[a.Emp], a)
 	}
+	// missed-attendance pay queued for the next regular run: only adjustments of an earlier month, priced when queued
+	retroBy := map[uuid.UUID][]RetroApply{}
+	retroRows, err := tx.QueuedRetro(ctx, reserve)
+	if err != nil {
+		return nil, err
+	}
+	for _, r := range retroRows {
+		if r.SourceYear*12+r.SourceMonth < year*12+month {
+			retroBy[r.Emp] = append(retroBy[r.Emp], r)
+		}
+	}
 
 	// Uniform recoveries (owned by hrms-operations): pending balances, FIFO per employee.
 	recBy := map[uuid.UUID][]Balance{}
@@ -342,6 +354,9 @@ func (s *Service) compute(ctx context.Context, tx Tx, month, year int, reserve *
 		for _, r := range loanBy[e.ID] {
 			in.Loan += r.Balance
 		}
+		for _, r := range retroBy[e.ID] {
+			in.Retro = append(in.Retro, engine.RetroPay{Label: time.Month(r.SourceMonth).String()[:3] + " " + strconv.Itoa(r.SourceYear), Gross: r.Gross, Statutory: r.Statutory})
+		}
 		if net >= 0 {
 			in.ArrearsPaise = net
 		} else {
@@ -373,6 +388,11 @@ func (s *Service) compute(ctx context.Context, tx Tx, month, year int, reserve *
 			continue
 		}
 		if reserve != nil {
+			for _, r := range retroBy[e.ID] {
+				if err := tx.ReserveRetro(ctx, r.ID, *reserve); err != nil {
+					return nil, err
+				}
+			}
 			// The engine caps the deduction at what is left of the pay; reserve only that much, oldest first.
 			var left int64
 			for _, l := range res.Lines {
@@ -412,6 +432,9 @@ func (s *Service) compute(ctx context.Context, tx Tx, month, year int, reserve *
 			if h, ok := headBy[l.Code]; ok {
 				name = h.Name
 			}
+			if l.Name != "" {
+				name = l.Name
+			}
 			if name == "" {
 				name = l.Code
 			}
@@ -437,6 +460,13 @@ func (s *Service) compute(ctx context.Context, tx Tx, month, year int, reserve *
 			"epf":       map[string]int64{"ee": res.EPF.EE, "er": res.EPF.ER, "eps": res.EPF.EPS, "epf_er": res.EPF.EPFER, "admin": res.EPF.Admin, "edli": res.EPF.EDLI, "wage": res.EPF.Wage},
 			"tds":       map[string]int64{"projected_gross_paise": res.TDS.ProjectedGross, "taxable_paise": res.TDS.Taxable, "annual_tax_paise": res.TDS.AnnualTax},
 			"pay_month": month, "pay_year": year, "email": e.Email,
+		}
+		if len(retroBy[e.ID]) > 0 {
+			ids := make([]uuid.UUID, 0, len(retroBy[e.ID]))
+			for _, r := range retroBy[e.ID] {
+				ids = append(ids, r.ID)
+			}
+			it.Snapshot["retro_adjustment_ids"] = ids
 		}
 		out.Items = append(out.Items, it)
 	}

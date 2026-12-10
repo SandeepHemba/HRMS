@@ -196,3 +196,70 @@ func TestRetroIsPathIndependent(t *testing.T) {
 		t.Errorf("combined %d vs separate %d differ by more than rounding", together, apart)
 	}
 }
+
+func TestComputeCarriesMissedPayOnceAndOutsideTheStatutoryWages(t *testing.T) {
+	base := baseInput()
+	base.Settings.DaysBasis = Fixed30
+	without, _ := Compute(base)
+	with := base
+	with.Retro = []RetroPay{{Label: "Oct 2026", Gross: Rupees(1667), Statutory: Rupees(20)}, {Label: "Nov 2026", Gross: Rupees(1000)}}
+	r, err := Compute(with)
+	if err != nil {
+		t.Fatal(err)
+	}
+	var pay []Line
+	var stat Paise
+	for _, l := range r.Lines {
+		switch l.Code {
+		case "MISSED_ATT_PAY":
+			pay = append(pay, l)
+		case "MISSED_ATT_STAT":
+			stat = l.Amount
+		}
+	}
+	if len(pay) != 2 || pay[0].Name != "Missed Attendance Pay (Oct 2026)" || pay[1].Name != "Missed Attendance Pay (Nov 2026)" || pay[0].Amount != Rupees(1667) {
+		t.Fatalf("itemised lines: %+v", pay)
+	}
+	eq(t, "statutory line", stat, Rupees(20))
+	eq(t, "gross grows by the missed pay", r.Gross, without.Gross+Rupees(2667))
+	eq(t, "taxable grows by the missed pay", r.TaxableGross, without.TaxableGross+Rupees(2667))
+	eq(t, "pf wage untouched: its statutory effect was priced with the adjustment", r.PFWage, without.PFWage)
+	eq(t, "esi wage untouched", r.ESIWage, without.ESIWage)
+	eq(t, "net = gross - deductions", r.Net, r.Gross-r.Deductions)
+	eq(t, "net grows by pay less statutory", r.Net, without.Net+Rupees(2667)-Rupees(20))
+}
+
+func TestMissedPayIsTaxedOnceNotProjectedOverTheYear(t *testing.T) {
+	in := baseInput()
+	in.Settings.DaysBasis = Fixed30
+	in.Fixed = map[string]Paise{"BASIC": Rupees(150000), "SPL_ALLOW": Rupees(50000)}
+	in.YTDGross = Rupees(2000000)
+	in.Retro = []RetroPay{{Label: "Nov 2026", Gross: Rupees(10000)}}
+	r, _ := Compute(in)
+	plain := in
+	plain.Retro = nil
+	p, _ := Compute(plain)
+	eq(t, "projection grows by the amount once (not x remaining months)", r.TDS.ProjectedGross, p.TDS.ProjectedGross+Rupees(10000))
+	// and the month's own taxable income, which feeds next month's year-to-date, includes it
+	eq(t, "taxable gross includes it for the year-to-date", r.TaxableGross, p.TaxableGross+Rupees(10000))
+}
+
+func TestMissedAttendanceRecoveryAndRefund(t *testing.T) {
+	in := baseInput()
+	in.Settings.DaysBasis = Fixed30
+	in.Retro = []RetroPay{{Label: "Sep 2026", Gross: -Rupees(1667), Statutory: -Rupees(50)}}
+	r, _ := Compute(in)
+	var rec, ref Paise
+	for _, l := range r.Lines {
+		switch l.Code {
+		case "MISSED_ATT_REC":
+			rec = l.Amount
+		case "MISSED_ATT_STAT_REF":
+			ref = l.Amount
+		}
+	}
+	eq(t, "recovery is a deduction", rec, Rupees(1667))
+	eq(t, "statutory refund is an earning", ref, Rupees(50))
+	base, _ := Compute(func() EmployeeInput { b := in; b.Retro = nil; return b }())
+	eq(t, "net moves by recovery less refund", r.Net, base.Net-Rupees(1667)+Rupees(50))
+}

@@ -170,3 +170,15 @@ type fakeUoW struct{ tx Tx }
 func (u fakeUoW) Do(ctx context.Context, _ domain.Actor, _ string, fn func(context.Context, Tx) error) error {
 	return fn(ctx, u.tx)
 }
+
+// ---- missed-attendance disbursement (nothing queued unless a test says so) ----
+
+func (f *fakeTx) QueuedRetro(context.Context, *uuid.UUID) ([]RetroApply, error)  { return nil, nil }
+func (f *fakeTx) ReserveRetro(context.Context, uuid.UUID, uuid.UUID) error       { return nil }
+func (f *fakeTx) RetroIncluded(context.Context, uuid.UUID) ([]RetroApply, error) { return nil, nil }
+func (f *fakeTx) RecordRunPayments(context.Context, uuid.UUID, uuid.UUID, string, string, time.Time, string) (int, error) {
+	return 0, nil
+}
+func (f *fakeTx) SettleRetroForRun(context.Context, uuid.UUID, uuid.UUID) ([]RetroSettled, error) {
+	return nil, nil
+}

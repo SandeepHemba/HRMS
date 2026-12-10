@@ -24,6 +24,31 @@ type RetroRecord struct {
 	DaysDelta             float64 // payable days: + recovered, - to recover
 	SourceMonth           int
 	SourceYear            int
+	Gross, Statutory      *int64 // priced amounts; nil until priced
+	TDS, Net              *int64
+}
+
+// RetroApply is a queued adjustment a regular run pays with the month's salary.
+type RetroApply struct {
+	ID, Emp                 uuid.UUID
+	SourceMonth, SourceYear int
+	Gross, Statutory, Net   int64
+}
+
+// RetroSettled is an adjustment a regular run paid.
+type RetroSettled struct {
+	ID, Emp                 uuid.UUID
+	SourceMonth, SourceYear int
+	Gross, Net              int64
+}
+
+// RetroPayout is an off-cycle payment of one adjustment.
+type RetroPayout struct {
+	AdjustmentID, Employee uuid.UUID
+	Amount                 int64
+	Mode, Reference, Note  string
+	PaidOn                 time.Time
+	By                     uuid.UUID
 }
 
 // PaidItem is one employee's payslip of the source run, as it was paid.
