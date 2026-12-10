@@ -1066,6 +1066,29 @@ func (q *Queries) ListTeamDaily(ctx context.Context, arg ListTeamDailyParams) ([
 	return items, nil
 }
 
+const markAttDailyVerified = `-- name: MarkAttDailyVerified :exec
+UPDATE att_daily SET verified_by = $1, verified_at = now(), verification_note = $2
+WHERE employee_id = $3 AND business_date = $4
+`
+
+type MarkAttDailyVerifiedParams struct {
+	VerifiedBy       *uuid.UUID
+	VerificationNote *string
+	EmployeeID       uuid.UUID
+	BusinessDate     time.Time
+}
+
+// Records a supervisor's verification without touching status, times or source (a verified punch stays EMPLOYEE_PUNCH).
+func (q *Queries) MarkAttDailyVerified(ctx context.Context, arg MarkAttDailyVerifiedParams) error {
+	_, err := q.db.Exec(ctx, markAttDailyVerified,
+		arg.VerifiedBy,
+		arg.VerificationNote,
+		arg.EmployeeID,
+		arg.BusinessDate,
+	)
+	return err
+}
+
 const markReminderSent = `-- name: MarkReminderSent :exec
 UPDATE att_sessions SET reminder_sent_at = now() WHERE id = $1
 `
@@ -1089,7 +1112,14 @@ INSERT INTO att_daily (company_id, employee_id, business_date, status, first_in,
 VALUES ($1, $2, $3, $4, $5, $6, $7, $8)
 ON CONFLICT (employee_id, business_date) DO UPDATE SET
     status = EXCLUDED.status, first_in = EXCLUDED.first_in, last_out = EXCLUDED.last_out,
-    worked_min = EXCLUDED.worked_min, late_min = EXCLUDED.late_min, updated_at = now()
+    worked_min = EXCLUDED.worked_min, late_min = EXCLUDED.late_min, updated_at = now(),
+    -- a supervisor's verification of a punch day only stands while the day's data is unchanged
+    verified_by = CASE WHEN (att_daily.status, att_daily.first_in, att_daily.last_out, att_daily.worked_min)
+                            IS DISTINCT FROM (EXCLUDED.status, EXCLUDED.first_in, EXCLUDED.last_out, EXCLUDED.worked_min) THEN NULL ELSE att_daily.verified_by END,
+    verified_at = CASE WHEN (att_daily.status, att_daily.first_in, att_daily.last_out, att_daily.worked_min)
+                            IS DISTINCT FROM (EXCLUDED.status, EXCLUDED.first_in, EXCLUDED.last_out, EXCLUDED.worked_min) THEN NULL ELSE att_daily.verified_at END,
+    verification_note = CASE WHEN (att_daily.status, att_daily.first_in, att_daily.last_out, att_daily.worked_min)
+                            IS DISTINCT FROM (EXCLUDED.status, EXCLUDED.first_in, EXCLUDED.last_out, EXCLUDED.worked_min) THEN NULL ELSE att_daily.verification_note END
 WHERE att_daily.source = 'EMPLOYEE_PUNCH'
 `
 

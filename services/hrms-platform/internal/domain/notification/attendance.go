@@ -45,6 +45,15 @@ func (n *AttendanceNotifier) Handle(ctx context.Context, m Message) error {
 		if ev.Remarks != "" {
 			body += "\n\nRemarks: " + ev.Remarks
 		}
+	case events.SubjectAttVerified:
+		subject = "Your attendance for " + ev.BusinessDate + " was verified"
+		body = fmt.Sprintf("Your supervisor verified your attendance (%s) for %s.", lower(ev.Decision), ev.BusinessDate)
+		if ev.Reason != "" {
+			body += "\n\nNote: " + ev.Reason
+		}
+	case events.SubjectAttOverridden:
+		subject = "Your attendance for " + ev.BusinessDate + " was updated"
+		body = fmt.Sprintf("Your attendance for %s was recorded as %s by your supervisor.\n\nReason: %s", ev.BusinessDate, lower(ev.Decision), ev.Reason)
 	default:
 		return &PermanentError{Err: fmt.Errorf("unexpected subject %s", m.Subject)}
 	}

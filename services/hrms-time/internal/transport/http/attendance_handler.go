@@ -24,7 +24,40 @@ func (h *Handlers) registerAttendance(rg *gin.RouterGroup, mw *middleware.Auth) 
 	g.GET("/team", team, h.team)
 	g.GET("/auto-absent", team, h.autoAbsent)
 
+	// Tier 2: supervisors verify or enter the attendance of their direct reports.
+	verify := mw.Require("attendance.verify")
+	g.POST("/team/verify", verify, h.verifyDay)
+	g.PUT("/team/entry", verify, h.enterDay)
+
 	h.registerRegularizations(g, mw)
+}
+
+func (h *Handlers) verifyDay(c *gin.Context) {
+	var in attendance.VerifyInput
+	if err := httpx.Bind(c, &in); err != nil {
+		httpx.Fail(c, err)
+		return
+	}
+	out, err := h.Attendance.VerifyDay(c.Request.Context(), actorOf(c), in)
+	if err != nil {
+		httpx.Fail(c, err)
+		return
+	}
+	c.JSON(http.StatusOK, out)
+}
+
+func (h *Handlers) enterDay(c *gin.Context) {
+	var in attendance.EntryInput
+	if err := httpx.Bind(c, &in); err != nil {
+		httpx.Fail(c, err)
+		return
+	}
+	out, err := h.Attendance.EnterDay(c.Request.Context(), actorOf(c), in)
+	if err != nil {
+		httpx.Fail(c, err)
+		return
+	}
+	c.JSON(http.StatusOK, out)
 }
 
 func bindOptional(c *gin.Context) (attendance.CheckInput, bool) {

@@ -187,6 +187,10 @@ func (t *attTx) SaveManualDaily(ctx context.Context, m attendance.ManualDay, wor
 		VerifiedBy: &by, VerificationNote: &note, ClientReference: optStr(m.ClientReference)})
 }
 
+func (t *attTx) MarkVerified(ctx context.Context, employeeID uuid.UUID, date time.Time, by uuid.UUID, note string) error {
+	return t.q.MarkAttDailyVerified(ctx, db.MarkAttDailyVerifiedParams{VerifiedBy: &by, VerificationNote: optStr(note), EmployeeID: employeeID, BusinessDate: date})
+}
+
 func (t *attTx) InsertDailyHistory(ctx context.Context, h attendance.DailyHistoryEntry) error {
 	p := db.InsertAttDailyHistoryParams{CompanyID: h.CompanyID, EmployeeID: h.EmployeeID, BusinessDate: h.BusinessDate, Action: h.Action,
 		NewStatus: db.AttDayStatus(h.NewStatus), NewSource: db.AttSource(h.NewSource), OldFirstIn: h.OldFirstIn, OldLastOut: h.OldLastOut,

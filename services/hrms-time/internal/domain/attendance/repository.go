@@ -35,6 +35,8 @@ type Tx interface {
 	DailyOn(ctx context.Context, employeeID uuid.UUID, date time.Time) (DailyRecord, error)
 	// SaveManualDaily writes a verified manual day; unlike UpsertDaily it always replaces the row.
 	SaveManualDaily(ctx context.Context, m ManualDay, workedMin int) error
+	// MarkVerified records who verified a day and when, leaving status, times and source as they are.
+	MarkVerified(ctx context.Context, employeeID uuid.UUID, date time.Time, by uuid.UUID, note string) error
 	// InsertDailyHistory appends to the immutable override history.
 	InsertDailyHistory(ctx context.Context, h DailyHistoryEntry) error
 	DailyHistory(ctx context.Context, employeeID uuid.UUID, from, to time.Time) ([]DailyHistoryEntry, error)

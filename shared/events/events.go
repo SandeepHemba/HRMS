@@ -30,6 +30,8 @@ const (
 	SubjectAttAutoAbsent   = "hrms.attendance.auto_absent"
 	SubjectAttRegRequested = "hrms.attendance.reg_requested"
 	SubjectAttRegDecided   = "hrms.attendance.reg_decided"
+	SubjectAttVerified     = "hrms.attendance.verified"   // a supervisor verified a day
+	SubjectAttOverridden   = "hrms.attendance.overridden" // a supervisor, client file or admin added or changed a day
 	// AttendanceFilter selects every attendance event.
 	AttendanceFilter = "hrms.attendance.*"
 )
