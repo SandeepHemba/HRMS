@@ -14,6 +14,8 @@ import (
 // written through it commit with the change they describe.
 type Tx interface {
 	EmployeeByUser(ctx context.Context, userID uuid.UUID) (Employee, error)
+	// EmployeeByCode finds an employee of the tenant by employee code (case-insensitive).
+	EmployeeByCode(ctx context.Context, code string) (Employee, error)
 	EmployeeByID(ctx context.Context, id uuid.UUID) (Employee, error)
 	Company(ctx context.Context, id uuid.UUID) (Company, error)
 	Shift(ctx context.Context, id uuid.UUID) (Shift, error)

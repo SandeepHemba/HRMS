@@ -63,6 +63,11 @@ func (t *attTx) EmployeeByUser(ctx context.Context, userID uuid.UUID) (attendanc
 	return attEmployee(e), nr(err)
 }
 
+func (t *attTx) EmployeeByCode(ctx context.Context, code string) (attendance.Employee, error) {
+	e, err := t.q.GetEmployeeByCode(ctx, code)
+	return attEmployee(e), nr(err)
+}
+
 func (t *attTx) EmployeeByID(ctx context.Context, id uuid.UUID) (attendance.Employee, error) {
 	e, err := t.q.GetEmployeeByID(ctx, id)
 	return attEmployee(e), nr(err)

@@ -71,6 +71,9 @@ WHERE id = @id RETURNING *;
 -- name: GetEmployeeByID :one
 SELECT * FROM employees WHERE id = $1;
 
+-- name: GetEmployeeByCode :one
+SELECT * FROM employees WHERE upper(emp_code) = upper($1);
+
 -- name: EmployeeSupervisorUser :one
 -- The user account of an employee's supervisor (for notification fallback e-mail).
 SELECT su.email::text AS email, se.id AS supervisor_employee_id

@@ -109,6 +109,40 @@ func (q *Queries) EmployeeSupervisorUser(ctx context.Context, id uuid.UUID) (Emp
 	return i, err
 }
 
+const getEmployeeByCode = `-- name: GetEmployeeByCode :one
+SELECT id, company_id, user_id, emp_code, first_name, last_name, gender, dob, email, mobile, department_id, designation_id, location_id, shift_id, supervisor_id, doj, status, exit_date, exit_reason, created_by, created_at, updated_at FROM employees WHERE upper(emp_code) = upper($1)
+`
+
+func (q *Queries) GetEmployeeByCode(ctx context.Context, upper interface{}) (Employee, error) {
+	row := q.db.QueryRow(ctx, getEmployeeByCode, upper)
+	var i Employee
+	err := row.Scan(
+		&i.ID,
+		&i.CompanyID,
+		&i.UserID,
+		&i.EmpCode,
+		&i.FirstName,
+		&i.LastName,
+		&i.Gender,
+		&i.Dob,
+		&i.Email,
+		&i.Mobile,
+		&i.DepartmentID,
+		&i.DesignationID,
+		&i.LocationID,
+		&i.ShiftID,
+		&i.SupervisorID,
+		&i.Doj,
+		&i.Status,
+		&i.ExitDate,
+		&i.ExitReason,
+		&i.CreatedBy,
+		&i.CreatedAt,
+		&i.UpdatedAt,
+	)
+	return i, err
+}
+
 const getEmployeeByID = `-- name: GetEmployeeByID :one
 SELECT id, company_id, user_id, emp_code, first_name, last_name, gender, dob, email, mobile, department_id, designation_id, location_id, shift_id, supervisor_id, doj, status, exit_date, exit_reason, created_by, created_at, updated_at FROM employees WHERE id = $1
 `
