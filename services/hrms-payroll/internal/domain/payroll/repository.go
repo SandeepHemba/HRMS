@@ -20,6 +20,7 @@ type Tx interface {
 	PayslipTx
 	ExportTx
 	AnnualTx
+	RetroTx
 }
 
 // UnitOfWork runs fn in one tenant transaction for the actor and seeds the company's

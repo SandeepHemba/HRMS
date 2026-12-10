@@ -75,4 +75,26 @@ func (h *Handlers) runRoutes(rg *gin.RouterGroup, mw *middleware.Auth) {
 		v, err := h.Payroll.ListArrears(c.Request.Context(), actorOf(c), c.Query("status"))
 		respond(c, 200, gin.H{"items": v}, err)
 	})
+
+	// Missed salary recovered after payroll was settled (retroactive attendance adjustments).
+	a.GET("/retro-adjustments", process, func(c *gin.Context) {
+		v, err := h.Payroll.ListRetro(c.Request.Context(), actorOf(c), c.Query("status"))
+		respond(c, 200, gin.H{"items": v}, err)
+	})
+	a.POST("/retro-adjustments/reprice", process, func(c *gin.Context) {
+		n, err := h.Payroll.RepriceStaleRetro(c.Request.Context(), actorOf(c))
+		respond(c, 200, gin.H{"repriced": n}, err)
+	})
+	a.GET("/retro-adjustments/:id", process, func(c *gin.Context) {
+		if id, ok := pid(c, "id"); ok {
+			v, err := h.Payroll.GetRetro(c.Request.Context(), actorOf(c), id)
+			respond(c, 200, v, err)
+		}
+	})
+	a.POST("/retro-adjustments/:id/reprice", process, func(c *gin.Context) {
+		if id, ok := pid(c, "id"); ok {
+			v, err := h.Payroll.RepriceRetro(c.Request.Context(), actorOf(c), id)
+			respond(c, 200, v, err)
+		}
+	})
 }
