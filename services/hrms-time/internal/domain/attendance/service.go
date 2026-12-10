@@ -127,7 +127,17 @@ func loadShift(ctx context.Context, tx Tx, id *uuid.UUID) *Shift {
 	return &sh
 }
 
-// recompute rebuilds the daily row of one employee-day from its sessions.
+// manualSource hides the default source so punch-derived rows serialize exactly as before.
+func manualSource(s string) string {
+	if s == SourcePunch {
+		return ""
+	}
+	return s
+}
+
+// recompute rebuilds the daily row of one employee-day from its sessions. A day that a
+// supervisor, admin or client file has verified is never rewritten here: UpsertDaily only
+// replaces rows whose source is EMPLOYEE_PUNCH.
 func recompute(ctx context.Context, tx Tx, companyID, empID uuid.UUID, date time.Time, sh *Shift) error {
 	sum, err := tx.DaySummary(ctx, empID, date)
 	if err != nil {
@@ -396,6 +406,12 @@ type DayView struct {
 	LastOut      *time.Time `json:"last_out,omitempty"`
 	WorkedMin    int        `json:"worked_min"`
 	LateMin      int        `json:"late_min"`
+	// Additive provenance fields (omitted for punch-derived days, so existing clients are unaffected).
+	Source           string     `json:"source,omitempty"`
+	VerifiedBy       *uuid.UUID `json:"verified_by,omitempty"`
+	VerifiedAt       *time.Time `json:"verified_at,omitempty"`
+	VerificationNote string     `json:"verification_note,omitempty"`
+	ClientReference  string     `json:"client_reference,omitempty"`
 }
 
 // Range parses from/to (YYYY-MM-DD). Defaults: the last 31 days. Max span 93 days.
@@ -421,7 +437,8 @@ func Range(from, to string, now time.Time) (time.Time, time.Time, error) {
 
 func dayView(r DailyRecord) DayView {
 	return DayView{EmployeeID: r.EmployeeID, EmpCode: r.EmpCode, EmployeeName: r.EmployeeName, BusinessDate: r.BusinessDate.Format(DateLayout),
-		Status: r.Status, FirstIn: r.FirstIn, LastOut: r.LastOut, WorkedMin: r.WorkedMin, LateMin: r.LateMin}
+		Status: r.Status, FirstIn: r.FirstIn, LastOut: r.LastOut, WorkedMin: r.WorkedMin, LateMin: r.LateMin,
+		Source: manualSource(r.Source), VerifiedBy: r.VerifiedBy, VerifiedAt: r.VerifiedAt, VerificationNote: r.VerificationNote, ClientReference: r.ClientReference}
 }
 
 // MyDaily returns the caller's daily roll-up for a range.

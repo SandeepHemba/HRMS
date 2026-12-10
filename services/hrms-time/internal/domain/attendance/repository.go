@@ -31,6 +31,13 @@ type Tx interface {
 	DaySummary(ctx context.Context, employeeID uuid.UUID, date time.Time) (DaySummary, error)
 	CountLeaveSlots(ctx context.Context, employeeID uuid.UUID, date time.Time) (int, error)
 	UpsertDaily(ctx context.Context, d DailyRecord) error
+	// DailyOn returns the roll-up row of one employee-day (domain.ErrNoRows when there is none).
+	DailyOn(ctx context.Context, employeeID uuid.UUID, date time.Time) (DailyRecord, error)
+	// SaveManualDaily writes a verified manual day; unlike UpsertDaily it always replaces the row.
+	SaveManualDaily(ctx context.Context, m ManualDay, workedMin int) error
+	// InsertDailyHistory appends to the immutable override history.
+	InsertDailyHistory(ctx context.Context, h DailyHistoryEntry) error
+	DailyHistory(ctx context.Context, employeeID uuid.UUID, from, to time.Time) ([]DailyHistoryEntry, error)
 	DailyRange(ctx context.Context, employeeID uuid.UUID, from, to time.Time) ([]DailyRecord, error)
 	TeamDaily(ctx context.Context, f TeamFilter) ([]DailyRecord, error)
 	AutoAbsentLog(ctx context.Context, from, to time.Time, scopeSupervisor *uuid.UUID) ([]AutoAbsentEntry, error)

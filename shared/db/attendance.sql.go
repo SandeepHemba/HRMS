@@ -311,6 +311,38 @@ func (q *Queries) DecideRegularization(ctx context.Context, arg DecideRegulariza
 	return i, err
 }
 
+const getAttDaily = `-- name: GetAttDaily :one
+SELECT id, company_id, employee_id, business_date, status, first_in, last_out, worked_min, late_min, updated_at, source, verified_by, verified_at, verification_note, client_reference FROM att_daily WHERE employee_id = $1 AND business_date = $2
+`
+
+type GetAttDailyParams struct {
+	EmployeeID   uuid.UUID
+	BusinessDate time.Time
+}
+
+func (q *Queries) GetAttDaily(ctx context.Context, arg GetAttDailyParams) (AttDaily, error) {
+	row := q.db.QueryRow(ctx, getAttDaily, arg.EmployeeID, arg.BusinessDate)
+	var i AttDaily
+	err := row.Scan(
+		&i.ID,
+		&i.CompanyID,
+		&i.EmployeeID,
+		&i.BusinessDate,
+		&i.Status,
+		&i.FirstIn,
+		&i.LastOut,
+		&i.WorkedMin,
+		&i.LateMin,
+		&i.UpdatedAt,
+		&i.Source,
+		&i.VerifiedBy,
+		&i.VerifiedAt,
+		&i.VerificationNote,
+		&i.ClientReference,
+	)
+	return i, err
+}
+
 const getEmployeeNameCode = `-- name: GetEmployeeNameCode :one
 SELECT emp_code, trim(first_name || ' ' || last_name) AS full_name, email::text AS email, supervisor_id, shift_id
 FROM employees WHERE id = $1
@@ -430,6 +462,53 @@ func (q *Queries) GetRegularizationForUpdate(ctx context.Context, id uuid.UUID) 
 		&i.UpdatedAt,
 	)
 	return i, err
+}
+
+const insertAttDailyHistory = `-- name: InsertAttDailyHistory :exec
+INSERT INTO att_daily_history (company_id, employee_id, business_date, action, old_status, new_status, old_source, new_source,
+                               old_first_in, old_last_out, new_first_in, new_last_out, reason, client_reference, actor_id)
+VALUES ($1, $2, $3, $4, $5, $6, $7, $8,
+        $9, $10, $11, $12, $13,
+        $14, $15)
+`
+
+type InsertAttDailyHistoryParams struct {
+	CompanyID       uuid.UUID
+	EmployeeID      uuid.UUID
+	BusinessDate    time.Time
+	Action          string
+	OldStatus       *AttDayStatus
+	NewStatus       AttDayStatus
+	OldSource       *AttSource
+	NewSource       AttSource
+	OldFirstIn      *time.Time
+	OldLastOut      *time.Time
+	NewFirstIn      *time.Time
+	NewLastOut      *time.Time
+	Reason          string
+	ClientReference *string
+	ActorID         uuid.UUID
+}
+
+func (q *Queries) InsertAttDailyHistory(ctx context.Context, arg InsertAttDailyHistoryParams) error {
+	_, err := q.db.Exec(ctx, insertAttDailyHistory,
+		arg.CompanyID,
+		arg.EmployeeID,
+		arg.BusinessDate,
+		arg.Action,
+		arg.OldStatus,
+		arg.NewStatus,
+		arg.OldSource,
+		arg.NewSource,
+		arg.OldFirstIn,
+		arg.OldLastOut,
+		arg.NewFirstIn,
+		arg.NewLastOut,
+		arg.Reason,
+		arg.ClientReference,
+		arg.ActorID,
+	)
+	return err
 }
 
 const insertAttSession = `-- name: InsertAttSession :one
@@ -624,6 +703,55 @@ func (q *Queries) InsertRegularizedSession(ctx context.Context, arg InsertRegula
 	return i, err
 }
 
+const listAttDailyHistory = `-- name: ListAttDailyHistory :many
+SELECT id, company_id, employee_id, business_date, action, old_status, new_status, old_source, new_source, old_first_in, old_last_out, new_first_in, new_last_out, reason, client_reference, actor_id, created_at FROM att_daily_history WHERE employee_id = $1 AND business_date BETWEEN $2 AND $3
+ORDER BY business_date DESC, created_at DESC
+`
+
+type ListAttDailyHistoryParams struct {
+	EmployeeID uuid.UUID
+	FromDate   time.Time
+	ToDate     time.Time
+}
+
+func (q *Queries) ListAttDailyHistory(ctx context.Context, arg ListAttDailyHistoryParams) ([]AttDailyHistory, error) {
+	rows, err := q.db.Query(ctx, listAttDailyHistory, arg.EmployeeID, arg.FromDate, arg.ToDate)
+	if err != nil {
+		return nil, err
+	}
+	defer rows.Close()
+	items := []AttDailyHistory{}
+	for rows.Next() {
+		var i AttDailyHistory
+		if err := rows.Scan(
+			&i.ID,
+			&i.CompanyID,
+			&i.EmployeeID,
+			&i.BusinessDate,
+			&i.Action,
+			&i.OldStatus,
+			&i.NewStatus,
+			&i.OldSource,
+			&i.NewSource,
+			&i.OldFirstIn,
+			&i.OldLastOut,
+			&i.NewFirstIn,
+			&i.NewLastOut,
+			&i.Reason,
+			&i.ClientReference,
+			&i.ActorID,
+			&i.CreatedAt,
+		); err != nil {
+			return nil, err
+		}
+		items = append(items, i)
+	}
+	if err := rows.Err(); err != nil {
+		return nil, err
+	}
+	return items, nil
+}
+
 const listAutoAbsentLog = `-- name: ListAutoAbsentLog :many
 SELECT l.id, l.company_id, l.employee_id, l.session_id, l.business_date, l.check_in_at, l.deadline_at, l.marked_at, l.corrected_by, l.corrected_at, l.correction_reason, e.emp_code, trim(e.first_name || ' ' || e.last_name) AS employee_name
 FROM att_auto_absent_log l JOIN employees e ON e.id = l.employee_id
@@ -689,7 +817,8 @@ func (q *Queries) ListAutoAbsentLog(ctx context.Context, arg ListAutoAbsentLogPa
 }
 
 const listMyDaily = `-- name: ListMyDaily :many
-SELECT id, company_id, employee_id, business_date, status, first_in, last_out, worked_min, late_min, updated_at FROM att_daily WHERE employee_id = $1 AND business_date BETWEEN $2 AND $3
+
+SELECT id, company_id, employee_id, business_date, status, first_in, last_out, worked_min, late_min, updated_at, source, verified_by, verified_at, verification_note, client_reference FROM att_daily WHERE employee_id = $1 AND business_date BETWEEN $2 AND $3
 ORDER BY business_date DESC
 `
 
@@ -699,6 +828,7 @@ type ListMyDailyParams struct {
 	ToDate     time.Time
 }
 
+// a supervisor/admin/client-verified day is never rewritten from punches
 func (q *Queries) ListMyDaily(ctx context.Context, arg ListMyDailyParams) ([]AttDaily, error) {
 	rows, err := q.db.Query(ctx, listMyDaily, arg.EmployeeID, arg.FromDate, arg.ToDate)
 	if err != nil {
@@ -719,6 +849,11 @@ func (q *Queries) ListMyDaily(ctx context.Context, arg ListMyDailyParams) ([]Att
 			&i.WorkedMin,
 			&i.LateMin,
 			&i.UpdatedAt,
+			&i.Source,
+			&i.VerifiedBy,
+			&i.VerifiedAt,
+			&i.VerificationNote,
+			&i.ClientReference,
 		); err != nil {
 			return nil, err
 		}
@@ -853,7 +988,7 @@ func (q *Queries) ListRegularizations(ctx context.Context, arg ListRegularizatio
 }
 
 const listTeamDaily = `-- name: ListTeamDaily :many
-SELECT d.id, d.company_id, d.employee_id, d.business_date, d.status, d.first_in, d.last_out, d.worked_min, d.late_min, d.updated_at, e.emp_code, trim(e.first_name || ' ' || e.last_name) AS employee_name
+SELECT d.id, d.company_id, d.employee_id, d.business_date, d.status, d.first_in, d.last_out, d.worked_min, d.late_min, d.updated_at, d.source, d.verified_by, d.verified_at, d.verification_note, d.client_reference, e.emp_code, trim(e.first_name || ' ' || e.last_name) AS employee_name
 FROM att_daily d JOIN employees e ON e.id = d.employee_id
 WHERE d.business_date BETWEEN $1 AND $2
   AND ($3::uuid IS NULL OR e.supervisor_id = $3)
@@ -869,18 +1004,23 @@ type ListTeamDailyParams struct {
 }
 
 type ListTeamDailyRow struct {
-	ID           uuid.UUID
-	CompanyID    uuid.UUID
-	EmployeeID   uuid.UUID
-	BusinessDate time.Time
-	Status       AttDayStatus
-	FirstIn      *time.Time
-	LastOut      *time.Time
-	WorkedMin    int32
-	LateMin      int32
-	UpdatedAt    time.Time
-	EmpCode      string
-	EmployeeName string
+	ID               uuid.UUID
+	CompanyID        uuid.UUID
+	EmployeeID       uuid.UUID
+	BusinessDate     time.Time
+	Status           AttDayStatus
+	FirstIn          *time.Time
+	LastOut          *time.Time
+	WorkedMin        int32
+	LateMin          int32
+	UpdatedAt        time.Time
+	Source           AttSource
+	VerifiedBy       *uuid.UUID
+	VerifiedAt       *time.Time
+	VerificationNote *string
+	ClientReference  *string
+	EmpCode          string
+	EmployeeName     string
 }
 
 func (q *Queries) ListTeamDaily(ctx context.Context, arg ListTeamDailyParams) ([]ListTeamDailyRow, error) {
@@ -908,6 +1048,11 @@ func (q *Queries) ListTeamDaily(ctx context.Context, arg ListTeamDailyParams) ([
 			&i.WorkedMin,
 			&i.LateMin,
 			&i.UpdatedAt,
+			&i.Source,
+			&i.VerifiedBy,
+			&i.VerifiedAt,
+			&i.VerificationNote,
+			&i.ClientReference,
 			&i.EmpCode,
 			&i.EmployeeName,
 		); err != nil {
@@ -945,6 +1090,7 @@ VALUES ($1, $2, $3, $4, $5, $6, $7, $8)
 ON CONFLICT (employee_id, business_date) DO UPDATE SET
     status = EXCLUDED.status, first_in = EXCLUDED.first_in, last_out = EXCLUDED.last_out,
     worked_min = EXCLUDED.worked_min, late_min = EXCLUDED.late_min, updated_at = now()
+WHERE att_daily.source = 'EMPLOYEE_PUNCH'
 `
 
 type UpsertAttDailyParams struct {
@@ -968,6 +1114,50 @@ func (q *Queries) UpsertAttDaily(ctx context.Context, arg UpsertAttDailyParams) 
 		arg.LastOut,
 		arg.WorkedMin,
 		arg.LateMin,
+	)
+	return err
+}
+
+const upsertManualAttDaily = `-- name: UpsertManualAttDaily :exec
+INSERT INTO att_daily (company_id, employee_id, business_date, status, first_in, last_out, worked_min, late_min,
+                       source, verified_by, verified_at, verification_note, client_reference)
+VALUES ($1, $2, $3, $4, $5, $6, $7, 0,
+        $8, $9, now(), $10, $11)
+ON CONFLICT (employee_id, business_date) DO UPDATE SET
+    status = EXCLUDED.status, first_in = EXCLUDED.first_in, last_out = EXCLUDED.last_out,
+    worked_min = EXCLUDED.worked_min, late_min = 0, source = EXCLUDED.source, verified_by = EXCLUDED.verified_by,
+    verified_at = EXCLUDED.verified_at, verification_note = EXCLUDED.verification_note,
+    client_reference = EXCLUDED.client_reference, updated_at = now()
+`
+
+type UpsertManualAttDailyParams struct {
+	CompanyID        uuid.UUID
+	EmployeeID       uuid.UUID
+	BusinessDate     time.Time
+	Status           AttDayStatus
+	FirstIn          *time.Time
+	LastOut          *time.Time
+	WorkedMin        int32
+	Source           AttSource
+	VerifiedBy       *uuid.UUID
+	VerificationNote *string
+	ClientReference  *string
+}
+
+// Writes a supervisor / client / admin verified day. Unlike UpsertAttDaily it always wins.
+func (q *Queries) UpsertManualAttDaily(ctx context.Context, arg UpsertManualAttDailyParams) error {
+	_, err := q.db.Exec(ctx, upsertManualAttDaily,
+		arg.CompanyID,
+		arg.EmployeeID,
+		arg.BusinessDate,
+		arg.Status,
+		arg.FirstIn,
+		arg.LastOut,
+		arg.WorkedMin,
+		arg.Source,
+		arg.VerifiedBy,
+		arg.VerificationNote,
+		arg.ClientReference,
 	)
 	return err
 }
