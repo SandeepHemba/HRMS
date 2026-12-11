@@ -96,7 +96,7 @@ func (t *payrollTx) SaveRetroPricing(ctx context.Context, id uuid.UUID, p payrol
 const retroCols = `a.id, a.employee_id, e.emp_code, trim(e.first_name || ' ' || e.last_name), a.run_id, a.source_month, a.source_year, a.status,
 	a.payable_days_delta::float8, a.dates_count, a.original_net_paise, a.gross_paise, a.statutory_paise, a.tds_paise, a.net_paise, a.taxable_paise,
 	a.employer_cost_paise, a.pricing_json, a.priced_at, (a.status IN ('PENDING','VOID') AND (a.priced_at IS NULL OR a.priced_at < a.updated_at)),
-	a.last_verified_by, a.last_verified_at`
+	a.last_verified_by, a.last_verified_at, COALESCE(a.disbursement,''), a.applied_run_id, a.payment_record_id, a.paid_at`
 
 func (t *payrollTx) ListRetro(ctx context.Context, status string, id *uuid.UUID) ([]payroll.RetroView, error) {
 	rows, err := t.tx.Query(ctx, `SELECT `+retroCols+` FROM payroll_retro_adjustments a JOIN employees e ON e.id = a.employee_id
@@ -105,7 +105,7 @@ func (t *payrollTx) ListRetro(ctx context.Context, status string, id *uuid.UUID)
 	return collect(rows, err, func(r pgx.Row) (v payroll.RetroView, err error) {
 		var pj []byte
 		err = r.Scan(&v.ID, &v.EmployeeID, &v.EmpCode, &v.EmployeeName, &v.RunID, &v.SourceMonth, &v.SourceYear, &v.Status, &v.PayableDaysDelta, &v.DatesCount,
-			&v.OriginalNet, &v.Gross, &v.Statutory, &v.TDS, &v.Net, &v.Taxable, &v.EmployerCost, &pj, &v.PricedAt, &v.Stale, &v.LastVerifiedBy, &v.LastVerifiedAt)
+			&v.OriginalNet, &v.Gross, &v.Statutory, &v.TDS, &v.Net, &v.Taxable, &v.EmployerCost, &pj, &v.PricedAt, &v.Stale, &v.LastVerifiedBy, &v.LastVerifiedAt, &v.Disbursement, &v.AppliedRunID, &v.PaymentRecordID, &v.PaidAt)
 		v.Pricing = pj
 		return
 	})
@@ -113,10 +113,10 @@ func (t *payrollTx) ListRetro(ctx context.Context, status string, id *uuid.UUID)
 
 func (t *payrollTx) RetroDays(ctx context.Context, id uuid.UUID) ([]payroll.RetroDayView, error) {
 	rows, err := t.tx.Query(ctx, `SELECT to_char(business_date,'YYYY-MM-DD'), old_status, new_status, orig_lop::float8, new_lop::float8, payable_delta::float8, source,
-			verified_by, verified_at, COALESCE(verification_note,''), COALESCE(client_reference,'')
+			verified_by, COALESCE((SELECT u.full_name FROM users u WHERE u.id = verified_by),''), verified_at, COALESCE(verification_note,''), COALESCE(client_reference,'')
 		FROM payroll_retro_adjustment_days WHERE adjustment_id=$1 AND company_id=$2 ORDER BY business_date`, id, t.cid)
 	return collect(rows, err, func(r pgx.Row) (d payroll.RetroDayView, err error) {
-		err = r.Scan(&d.Date, &d.OldStatus, &d.NewStatus, &d.PaidLOP, &d.NowLOP, &d.PayableDelta, &d.Source, &d.VerifiedBy, &d.VerifiedAt, &d.Note, &d.ClientRef)
+		err = r.Scan(&d.Date, &d.OldStatus, &d.NewStatus, &d.PaidLOP, &d.NowLOP, &d.PayableDelta, &d.Source, &d.VerifiedBy, &d.VerifiedByName, &d.VerifiedAt, &d.Note, &d.ClientRef)
 		return
 	})
 }

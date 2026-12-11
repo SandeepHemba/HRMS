@@ -28,6 +28,9 @@ type PayslipData struct {
 	Gross, Deductions, Net             int64
 	YTDGross, YTDTDS                   int64
 	Lines                              []LineView
+	// Disbursement is set only when payments were recorded or missed attendance is part of this payslip;
+	// a payslip without either is drawn exactly as before.
+	Disbursement *Disbursement
 }
 
 func (d *PayslipData) fromSnapshot(s map[string]any) {
@@ -43,6 +46,7 @@ func (d *PayslipData) fromSnapshot(s map[string]any) {
 // as PDF. Implementations hold the layout; the domain only supplies the data.
 type Renderer interface {
 	Payslip(d PayslipData) ([]byte, error)
+	RetroReceipt(r RetroReceipt) ([]byte, error)
 	AnnualStatement(a AnnualStatement) ([]byte, error)
 }
 
@@ -60,6 +64,8 @@ type PayslipTx interface {
 	// PayslipFile returns the stored PDF key of a payslip of the employee, with the employee
 	// code and pay period; domain.ErrNoRows when there is none.
 	PayslipFile(ctx context.Context, itemID, emp uuid.UUID) (key, code string, month, year int, err error)
+	// PayslipSource returns one payslip of a run as it is rendered: the item, its period and the stored PDF key ("" before lock).
+	PayslipSource(ctx context.Context, runID, emp uuid.UUID) (LockItem, int, int, string, error)
 }
 
 func (s *Service) MyPayslips(ctx context.Context, a domain.Actor) (out []PayslipSummary, err error) {
@@ -83,7 +89,10 @@ func (s *Service) MyPayslip(ctx context.Context, a domain.Actor, itemID uuid.UUI
 		if out, err = tx.MyPayslip(ctx, itemID, eid); err != nil {
 			return err
 		}
-		out.Lines, err = tx.ItemLines(ctx, itemID)
+		if out.Lines, err = tx.ItemLines(ctx, itemID); err != nil {
+			return err
+		}
+		out.Payments, out.RetroAdjustments, err = disbursementOf(ctx, tx, itemID)
 		return err
 	})
 	return

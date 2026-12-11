@@ -243,8 +243,10 @@ func (s *Service) GetItem(ctx context.Context, a domain.Actor, runID, itemID uui
 		for _, it := range items {
 			if it.ID != nil && *it.ID == itemID {
 				out = it
-				out.Lines, err = tx.ItemLines(ctx, itemID)
-				return err
+				if out.Lines, err = tx.ItemLines(ctx, itemID); err != nil {
+					return err
+				}
+				return s.withDisbursement(ctx, tx, &out)
 			}
 		}
 		return domain.ErrNoRows
@@ -345,6 +347,9 @@ func (s *Service) LockRun(ctx context.Context, a domain.Actor, id uuid.UUID) (ou
 		}
 		for _, r := range recs {
 			if r.data.Lines, err = tx.ItemLines(ctx, r.ID); err != nil {
+				return err
+			}
+			if r.data.Disbursement, err = disbursementFor(ctx, tx, r.ID); err != nil {
 				return err
 			}
 			pdf, err := s.Render.Payslip(r.data)

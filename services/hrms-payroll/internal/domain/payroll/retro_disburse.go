@@ -245,6 +245,9 @@ func (s *Service) PayOffCycle(ctx context.Context, a domain.Actor, in OffCycleBa
 			if err != nil {
 				return err
 			}
+			if err := s.refreshPayslipPDF(ctx, tx, cid, rec.RunID, rec.EmployeeID); err != nil { // the source payslip now shows the payout
+				return err
+			}
 			if err := audit(ctx, tx, cid, "PAYROLL_RETRO_PAID_OFF_CYCLE", "payroll_retro_adjustments", id.String(), map[string]any{"status": RetroPending},
 				map[string]any{"status": RetroPaid, "payment_record_id": payID, "amount_paise": *rec.Net, "mode": in.PaymentMode, "reference": ref, "paid_on": in.PaidOn}, in.Note); err != nil {
 				return err
@@ -289,6 +292,10 @@ func (s *Service) recordRunPaid(ctx context.Context, tx Tx, cid uuid.UUID, a dom
 		return err
 	}
 	for _, r := range settled {
+		// the stored payslip now shows what was paid, how and when
+		if err := s.refreshPayslipPDF(ctx, tx, cid, run.ID, r.Emp); err != nil {
+			return err
+		}
 		rid := run.ID
 		if err := audit(ctx, tx, cid, "PAYROLL_RETRO_PAID_IN_RUN", "payroll_retro_adjustments", r.ID.String(), map[string]any{"status": RetroQueued},
 			map[string]any{"status": RetroPaid, "run_id": run.ID, "gross_paise": r.Gross}, ""); err != nil {

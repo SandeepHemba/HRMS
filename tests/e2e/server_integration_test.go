@@ -33,8 +33,15 @@ import (
 
 type fakeStore struct{}
 
-func (fakeStore) Put(_ context.Context, _ string, r io.Reader, _ int64, _ string) error {
-	_, _ = io.Copy(io.Discard, r)
+// stored keeps the latest bytes written under each key, so a test can open the PDFs the services store.
+var stored sync.Map
+
+func (fakeStore) Put(_ context.Context, key string, r io.Reader, _ int64, _ string) error {
+	b, err := io.ReadAll(r)
+	if err != nil {
+		return err
+	}
+	stored.Store(key, b)
 	return nil
 }
 func (fakeStore) Remove(context.Context, string) error { return nil }

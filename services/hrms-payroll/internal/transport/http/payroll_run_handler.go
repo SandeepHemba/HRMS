@@ -6,6 +6,9 @@ import (
 	"github.com/gin-gonic/gin"
 	"github.com/google/uuid"
 
+	"github.com/SandeepHemba/HRMS/shared/domerr"
+	"github.com/SandeepHemba/HRMS/shared/httpx"
+
 	"github.com/SandeepHemba/HRMS/services/hrms-payroll/internal/domain/payroll"
 	"github.com/SandeepHemba/HRMS/shared/middleware"
 )
@@ -85,6 +88,21 @@ func (h *Handlers) runRoutes(rg *gin.RouterGroup, mw *middleware.Auth) {
 	a.GET("/retro-adjustments", process, func(c *gin.Context) {
 		v, err := h.Payroll.ListRetro(c.Request.Context(), actorOf(c), c.Query("status"))
 		respond(c, 200, gin.H{"items": v}, err)
+	})
+	a.GET("/payments", process, func(c *gin.Context) {
+		emp, err := uuid.Parse(c.Query("employee_id"))
+		if err != nil {
+			httpx.Fail(c, domerr.Validation(map[string]string{"employee_id": "a valid employee id is required"}))
+			return
+		}
+		v, err := h.Payroll.EmployeePayments(c.Request.Context(), actorOf(c), emp)
+		respond(c, 200, gin.H{"items": v}, err)
+	})
+	a.GET("/retro-adjustments/:id/pdf", process, func(c *gin.Context) {
+		if id, ok := pid(c, "id"); ok {
+			b, name, err := h.Payroll.RetroReceiptPDF(c.Request.Context(), actorOf(c), id)
+			servePDF(c, name, b, err)
+		}
 	})
 	a.POST("/retro-adjustments/reprice", process, func(c *gin.Context) {
 		n, err := h.Payroll.RepriceStaleRetro(c.Request.Context(), actorOf(c))

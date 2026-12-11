@@ -82,17 +82,18 @@ type RetroPricing struct {
 
 // RetroDayView is one affected date.
 type RetroDayView struct {
-	Date         string     `json:"business_date"`
-	OldStatus    string     `json:"old_status"`
-	NewStatus    string     `json:"new_status"`
-	PaidLOP      float64    `json:"settled_lop_days"`
-	NowLOP       float64    `json:"current_lop_days"`
-	PayableDelta float64    `json:"payable_days_delta"`
-	Source       string     `json:"source"`
-	VerifiedBy   *uuid.UUID `json:"verified_by,omitempty"`
-	VerifiedAt   *time.Time `json:"verified_at,omitempty"`
-	Note         string     `json:"verification_note,omitempty"`
-	ClientRef    string     `json:"client_reference,omitempty"`
+	Date           string     `json:"business_date"`
+	OldStatus      string     `json:"old_status"`
+	NewStatus      string     `json:"new_status"`
+	PaidLOP        float64    `json:"settled_lop_days"`
+	NowLOP         float64    `json:"current_lop_days"`
+	PayableDelta   float64    `json:"payable_days_delta"`
+	Source         string     `json:"source"`
+	VerifiedBy     *uuid.UUID `json:"verified_by,omitempty"`
+	VerifiedByName string     `json:"verified_by_name,omitempty"`
+	VerifiedAt     *time.Time `json:"verified_at,omitempty"`
+	Note           string     `json:"verification_note,omitempty"`
+	ClientRef      string     `json:"client_reference,omitempty"`
 }
 
 // RetroView is the API shape of an adjustment.
@@ -119,5 +120,9 @@ type RetroView struct {
 	Stale            bool            `json:"stale"` // an attendance edit is newer than the pricing
 	LastVerifiedBy   *uuid.UUID      `json:"last_verified_by,omitempty"`
 	LastVerifiedAt   *time.Time      `json:"last_verified_at,omitempty"`
+	Disbursement     string          `json:"disbursement,omitempty"` // NEXT_RUN | OFF_CYCLE
+	AppliedRunID     *uuid.UUID      `json:"applied_run_id,omitempty"`
+	PaymentRecordID  *uuid.UUID      `json:"payment_record_id,omitempty"`
+	PaidAt           *time.Time      `json:"paid_at,omitempty"`
 	Days             []RetroDayView  `json:"days,omitempty"`
 }
