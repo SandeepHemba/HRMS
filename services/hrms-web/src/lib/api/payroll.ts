@@ -24,10 +24,37 @@ export interface Decl { id: string; employee_id: string; emp_code?: string; empl
 export interface Projection { regime: string; annual_taxable_gross_paise: number; taxable_income_paise: number; annual_tax_paise: number; monthly_tds_paise: number }
 export interface MyDecl { financial_year: string; declaration: Decl | null; projection: Projection[]; has_structure: boolean }
 export interface Run { id: string; pay_month: number; pay_year: number; cutoff_start_date: string; cutoff_end_date: string; status: 'DRAFT' | 'PROCESSED' | 'LOCKED' | 'PAID'; total_employees: number; total_gross_paise: number; total_deductions_paise: number; total_net_paise: number; processed_at: string | null; locked_at: string | null; paid_at: string | null }
-export interface RunItem { id: string | null; employee_id: string; emp_code: string; employee_name: string; paid_days: number; lop_days: number; overtime_minutes: number; basis_days: number; gross_paise: number; total_deductions_paise: number; net_paise: number; tds_paise: number; employer_cost_paise: number; arrears_net_paise: number; status: string; has_payslip: boolean; warnings: string[]; lines?: Line[] }
+export interface RunItem { id: string | null; employee_id: string; emp_code: string; employee_name: string; paid_days: number; lop_days: number; overtime_minutes: number; basis_days: number; gross_paise: number; total_deductions_paise: number; net_paise: number; tds_paise: number; employer_cost_paise: number; arrears_net_paise: number; status: string; has_payslip: boolean; warnings: string[]; lines?: Line[]; payments?: PaymentView[]; retro_adjustments?: RetroBreakdown[] }
 export interface RunDetail { run: Run | null; cutoff_start_date: string; cutoff_end_date: string; items: RunItem[]; skipped: { employee_id: string; emp_code: string; employee_name: string; reason: string }[]; totals: { employees: number; gross_paise: number; deductions_paise: number; net_paise: number; tds_paise: number; employer_cost_paise: number } }
 export interface Arrear { id: string; employee_id: string; emp_code: string; employee_name: string; kind: string; source_month: number; source_year: number; reason: string; lop_delta: number; delta_paise: number; status: string }
-export interface Payslip { id: string; pay_month: number; pay_year: number; paid_days: number; lop_days: number; gross_paise: number; total_deductions_paise: number; net_paise: number; has_pdf: boolean; lines?: Line[] }
+export interface Payslip {
+  id: string; pay_month: number; pay_year: number; paid_days: number; lop_days: number; gross_paise: number; total_deductions_paise: number; net_paise: number; has_pdf: boolean; lines?: Line[]
+  /** Present only when the payslip has payment records / missed-attendance recoveries; absent on a standard payslip. */
+  payments?: PaymentView[]; retro_adjustments?: RetroBreakdown[]
+}
+export const PAYMENT_MODES = ['BANK_TRANSFER', 'NEFT', 'RTGS', 'IMPS', 'UPI', 'CHEQUE', 'CASH', 'OTHER'] as const
+export type PaymentMode = (typeof PAYMENT_MODES)[number]
+export interface PaymentView {
+  id: string; kind: 'REGULAR_RUN' | 'OFF_CYCLE_RETRO'; amount_paise: number; payment_mode: string; payment_reference: string; paid_on?: string; status: string
+  note?: string; recorded_by?: string; paid_by?: string; run_id?: string; retro_adjustment_id?: string; created_at: string
+}
+export interface RetroDay {
+  business_date: string; old_status: string; new_status: string; settled_lop_days: number; current_lop_days: number; payable_days_delta: number; source: string
+  verified_by?: string; verified_by_name?: string; verified_at?: string; verification_note?: string; client_reference?: string
+}
+export type RetroStatus = 'PENDING' | 'QUEUED_NEXT_RUN' | 'PAID' | 'VOID'
+export interface RetroBreakdown {
+  adjustment_id: string; role: 'INCLUDED_IN_THIS_PAYSLIP' | 'SOURCE_OF_THIS_PAYSLIP'; source_month: number; source_year: number; source_period: string; status: string
+  settlement?: 'REGULAR_RUN' | 'OFF_CYCLE_RETRO'; payable_days_delta: number; original_net_paise: number | null; gross_paise: number | null; statutory_paise: number | null
+  tds_paise: number | null; net_paise: number | null; taxable_paise: number | null; applied_run_id?: string; payment?: PaymentView; paid_at?: string; days: RetroDay[]
+}
+export interface RetroAdjustment {
+  id: string; employee_id: string; emp_code: string; employee_name: string; run_id: string; source_month: number; source_year: number; status: RetroStatus
+  payable_days_delta: number; dates_count: number; original_net_paise: number | null; gross_paise: number | null; statutory_paise: number | null; tds_paise: number | null
+  net_paise: number | null; taxable_paise: number | null; employer_cost_paise: number | null; priced_at: string | null; stale: boolean
+  last_verified_by?: string; last_verified_at?: string; disbursement?: 'NEXT_RUN' | 'OFF_CYCLE'; applied_run_id?: string; payment_record_id?: string; paid_at?: string; days?: RetroDay[]
+}
+export interface PaidInput { payment_mode?: string; payment_reference?: string; paid_on?: string; note?: string }
 
 const A = '/admin/payroll'
 export const payrollApi = {
@@ -55,11 +82,21 @@ export const payrollApi = {
   runs: () => http.get<{ items: Run[] }>(`${A}/runs`),
   createRun: (month: number, year: number) => http.post<RunDetail>(`${A}/runs`, { month, year }),
   run: (id: string) => http.get<RunDetail>(`${A}/runs/${id}`, { lines: true }),
-  action: (id: string, a: 'process' | 'lock' | 'mark-paid') => http.post<RunDetail>(`${A}/runs/${id}/${a}`, {}),
+  action: (id: string, a: 'process' | 'lock') => http.post<RunDetail>(`${A}/runs/${id}/${a}`, {}),
+  markPaid: (id: string, b: PaidInput) => http.post<RunDetail>(`${A}/runs/${id}/mark-paid`, b),
+  runItem: (id: string, item: string) => http.get<RunItem>(`${A}/runs/${id}/items/${item}`),
+  retro: (status?: string) => http.get<{ items: RetroAdjustment[] }>(`${A}/retro-adjustments`, { status }),
+  retroOne: (id: string) => http.get<RetroAdjustment>(`${A}/retro-adjustments/${id}`),
+  reprice: (id: string) => http.post<RetroAdjustment>(`${A}/retro-adjustments/${id}/reprice`, {}),
+  queueRetro: (ids: string[]) => http.post<{ items: RetroAdjustment[] }>(`${A}/retro-adjustments/queue`, { ids }),
+  unqueueRetro: (id: string) => http.post<RetroAdjustment>(`${A}/retro-adjustments/${id}/unqueue`, {}),
+  payRetro: (id: string, b: PaidInput) => http.post<RetroAdjustment>(`${A}/retro-adjustments/${id}/pay-off-cycle`, b),
+  payRetroBatch: (ids: string[], b: PaidInput) => http.post<{ items: RetroAdjustment[] }>(`${A}/retro-adjustments/pay-off-cycle`, { ids, ...b }),
   arrears: (status?: string) => http.get<{ items: Arrear[] }>(`${A}/arrears`, { status }),
   myStructure: () => http.get<StructureDoc>('/payroll/my-structure'),
   myPayslips: () => http.get<{ items: Payslip[] }>('/payroll/my-payslips'),
   myPayslip: (id: string) => http.get<Payslip>(`/payroll/my-payslips/${id}`),
+  myPayments: () => http.get<{ items: PaymentView[] }>('/payroll/my-payments'),
   myPayslipPdf: (id: string) => http.get<{ url: string; expires_at: string; filename: string }>(`/payroll/my-payslips/${id}/pdf`),
   myDecl: () => http.get<MyDecl>('/payroll/my-tax-declaration'),
   submitDecl: (b: { regime: string; declarations: DeclDoc }) => http.post<Decl>('/payroll/my-tax-declaration', b),
@@ -74,6 +111,19 @@ export async function downloadExport(runId: string, type: 'register' | 'statutor
   const a = document.createElement('a')
   a.href = URL.createObjectURL(blob)
   a.download = `${type}.${format}`
+  a.click()
+  setTimeout(() => URL.revokeObjectURL(a.href), 2000)
+}
+
+/** Authenticated PDF download of an off-cycle missed-salary receipt (HR copy, or the employee's own copy). */
+export async function downloadRetroReceipt(id: string, own: boolean, name = 'missed-salary-receipt.pdf') {
+  const base = `${(import.meta.env.VITE_API_BASE_URL as string | undefined)?.replace(/\/$/, '') ?? ''}/api/v1`
+  const path = own ? `/payroll/my-retro-adjustments/${id}/pdf` : `${A}/retro-adjustments/${id}/pdf`
+  const res = await fetch(`${base}${path}`, { headers: { Authorization: `Bearer ${sessionStore.access}` } })
+  if (!res.ok) throw ApiError.from(res.status, await res.json().catch(() => undefined))
+  const a = document.createElement('a')
+  a.href = URL.createObjectURL(await res.blob())
+  a.download = /filename="([^"]+)"/.exec(res.headers.get('Content-Disposition') ?? '')?.[1] ?? name
   a.click()
   setTimeout(() => URL.revokeObjectURL(a.href), 2000)
 }

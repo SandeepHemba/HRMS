@@ -14,10 +14,12 @@ import { Modal } from '@/components/ui/Modal'
 import { Select } from '@/components/ui/Select'
 import { PageLoader } from '@/components/ui/Skeleton'
 import { useToast } from '@/components/ui/Toast'
-import { downloadExport, payrollApi, type Run, type RunDetail, type RunItem } from '@/lib/api/payroll'
+import { downloadExport, payrollApi, type PaidInput, type Run, type RunDetail, type RunItem } from '@/lib/api/payroll'
 import { fmtDate, fmtDateTime } from '@/lib/format'
 import { fmtPaise, MONTHS, monthLabel } from '@/lib/money'
 import { LinesTable } from './SalaryFixationPage'
+import { PaymentDialog } from './PaymentDialog'
+import { PayslipExtras } from './PayslipExtras'
 
 const Stat = ({ l, v }: { l: string; v: string }) => (<div><div className="text-caption text-ink-muted">{l}</div><div className="text-h6 tabular-nums">{v}</div></div>)
 
@@ -82,15 +84,20 @@ export function RunDetailPage() {
   const { id = '' } = useParams()
   const qc = useQueryClient(); const toast = useToast()
   const q = useQuery({ queryKey: ['payroll', 'run', id], queryFn: () => payrollApi.run(id) })
-  const [confirm, setConfirm] = useState<'process' | 'lock' | 'mark-paid' | null>(null)
+  const [confirm, setConfirm] = useState<'process' | 'lock' | null>(null)
+  const [paying, setPaying] = useState(false)
   const [item, setItem] = useState<RunItem | null>(null)
-  const act = useMutation({ mutationFn: (a: 'process' | 'lock' | 'mark-paid') => payrollApi.action(id, a),
+  // The run grid carries the lines; the single-item read adds the payment history and any missed-attendance recovery.
+  const detail = useQuery({ queryKey: ['payroll', 'run-item', id, item?.id], queryFn: () => payrollApi.runItem(id, item!.id!), enabled: !!item?.id && q.data?.run?.status !== 'DRAFT' })
+  const act = useMutation({ mutationFn: (a: 'process' | 'lock') => payrollApi.action(id, a),
     onSuccess: () => { toast.success('Run updated'); setConfirm(null); void qc.invalidateQueries({ queryKey: ['payroll'] }) }, onError: (e) => { toast.error(e); setConfirm(null) } })
+  const markPaid = useMutation({ mutationFn: (b: PaidInput) => payrollApi.markPaid(id, b),
+    onSuccess: () => { toast.success('Run marked as paid'); setPaying(false); void qc.invalidateQueries({ queryKey: ['payroll'] }) } })
   const dl = (t: 'register' | 'statutory' | 'tds-24q', f: 'csv' | 'xlsx') => downloadExport(id, t, f).catch(toast.error)
   if (q.isLoading || !q.data?.run) return <PageLoader />
   const { run, items, totals } = q.data
   const label = monthLabel(run.pay_month, run.pay_year)
-  const text = { process: ['Process this run?', 'Recalculates everyone and freezes attendance for the period.', 'Process'], lock: ['Lock this run?', 'Payslips are generated and emailed, and the figures can no longer change.', 'Lock'], 'mark-paid': ['Mark as paid?', 'Confirms the salaries have been disbursed.', 'Mark paid'] } as const
+  const text = { process: ['Process this run?', 'Recalculates everyone and freezes attendance for the period.', 'Process'], lock: ['Lock this run?', 'Payslips are generated and emailed, and the figures can no longer change.', 'Lock'] } as const
   const cols: ColumnDef<RunItem, any>[] = [
     { accessorKey: 'emp_code', header: 'ID', meta: { filter: 'text' } }, { accessorKey: 'employee_name', header: 'Name', meta: { filter: 'text' } },
     { accessorKey: 'paid_days', header: 'Paid days' }, { accessorKey: 'lop_days', header: 'LOP' },
@@ -103,17 +110,20 @@ export function RunDetailPage() {
         <DropdownMenu trigger={({ toggle }) => <Button variant="outlined" icon={<Download className="size-4" />} onClick={toggle}>Reports</Button>} items={(['register', 'statutory', 'tds-24q'] as const).flatMap((t) => (['csv', 'xlsx'] as const).map((f) => ({ label: `${t} (.${f})`, onSelect: () => void dl(t, f) })))} />
         {run.status === 'DRAFT' && <Button onClick={() => setConfirm('process')}>Process</Button>}
         {run.status === 'PROCESSED' && <><Button variant="outlined" onClick={() => setConfirm('process')}>Re-process</Button><Button onClick={() => setConfirm('lock')}>Lock</Button></>}
-        {run.status === 'LOCKED' && <Button onClick={() => setConfirm('mark-paid')}>Mark paid</Button>}</div>} />
+        {run.status === 'LOCKED' && <Button onClick={() => setPaying(true)}>Mark paid</Button>}</div>} />
     <Card className="mb-4"><CardBody className="grid grid-cols-2 gap-4 sm:grid-cols-5"><div><div className="text-caption text-ink-muted">Status</div><StatusBadge status={run.status} /></div>
       <Stat l="Employees" v={String(totals.employees)} /><Stat l="Gross" v={fmtPaise(totals.gross_paise)} /><Stat l="Net pay" v={fmtPaise(totals.net_paise)} /><Stat l="Employer cost" v={fmtPaise(totals.employer_cost_paise)} /></CardBody></Card>
     <p className="mb-3 text-small text-ink-muted">Attendance {fmtDate(q.data.cutoff_start_date)} to {fmtDate(q.data.cutoff_end_date)}{run.processed_at && ` · processed ${fmtDateTime(run.processed_at)}`}{run.locked_at && ` · locked ${fmtDateTime(run.locked_at)}`}</p>
     <DataTable<RunItem> columns={cols} data={items} getRowId={(r) => r.employee_id} exportName={`Payroll ${label}`}
       rowActions={(r) => <IconButton label={`View breakup for ${r.employee_name}`} onClick={() => setItem(r)}><Eye className="size-4" /></IconButton>} />
-    <Modal open={!!item} onClose={() => setItem(null)} title={item ? `${item.employee_name} · ${item.emp_code}` : ''}>
+    <Modal open={!!item} onClose={() => setItem(null)} size="lg" title={item ? `${item.employee_name} · ${item.emp_code}` : ''}>
       {item && <><p className="mb-2 text-small text-ink-muted">Paid {item.paid_days} of {item.basis_days} days · LOP {item.lop_days}{item.overtime_minutes > 0 && ` · OT ${Math.floor(item.overtime_minutes / 60)}h ${item.overtime_minutes % 60}m`}</p>
         {item.warnings.map((w) => <p key={w} role="alert" className="text-small text-warning">{w}</p>)}<LinesTable lines={item.lines ?? []} />
-        <p className="mt-3 text-right text-h6">Net pay {fmtPaise(item.net_paise)}</p></>}
+        <p className="mt-3 text-right text-h6">Net pay {fmtPaise(item.net_paise)}</p>
+        <PayslipExtras own={false} payments={detail.data?.payments} retro={detail.data?.retro_adjustments} /></>}
     </Modal>
+    {paying && <PaymentDialog title={`Mark ${label} as paid`} required={false} submitLabel="Mark paid" loading={markPaid.isPending} onClose={() => setPaying(false)} onSubmit={(b) => markPaid.mutateAsync(b)}
+      intro="Confirms the salaries have been disbursed. All fields are optional; leave them blank to record a bank transfer dated today." />}
     {confirm && <ConfirmDialog open title={text[confirm][0]} message={text[confirm][1]} confirmLabel={text[confirm][2]} loading={act.isPending} onCancel={() => setConfirm(null)} onConfirm={() => act.mutate(confirm)} />}
   </>)
 }

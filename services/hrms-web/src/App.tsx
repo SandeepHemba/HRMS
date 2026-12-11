@@ -26,6 +26,8 @@ import { TeamAttendancePage } from '@/pages/shared/TeamAttendancePage'
 import { PayrollSetupPage } from '@/pages/payroll/PayrollSetupPage'
 import { SalaryFixationPage } from '@/pages/payroll/SalaryFixationPage'
 import { PayrollRunsPage, RunDetailPage } from '@/pages/payroll/PayrollRunsPage'
+import { RetroAdjustmentsPage } from '@/pages/payroll/RetroAdjustmentsPage'
+import { AttendanceImportPage } from '@/pages/admin/AttendanceImportPage'
 import { TdsQueuePage } from '@/pages/payroll/TdsQueuePage'
 import { MyPayslipsPage, MySalaryPage } from '@/pages/payroll/MyPayrollPages'
 import { InventoryMastersPage } from '@/pages/inventory/MastersPage'
@@ -87,12 +89,14 @@ export function App() {
           <Route path="/admin/employees/:id" element={<ProfilePage />} />
           <Route path="/admin/employees/:id/edit" element={<EmployeeFormPage />} />
           <Route path="/admin/attendance" element={<TeamAttendancePage title="Attendance" />} />
+          <Route path="/admin/attendance/import" element={<AttendanceImportPage />} />
           <Route path="/admin/approvals" element={<ApprovalsPage />} />
           <Route path="/admin/leave-types" element={<LeaveTypesPage />} />
           <Route path="/admin/payroll/setup" element={<PayrollSetupPage />} />
           <Route path="/admin/payroll/salary" element={<SalaryFixationPage />} />
           <Route path="/admin/payroll/runs" element={<PayrollRunsPage />} />
           <Route path="/admin/payroll/runs/:id" element={<RunDetailPage />} />
+          <Route path="/admin/payroll/retro" element={<RetroAdjustmentsPage />} />
           <Route path="/admin/payroll/tds" element={<TdsQueuePage />} />
           <Route path="/admin/inventory/masters" element={<InventoryMastersPage />} />
           <Route path="/admin/inventory/stock" element={<InventoryStockPage />} />

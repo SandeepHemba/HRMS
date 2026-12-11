@@ -86,7 +86,15 @@ export interface Today {
 export interface DayRow {
   employee_id: string; emp_code?: string; employee_name?: string; business_date: string
   status: string; first_in?: string; last_out?: string; worked_min: number; late_min: number
+  /** Provenance of a manual / imported day; absent for punch-derived days. */
+  source?: AttendanceSource; verified_by?: string; verified_at?: string; verification_note?: string; client_reference?: string
 }
+export type AttendanceSource = 'EMPLOYEE_PUNCH' | 'SUPERVISOR_ENTRY' | 'CLIENT_IMPORT' | 'ADMIN_OVERRIDE'
+export type EntryStatus = 'PRESENT' | 'HALF_DAY' | 'ABSENT' | 'WEEK_OFF'
+export interface EntryInput { employee_id: string; business_date: string; status: EntryStatus; in_time?: string | null; out_time?: string | null; reason: string; client_reference?: string }
+export interface EntryResult { action: 'ADD' | 'UPDATE' | 'VERIFY'; day: DayRow }
+export interface ImportRow { row: number; employee_id: string; name?: string; date: string; status: string; state: 'OK' | 'ERROR'; action?: 'ADD' | 'UPDATE' | 'UNCHANGED'; applied: boolean; errors?: Record<string, string> }
+export interface ImportResult { mode: 'preview' | 'commit'; total: number; valid: number; invalid: number; added: number; updated: number; unchanged: number; rows: ImportRow[] }
 export interface AutoAbsent {
   employee_id: string; emp_code: string; employee_name: string; session_id: string; business_date: string
   check_in_at: string; deadline_at: string; marked_at: string; corrected_at?: string; correction_reason?: string
