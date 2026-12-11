@@ -24,6 +24,16 @@ const (
 	DayAbsent     = "ABSENT"
 	DayAutoAbsent = "AUTO_ABSENT"
 	DayLeave      = "LEAVE"
+	DayWeekOff    = "WEEK_OFF" // recorded explicitly by a supervisor, admin or client file
+)
+
+// Where a daily row came from. Anything but EMPLOYEE_PUNCH is a verified manual/imported day
+// that the punch roll-up never overwrites.
+const (
+	SourcePunch           = "EMPLOYEE_PUNCH"
+	SourceSupervisorEntry = "SUPERVISOR_ENTRY"
+	SourceClientImport    = "CLIENT_IMPORT"
+	SourceAdminOverride   = "ADMIN_OVERRIDE"
 )
 
 // Regularization statuses.
@@ -137,6 +147,47 @@ type DailyRecord struct {
 	LateMin      int
 	EmpCode      string
 	EmployeeName string
+
+	// Provenance and verification (zero values mean an ordinary punch-derived day).
+	Source           string
+	VerifiedBy       *uuid.UUID
+	VerifiedAt       *time.Time
+	VerificationNote string
+	ClientReference  string
+}
+
+// ManualDay is a day written by someone other than the employee's own punches.
+type ManualDay struct {
+	CompanyID       uuid.UUID
+	EmployeeID      uuid.UUID
+	BusinessDate    time.Time
+	Status          string // PRESENT | HALF_DAY | ABSENT | WEEK_OFF
+	In, Out         *time.Time
+	Source          string // SUPERVISOR_ENTRY | CLIENT_IMPORT | ADMIN_OVERRIDE
+	Reason          string // mandatory audit note
+	ClientReference string
+	ActorID         uuid.UUID
+}
+
+// DailyHistoryEntry is one append-only record of a manual add/update/verify/override.
+type DailyHistoryEntry struct {
+	ID              uuid.UUID
+	CompanyID       uuid.UUID
+	EmployeeID      uuid.UUID
+	BusinessDate    time.Time
+	Action          string // ADD | UPDATE | VERIFY | OVERRIDE | IMPORT
+	OldStatus       string // "" when the day had no row
+	NewStatus       string
+	OldSource       string
+	NewSource       string
+	OldFirstIn      *time.Time
+	OldLastOut      *time.Time
+	NewFirstIn      *time.Time
+	NewLastOut      *time.Time
+	Reason          string
+	ClientReference string
+	ActorID         uuid.UUID
+	CreatedAt       time.Time
 }
 
 // AutoAbsentEntry is a row of the auto-absent log.

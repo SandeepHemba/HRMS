@@ -4,6 +4,8 @@
 package httptransport
 
 import (
+	"net/http"
+
 	"github.com/gin-gonic/gin"
 	"github.com/google/uuid"
 
@@ -71,4 +73,15 @@ func bind(c *gin.Context, dst any) bool {
 		return false
 	}
 	return true
+}
+
+// servePDF sends a generated PDF as a download, or the error.
+func servePDF(c *gin.Context, name string, b []byte, err error) {
+	if err != nil {
+		httpx.Fail(c, err)
+		return
+	}
+	c.Header("Content-Disposition", `attachment; filename="`+name+`"`)
+	c.Header("Cache-Control", "no-store")
+	c.Data(http.StatusOK, "application/pdf", b)
 }

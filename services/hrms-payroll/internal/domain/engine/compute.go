@@ -11,6 +11,17 @@ type Line struct {
 	Type   HeadType
 	Amount Paise
 	Note   string
+	Name   string // display name for lines that are not salary heads (e.g. a dated missed-pay line)
+}
+
+// RetroPay is a missed-attendance adjustment, already priced for its source month (see PriceRetro), that a
+// regular run pays together with the month's salary. Gross is signed (negative recovers); Statutory is the
+// employee-side PF/ESIC/PT that was priced with it (negative refunds). Its statutory effect is fixed by that
+// pricing, so it never enters the month's PF, ESIC or PT wage; only its tax is worked out by the run, once,
+// as extra income of the year.
+type RetroPay struct {
+	Label            string // e.g. "Nov 2026"
+	Gross, Statutory Paise
 }
 
 type Settings struct {
@@ -41,6 +52,7 @@ type EmployeeInput struct {
 	Loan, Uniform    Paise // recovery deductions
 	Insurance        Paise // group-insurance employee premiums for the month
 	ArrearsRecovery  Paise // net negative arrears (extra LOP found after cut-off)
+	Retro            []RetroPay
 	Settings         Settings
 	Statutory        Statutory
 	Regime           Regime
@@ -129,7 +141,31 @@ func Compute(in EmployeeInput) (Result, error) {
 			taxable = max64(taxable-rec, 0)
 		}
 	}
-	res.TaxableGross, res.PFWage, res.ESIWage = taxable, pfWage, esiWage
+	var retroTaxable Paise // one-time income of the year: taxed once, never projected over the remaining months
+	for _, r := range in.Retro {
+		switch {
+		case r.Gross > 0:
+			add(Line{Code: "MISSED_ATT_PAY", Type: Earning, Amount: r.Gross, Name: "Missed Attendance Pay (" + r.Label + ")", Note: "attendance recovered after payroll"})
+			res.Gross += r.Gross
+			retroTaxable += r.Gross
+		case r.Gross < 0:
+			rec := min64(-r.Gross, res.Gross)
+			if rec > 0 {
+				add(Line{Code: "MISSED_ATT_REC", Type: Deduct, Amount: rec, Name: "Missed Attendance Recovery (" + r.Label + ")", Note: "attendance reversed after payroll"})
+				res.Deductions += rec
+				retroTaxable -= rec
+			}
+		}
+		switch {
+		case r.Statutory > 0:
+			add(Line{Code: "MISSED_ATT_STAT", Type: Deduct, Amount: r.Statutory, Name: "PF/ESI/PT on Missed Attendance Pay (" + r.Label + ")"})
+			res.Deductions += r.Statutory
+		case r.Statutory < 0:
+			add(Line{Code: "MISSED_ATT_STAT_REF", Type: Earning, Amount: -r.Statutory, Name: "PF/ESI/PT refund on Missed Attendance (" + r.Label + ")"})
+			res.Gross += -r.Statutory
+		}
+	}
+	res.TaxableGross, res.PFWage, res.ESIWage = max64(taxable+retroTaxable, 0), pfWage, esiWage
 
 	st := in.Statutory
 	m := int(in.Month)
@@ -165,7 +201,7 @@ func Compute(in EmployeeInput) (Result, error) {
 	}
 	idx := (m - 4 + 12) % 12 // April = 0
 	res.TDS = MonthlyTDS(TDSInput{Regime: in.Regime, Config: in.RegimeCfg, Declaration: in.Declaration,
-		YTDGross: in.YTDGross, CurrentGross: taxable, MonthIdx: idx, YTDTDS: in.YTDTDS})
+		YTDGross: in.YTDGross, CurrentGross: taxable, MonthIdx: idx, YTDTDS: in.YTDTDS, FutureAdjusted: retroTaxable})
 	if tds := res.TDS.MonthlyTDS; tds > 0 {
 		// TDS can never exceed what is left after other deductions.
 		tds = min64(tds, max64(res.Gross-res.Deductions, 0))

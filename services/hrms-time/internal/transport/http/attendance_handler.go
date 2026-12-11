@@ -1,6 +1,7 @@
 package httptransport
 
 import (
+	"encoding/csv"
 	"net/http"
 
 	"github.com/gin-gonic/gin"
@@ -24,7 +25,99 @@ func (h *Handlers) registerAttendance(rg *gin.RouterGroup, mw *middleware.Auth) 
 	g.GET("/team", team, h.team)
 	g.GET("/auto-absent", team, h.autoAbsent)
 
+	// Tier 2: supervisors verify or enter the attendance of their direct reports.
+	verify := mw.Require("attendance.verify")
+	g.POST("/team/verify", verify, h.verifyDay)
+	g.PUT("/team/entry", verify, h.enterDay)
+
+	// Tier 3: company admins enter, override and bulk-import attendance for anyone.
+	manage := mw.Require("attendance.manage")
+	g.PUT("/admin/entry", manage, h.adminEntry)
+	g.POST("/admin/import", manage, h.adminImport)
+	g.GET("/admin/import/template", manage, h.importTemplate)
+
 	h.registerRegularizations(g, mw)
+}
+
+func (h *Handlers) adminEntry(c *gin.Context) {
+	var in attendance.AdminEntryInput
+	if err := httpx.Bind(c, &in); err != nil {
+		httpx.Fail(c, err)
+		return
+	}
+	out, err := h.Attendance.AdminEntry(c.Request.Context(), actorOf(c), in)
+	if err != nil {
+		httpx.Fail(c, err)
+		return
+	}
+	c.JSON(http.StatusOK, out)
+}
+
+// adminImport takes a multipart CSV ("file") and an optional batch "reason", with ?mode=preview|commit.
+func (h *Handlers) adminImport(c *gin.Context) {
+	mode := c.DefaultQuery("mode", "preview")
+	if mode != "preview" && mode != "commit" {
+		httpx.Fail(c, domerr.Validation(map[string]string{"mode": "use preview or commit"}))
+		return
+	}
+	c.Request.Body = http.MaxBytesReader(c.Writer, c.Request.Body, attendance.ImportMaxBytes+4096)
+	fh, err := c.FormFile("file")
+	if err != nil {
+		httpx.Fail(c, domerr.Validation(map[string]string{"file": "attach a CSV file in the 'file' field (max 2 MB)"}))
+		return
+	}
+	f, err := fh.Open()
+	if err != nil {
+		httpx.Fail(c, domerr.Validation(map[string]string{"file": "unreadable"}))
+		return
+	}
+	defer f.Close()
+	out, err := h.Attendance.Import(c.Request.Context(), actorOf(c), mode, f, c.PostForm("reason"))
+	if err != nil {
+		httpx.Fail(c, err)
+		return
+	}
+	if mode == "commit" {
+		c.Header("Cache-Control", "no-store")
+	}
+	c.JSON(http.StatusOK, out)
+}
+
+func (h *Handlers) importTemplate(c *gin.Context) {
+	c.Header("Content-Type", "text/csv; charset=utf-8")
+	c.Header("Content-Disposition", `attachment; filename="attendance-import-template.csv"`)
+	w := csv.NewWriter(c.Writer)
+	_ = w.Write(attendance.ImportColumns)
+	_ = w.Write(attendance.ImportTemplateRow)
+	w.Flush()
+}
+
+func (h *Handlers) verifyDay(c *gin.Context) {
+	var in attendance.VerifyInput
+	if err := httpx.Bind(c, &in); err != nil {
+		httpx.Fail(c, err)
+		return
+	}
+	out, err := h.Attendance.VerifyDay(c.Request.Context(), actorOf(c), in)
+	if err != nil {
+		httpx.Fail(c, err)
+		return
+	}
+	c.JSON(http.StatusOK, out)
+}
+
+func (h *Handlers) enterDay(c *gin.Context) {
+	var in attendance.EntryInput
+	if err := httpx.Bind(c, &in); err != nil {
+		httpx.Fail(c, err)
+		return
+	}
+	out, err := h.Attendance.EnterDay(c.Request.Context(), actorOf(c), in)
+	if err != nil {
+		httpx.Fail(c, err)
+		return
+	}
+	c.JSON(http.StatusOK, out)
 }
 
 func bindOptional(c *gin.Context) (attendance.CheckInput, bool) {

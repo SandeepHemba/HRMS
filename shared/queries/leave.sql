@@ -118,7 +118,7 @@ ORDER BY e.company_id, e.id;
 -- ---- attendance integration ----
 -- name: UpsertLeaveDaily :exec
 INSERT INTO att_daily (company_id, employee_id, business_date, status) VALUES ($1, $2, $3, 'LEAVE')
-ON CONFLICT (employee_id, business_date) DO UPDATE SET status = 'LEAVE', updated_at = now() WHERE att_daily.worked_min = 0;
+ON CONFLICT (employee_id, business_date) DO UPDATE SET status = 'LEAVE', updated_at = now() WHERE att_daily.worked_min = 0 AND att_daily.source = 'EMPLOYEE_PUNCH';
 
 -- name: DeleteLeaveDaily :exec
-DELETE FROM att_daily WHERE employee_id = $1 AND business_date = $2 AND status = 'LEAVE';
+DELETE FROM att_daily WHERE employee_id = $1 AND business_date = $2 AND status = 'LEAVE' AND source = 'EMPLOYEE_PUNCH';

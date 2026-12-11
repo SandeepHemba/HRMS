@@ -243,8 +243,10 @@ func (s *Service) GetItem(ctx context.Context, a domain.Actor, runID, itemID uui
 		for _, it := range items {
 			if it.ID != nil && *it.ID == itemID {
 				out = it
-				out.Lines, err = tx.ItemLines(ctx, itemID)
-				return err
+				if out.Lines, err = tx.ItemLines(ctx, itemID); err != nil {
+					return err
+				}
+				return s.withDisbursement(ctx, tx, &out)
 			}
 		}
 		return domain.ErrNoRows
@@ -282,7 +284,26 @@ func (s *Service) ProcessRun(ctx context.Context, a domain.Actor, id uuid.UUID) 
 		if err != nil {
 			return err
 		}
-		return audit(ctx, tx, cid, "PAYROLL_RUN_PROCESSED", "payroll_runs", id.String(), prev, out, "")
+		if err := audit(ctx, tx, cid, "PAYROLL_RUN_PROCESSED", "payroll_runs", id.String(), prev, out, ""); err != nil {
+			return err
+		}
+		// missed-attendance pay the run now carries
+		inc, err := tx.RetroIncluded(ctx, id)
+		if err != nil {
+			return err
+		}
+		for _, r := range inc {
+			rid := id
+			if err := audit(ctx, tx, cid, "PAYROLL_RETRO_APPLIED", "payroll_retro_adjustments", r.ID.String(), nil,
+				map[string]any{"run_id": id, "gross_paise": r.Gross, "statutory_paise": r.Statutory, "source": fmt.Sprintf("%d-%02d", r.SourceYear, r.SourceMonth)}, ""); err != nil {
+				return err
+			}
+			if err := tx.Publish(ctx, cid, events.SubjectRetroApplied, events.RetroPayEvent{CompanyID: cid, AdjustmentID: r.ID, EmployeeID: r.Emp, SourceMonth: r.SourceMonth,
+				SourceYear: r.SourceYear, GrossPaise: r.Gross, NetPaise: r.Net, RunID: &rid, Disbursement: "NEXT_RUN"}); err != nil {
+				return err
+			}
+		}
+		return nil
 	})
 	return
 }
@@ -328,6 +349,9 @@ func (s *Service) LockRun(ctx context.Context, a domain.Actor, id uuid.UUID) (ou
 			if r.data.Lines, err = tx.ItemLines(ctx, r.ID); err != nil {
 				return err
 			}
+			if r.data.Disbursement, err = disbursementFor(ctx, tx, r.ID); err != nil {
+				return err
+			}
 			pdf, err := s.Render.Payslip(r.data)
 			if err != nil {
 				return fmt.Errorf("payslip %s: %w", r.Code, err)
@@ -357,7 +381,15 @@ func (s *Service) LockRun(ctx context.Context, a domain.Actor, id uuid.UUID) (ou
 	return
 }
 
-func (s *Service) MarkPaid(ctx context.Context, a domain.Actor, id uuid.UUID) (out RunView, err error) {
+// MarkPaid marks a LOCKED run paid with the default payment detail (see MarkPaidWith).
+func (s *Service) MarkPaid(ctx context.Context, a domain.Actor, id uuid.UUID) (RunView, error) {
+	return s.MarkPaidWith(ctx, a, id, PaidInput{})
+}
+
+// MarkPaidWith marks a LOCKED run paid. Every payslip with a positive net gets a permanent REGULAR_RUN payment
+// record (mode, reference and date default to a bank transfer, "PAYROLL-<year>-<month>" and today), and the
+// missed-attendance adjustments the run included become PAID.
+func (s *Service) MarkPaidWith(ctx context.Context, a domain.Actor, id uuid.UUID, in PaidInput) (out RunView, err error) {
 	err = s.do(ctx, a, "payroll run", func(ctx context.Context, tx Tx, cid uuid.UUID) error {
 		prev, err := tx.RunForUpdate(ctx, id)
 		if err != nil {
@@ -369,7 +401,10 @@ func (s *Service) MarkPaid(ctx context.Context, a domain.Actor, id uuid.UUID) (o
 		if out, err = tx.MarkPaid(ctx, id); err != nil {
 			return err
 		}
-		return audit(ctx, tx, cid, "PAYROLL_RUN_PAID", "payroll_runs", id.String(), prev, out, "")
+		if err := audit(ctx, tx, cid, "PAYROLL_RUN_PAID", "payroll_runs", id.String(), prev, out, ""); err != nil {
+			return err
+		}
+		return s.recordRunPaid(ctx, tx, cid, a, out, in)
 	})
 	return
 }

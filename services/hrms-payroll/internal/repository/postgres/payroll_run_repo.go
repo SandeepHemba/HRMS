@@ -44,6 +44,10 @@ func (t *payrollTx) ReleaseReservations(ctx context.Context, rid uuid.UUID) erro
 	if _, err := t.tx.Exec(ctx, `UPDATE inv_salary_recoveries SET reserved_paise=0, payroll_run_id=NULL WHERE company_id=$1 AND payroll_run_id=$2 AND status='PENDING'`, t.cid, rid); err != nil {
 		return err
 	}
+	// queued missed-attendance pay stays queued and becomes available to the regenerated run again
+	if _, err := t.tx.Exec(ctx, `UPDATE payroll_retro_adjustments SET applied_run_id=NULL WHERE company_id=$1 AND applied_run_id=$2 AND status='QUEUED_NEXT_RUN'`, t.cid, rid); err != nil {
+		return err
+	}
 	for _, tbl := range []string{payroll.ReserveLoanSchedule, payroll.ReserveFinanceRecovery} {
 		if _, err := t.tx.Exec(ctx, `UPDATE `+tbl+` SET reserved_paise=0, payroll_run_id=NULL WHERE company_id=$1 AND payroll_run_id=$2 AND status='PENDING'`, t.cid, rid); err != nil {
 			return err

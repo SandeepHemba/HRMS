@@ -46,6 +46,9 @@ type ItemView struct {
 	HasPayslip   bool       `json:"has_payslip"`
 	Warnings     []string   `json:"warnings"`
 	Lines        []LineView `json:"lines,omitempty"`
+	// additive, single-item view only (see PayslipSummary)
+	Payments         []PaymentView    `json:"payments,omitempty"`
+	RetroAdjustments []RetroBreakdown `json:"retro_adjustments,omitempty"`
 }
 
 // Skipped is an employee left out of a run, with the reason.
@@ -83,6 +86,9 @@ type PayslipSummary struct {
 	Net        int64      `json:"net_paise"`
 	HasPDF     bool       `json:"has_pdf"`
 	Lines      []LineView `json:"lines,omitempty"`
+	// additive: present only when payments were recorded or missed attendance is part of this payslip
+	Payments         []PaymentView    `json:"payments,omitempty"`
+	RetroAdjustments []RetroBreakdown `json:"retro_adjustments,omitempty"`
 }
 
 type PresignedFile struct {

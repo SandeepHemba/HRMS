@@ -73,6 +73,7 @@ const (
 	AttDayStatusABSENT     AttDayStatus = "ABSENT"
 	AttDayStatusAUTOABSENT AttDayStatus = "AUTO_ABSENT"
 	AttDayStatusLEAVE      AttDayStatus = "LEAVE"
+	AttDayStatusWEEKOFF    AttDayStatus = "WEEK_OFF"
 )
 
 func (e *AttDayStatus) Scan(src interface{}) error {
@@ -116,7 +117,8 @@ func (e AttDayStatus) Valid() bool {
 		AttDayStatusHALFDAY,
 		AttDayStatusABSENT,
 		AttDayStatusAUTOABSENT,
-		AttDayStatusLEAVE:
+		AttDayStatusLEAVE,
+		AttDayStatusWEEKOFF:
 		return true
 	}
 	return false
@@ -172,6 +174,61 @@ func (e AttSessionState) Valid() bool {
 		AttSessionStateCLOSED,
 		AttSessionStateAUTOABSENT,
 		AttSessionStateREGULARIZED:
+		return true
+	}
+	return false
+}
+
+type AttSource string
+
+const (
+	AttSourceEMPLOYEEPUNCH   AttSource = "EMPLOYEE_PUNCH"
+	AttSourceSUPERVISORENTRY AttSource = "SUPERVISOR_ENTRY"
+	AttSourceCLIENTIMPORT    AttSource = "CLIENT_IMPORT"
+	AttSourceADMINOVERRIDE   AttSource = "ADMIN_OVERRIDE"
+)
+
+func (e *AttSource) Scan(src interface{}) error {
+	switch s := src.(type) {
+	case []byte:
+		*e = AttSource(s)
+	case string:
+		*e = AttSource(s)
+	default:
+		return fmt.Errorf("unsupported scan type for AttSource: %T", src)
+	}
+	return nil
+}
+
+type NullAttSource struct {
+	AttSource AttSource
+	Valid     bool // Valid is true if AttSource is not NULL
+}
+
+// Scan implements the Scanner interface.
+func (ns *NullAttSource) Scan(value interface{}) error {
+	if value == nil {
+		ns.AttSource, ns.Valid = "", false
+		return nil
+	}
+	ns.Valid = true
+	return ns.AttSource.Scan(value)
+}
+
+// Value implements the driver Valuer interface.
+func (ns NullAttSource) Value() (driver.Value, error) {
+	if !ns.Valid {
+		return nil, nil
+	}
+	return string(ns.AttSource), nil
+}
+
+func (e AttSource) Valid() bool {
+	switch e {
+	case AttSourceEMPLOYEEPUNCH,
+		AttSourceSUPERVISORENTRY,
+		AttSourceCLIENTIMPORT,
+		AttSourceADMINOVERRIDE:
 		return true
 	}
 	return false
@@ -793,16 +850,41 @@ type AttAutoAbsentLog struct {
 }
 
 type AttDaily struct {
-	ID           uuid.UUID
-	CompanyID    uuid.UUID
-	EmployeeID   uuid.UUID
-	BusinessDate time.Time
-	Status       AttDayStatus
-	FirstIn      *time.Time
-	LastOut      *time.Time
-	WorkedMin    int32
-	LateMin      int32
-	UpdatedAt    time.Time
+	ID               uuid.UUID
+	CompanyID        uuid.UUID
+	EmployeeID       uuid.UUID
+	BusinessDate     time.Time
+	Status           AttDayStatus
+	FirstIn          *time.Time
+	LastOut          *time.Time
+	WorkedMin        int32
+	LateMin          int32
+	UpdatedAt        time.Time
+	Source           AttSource
+	VerifiedBy       *uuid.UUID
+	VerifiedAt       *time.Time
+	VerificationNote *string
+	ClientReference  *string
+}
+
+type AttDailyHistory struct {
+	ID              uuid.UUID
+	CompanyID       uuid.UUID
+	EmployeeID      uuid.UUID
+	BusinessDate    time.Time
+	Action          string
+	OldStatus       *AttDayStatus
+	NewStatus       AttDayStatus
+	OldSource       *AttSource
+	NewSource       AttSource
+	OldFirstIn      *time.Time
+	OldLastOut      *time.Time
+	NewFirstIn      *time.Time
+	NewLastOut      *time.Time
+	Reason          string
+	ClientReference *string
+	ActorID         uuid.UUID
+	CreatedAt       time.Time
 }
 
 type AttRegularization struct {
@@ -1047,6 +1129,14 @@ type OutboxEvent struct {
 	LastError     *string
 	PublishedAt   *time.Time
 	FailedAt      *time.Time
+}
+
+type PasswordHistory struct {
+	ID           int64
+	UserID       uuid.UUID
+	CompanyID    *uuid.UUID
+	PasswordHash string
+	CreatedAt    time.Time
 }
 
 type Permission struct {

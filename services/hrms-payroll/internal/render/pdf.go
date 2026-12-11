@@ -240,6 +240,10 @@ func (Renderer) Payslip(d payroll.PayslipData) ([]byte, error) {
 	reg := dash(d.Regime)
 	pdf.CellFormat(182, 5, fmt.Sprintf("Tax regime: %s   Taxable gross YTD: Rs. %s   TDS deducted YTD: Rs. %s", reg, inr(d.YTDGross), inr(d.YTDTDS)), "", 1, "L", false, 0, "")
 
+	if d.Disbursement != nil {
+		pen{pdf, tr}.disbursementSection(d.Disbursement)
+	}
+
 	pdf.SetY(-22)
 	pdf.SetFont("Helvetica", "I", 7.5)
 	pdf.SetTextColor(120, 120, 120)

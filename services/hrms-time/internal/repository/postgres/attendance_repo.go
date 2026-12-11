@@ -63,6 +63,11 @@ func (t *attTx) EmployeeByUser(ctx context.Context, userID uuid.UUID) (attendanc
 	return attEmployee(e), nr(err)
 }
 
+func (t *attTx) EmployeeByCode(ctx context.Context, code string) (attendance.Employee, error) {
+	e, err := t.q.GetEmployeeByCode(ctx, code)
+	return attEmployee(e), nr(err)
+}
+
 func (t *attTx) EmployeeByID(ctx context.Context, id uuid.UUID) (attendance.Employee, error) {
 	e, err := t.q.GetEmployeeByID(ctx, id)
 	return attEmployee(e), nr(err)
@@ -155,12 +160,79 @@ func (t *attTx) UpsertDaily(ctx context.Context, d attendance.DailyRecord) error
 		Status: db.AttDayStatus(d.Status), FirstIn: d.FirstIn, LastOut: d.LastOut, WorkedMin: int32(d.WorkedMin), LateMin: int32(d.LateMin)})
 }
 
+func deref(s *string) string {
+	if s == nil {
+		return ""
+	}
+	return *s
+}
+
+func optStr(s string) *string {
+	if s == "" {
+		return nil
+	}
+	return &s
+}
+
+func (t *attTx) DailyOn(ctx context.Context, employeeID uuid.UUID, date time.Time) (attendance.DailyRecord, error) {
+	r, err := t.q.GetAttDaily(ctx, db.GetAttDailyParams{EmployeeID: employeeID, BusinessDate: date})
+	if err != nil {
+		return attendance.DailyRecord{}, nr(err)
+	}
+	return attendance.DailyRecord{CompanyID: r.CompanyID, EmployeeID: r.EmployeeID, BusinessDate: r.BusinessDate, Status: string(r.Status),
+		FirstIn: r.FirstIn, LastOut: r.LastOut, WorkedMin: int(r.WorkedMin), LateMin: int(r.LateMin), Source: string(r.Source),
+		VerifiedBy: r.VerifiedBy, VerifiedAt: r.VerifiedAt, VerificationNote: deref(r.VerificationNote), ClientReference: deref(r.ClientReference)}, nil
+}
+
+func (t *attTx) SaveManualDaily(ctx context.Context, m attendance.ManualDay, workedMin int) error {
+	by := m.ActorID
+	note := m.Reason
+	return t.q.UpsertManualAttDaily(ctx, db.UpsertManualAttDailyParams{CompanyID: m.CompanyID, EmployeeID: m.EmployeeID, BusinessDate: m.BusinessDate,
+		Status: db.AttDayStatus(m.Status), FirstIn: m.In, LastOut: m.Out, WorkedMin: int32(workedMin), Source: db.AttSource(m.Source),
+		VerifiedBy: &by, VerificationNote: &note, ClientReference: optStr(m.ClientReference)})
+}
+
+func (t *attTx) MarkVerified(ctx context.Context, employeeID uuid.UUID, date time.Time, by uuid.UUID, note string) error {
+	return t.q.MarkAttDailyVerified(ctx, db.MarkAttDailyVerifiedParams{VerifiedBy: &by, VerificationNote: optStr(note), EmployeeID: employeeID, BusinessDate: date})
+}
+
+func (t *attTx) InsertDailyHistory(ctx context.Context, h attendance.DailyHistoryEntry) error {
+	p := db.InsertAttDailyHistoryParams{CompanyID: h.CompanyID, EmployeeID: h.EmployeeID, BusinessDate: h.BusinessDate, Action: h.Action,
+		NewStatus: db.AttDayStatus(h.NewStatus), NewSource: db.AttSource(h.NewSource), OldFirstIn: h.OldFirstIn, OldLastOut: h.OldLastOut,
+		NewFirstIn: h.NewFirstIn, NewLastOut: h.NewLastOut, Reason: h.Reason, ClientReference: optStr(h.ClientReference), ActorID: h.ActorID}
+	if h.OldStatus != "" {
+		st, src := db.AttDayStatus(h.OldStatus), db.AttSource(h.OldSource)
+		p.OldStatus, p.OldSource = &st, &src
+	}
+	return t.q.InsertAttDailyHistory(ctx, p)
+}
+
+func (t *attTx) DailyHistory(ctx context.Context, employeeID uuid.UUID, from, to time.Time) ([]attendance.DailyHistoryEntry, error) {
+	rows, err := t.q.ListAttDailyHistory(ctx, db.ListAttDailyHistoryParams{EmployeeID: employeeID, FromDate: from, ToDate: to})
+	var out []attendance.DailyHistoryEntry
+	for _, r := range rows {
+		e := attendance.DailyHistoryEntry{ID: r.ID, CompanyID: r.CompanyID, EmployeeID: r.EmployeeID, BusinessDate: r.BusinessDate, Action: r.Action,
+			NewStatus: string(r.NewStatus), NewSource: string(r.NewSource), OldFirstIn: r.OldFirstIn, OldLastOut: r.OldLastOut, NewFirstIn: r.NewFirstIn,
+			NewLastOut: r.NewLastOut, Reason: r.Reason, ClientReference: deref(r.ClientReference), ActorID: r.ActorID, CreatedAt: r.CreatedAt}
+		if r.OldStatus != nil {
+			e.OldStatus = string(*r.OldStatus)
+		}
+		if r.OldSource != nil {
+			e.OldSource = string(*r.OldSource)
+		}
+		out = append(out, e)
+	}
+	return out, err
+}
+
 func (t *attTx) DailyRange(ctx context.Context, employeeID uuid.UUID, from, to time.Time) ([]attendance.DailyRecord, error) {
 	rows, err := t.q.ListMyDaily(ctx, db.ListMyDailyParams{EmployeeID: employeeID, FromDate: from, ToDate: to})
 	var out []attendance.DailyRecord
 	for _, r := range rows {
 		out = append(out, attendance.DailyRecord{EmployeeID: r.EmployeeID, BusinessDate: r.BusinessDate, Status: string(r.Status),
-			FirstIn: r.FirstIn, LastOut: r.LastOut, WorkedMin: int(r.WorkedMin), LateMin: int(r.LateMin)})
+			FirstIn: r.FirstIn, LastOut: r.LastOut, WorkedMin: int(r.WorkedMin), LateMin: int(r.LateMin),
+			Source: string(r.Source), VerifiedBy: r.VerifiedBy, VerifiedAt: r.VerifiedAt, VerificationNote: deref(r.VerificationNote),
+			ClientReference: deref(r.ClientReference)})
 	}
 	return out, err
 }
@@ -170,7 +242,9 @@ func (t *attTx) TeamDaily(ctx context.Context, f attendance.TeamFilter) ([]atten
 	var out []attendance.DailyRecord
 	for _, r := range rows {
 		out = append(out, attendance.DailyRecord{EmployeeID: r.EmployeeID, EmpCode: r.EmpCode, EmployeeName: r.EmployeeName, BusinessDate: r.BusinessDate,
-			Status: string(r.Status), FirstIn: r.FirstIn, LastOut: r.LastOut, WorkedMin: int(r.WorkedMin), LateMin: int(r.LateMin)})
+			Status: string(r.Status), FirstIn: r.FirstIn, LastOut: r.LastOut, WorkedMin: int(r.WorkedMin), LateMin: int(r.LateMin),
+			Source: string(r.Source), VerifiedBy: r.VerifiedBy, VerifiedAt: r.VerifiedAt, VerificationNote: deref(r.VerificationNote),
+			ClientReference: deref(r.ClientReference)})
 	}
 	return out, err
 }

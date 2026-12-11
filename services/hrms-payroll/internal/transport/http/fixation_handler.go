@@ -93,6 +93,17 @@ func (h *Handlers) selfServiceRoutes(rg *gin.RouterGroup, mw *middleware.Auth) {
 			respond(c, 200, v, err)
 		}
 	})
+	// payment history, and the receipt of a missed-salary payout made off-cycle
+	e.GET("/my-payments", func(c *gin.Context) {
+		v, err := h.Payroll.MyPayments(c.Request.Context(), actorOf(c))
+		respond(c, 200, gin.H{"items": v}, err)
+	})
+	e.GET("/my-retro-adjustments/:id/pdf", func(c *gin.Context) {
+		if id, ok := pid(c, "id"); ok {
+			b, name, err := h.Payroll.MyRetroReceiptPDF(c.Request.Context(), actorOf(c), id)
+			servePDF(c, name, b, err)
+		}
+	})
 	e.GET("/my-payslips/:id/pdf", func(c *gin.Context) {
 		if id, ok := pid(c, "id"); ok {
 			v, err := h.Payroll.MyPayslipPDF(c.Request.Context(), actorOf(c), id)

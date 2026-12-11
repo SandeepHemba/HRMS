@@ -4,6 +4,10 @@ import (
 	"strconv"
 
 	"github.com/gin-gonic/gin"
+	"github.com/google/uuid"
+
+	"github.com/SandeepHemba/HRMS/shared/domerr"
+	"github.com/SandeepHemba/HRMS/shared/httpx"
 
 	"github.com/SandeepHemba/HRMS/services/hrms-payroll/internal/domain/payroll"
 	"github.com/SandeepHemba/HRMS/shared/middleware"
@@ -67,12 +71,89 @@ func (h *Handlers) runRoutes(rg *gin.RouterGroup, mw *middleware.Auth) {
 	})
 	a.POST("/runs/:id/mark-paid", lock, func(c *gin.Context) {
 		if id, ok := pid(c, "id"); ok {
-			v, err := h.Payroll.MarkPaid(c.Request.Context(), actorOf(c), id)
+			var in payroll.PaidInput // optional: payment_mode, payment_reference, paid_on, note
+			if c.Request.ContentLength != 0 && !bind(c, &in) {
+				return
+			}
+			v, err := h.Payroll.MarkPaidWith(c.Request.Context(), actorOf(c), id, in)
 			respond(c, 200, v, err)
 		}
 	})
 	a.GET("/arrears", process, func(c *gin.Context) {
 		v, err := h.Payroll.ListArrears(c.Request.Context(), actorOf(c), c.Query("status"))
 		respond(c, 200, gin.H{"items": v}, err)
+	})
+
+	// Missed salary recovered after payroll was settled (retroactive attendance adjustments).
+	a.GET("/retro-adjustments", process, func(c *gin.Context) {
+		v, err := h.Payroll.ListRetro(c.Request.Context(), actorOf(c), c.Query("status"))
+		respond(c, 200, gin.H{"items": v}, err)
+	})
+	a.GET("/payments", process, func(c *gin.Context) {
+		emp, err := uuid.Parse(c.Query("employee_id"))
+		if err != nil {
+			httpx.Fail(c, domerr.Validation(map[string]string{"employee_id": "a valid employee id is required"}))
+			return
+		}
+		v, err := h.Payroll.EmployeePayments(c.Request.Context(), actorOf(c), emp)
+		respond(c, 200, gin.H{"items": v}, err)
+	})
+	a.GET("/retro-adjustments/:id/pdf", process, func(c *gin.Context) {
+		if id, ok := pid(c, "id"); ok {
+			b, name, err := h.Payroll.RetroReceiptPDF(c.Request.Context(), actorOf(c), id)
+			servePDF(c, name, b, err)
+		}
+	})
+	a.POST("/retro-adjustments/reprice", process, func(c *gin.Context) {
+		n, err := h.Payroll.RepriceStaleRetro(c.Request.Context(), actorOf(c))
+		respond(c, 200, gin.H{"repriced": n}, err)
+	})
+	a.GET("/retro-adjustments/:id", process, func(c *gin.Context) {
+		if id, ok := pid(c, "id"); ok {
+			v, err := h.Payroll.GetRetro(c.Request.Context(), actorOf(c), id)
+			respond(c, 200, v, err)
+		}
+	})
+	// Mode A: pay with the next regular run. Mode B: pay now, off-cycle.
+	a.POST("/retro-adjustments/queue", process, func(c *gin.Context) {
+		var in payroll.RetroIDs
+		if bind(c, &in) {
+			v, err := h.Payroll.QueueRetro(c.Request.Context(), actorOf(c), in)
+			respond(c, 200, gin.H{"items": v}, err)
+		}
+	})
+	a.POST("/retro-adjustments/pay-off-cycle", lock, func(c *gin.Context) {
+		var in payroll.OffCycleBatchInput
+		if bind(c, &in) {
+			v, err := h.Payroll.PayOffCycle(c.Request.Context(), actorOf(c), in)
+			respond(c, 200, gin.H{"items": v}, err)
+		}
+	})
+	a.POST("/retro-adjustments/:id/unqueue", process, func(c *gin.Context) {
+		if id, ok := pid(c, "id"); ok {
+			v, err := h.Payroll.UnqueueRetro(c.Request.Context(), actorOf(c), id)
+			respond(c, 200, v, err)
+		}
+	})
+	a.POST("/retro-adjustments/:id/pay-off-cycle", lock, func(c *gin.Context) {
+		id, ok := pid(c, "id")
+		if !ok {
+			return
+		}
+		var in payroll.OffCycleInput
+		if bind(c, &in) {
+			v, err := h.Payroll.PayOffCycle(c.Request.Context(), actorOf(c), payroll.OffCycleBatchInput{RetroIDs: payroll.RetroIDs{IDs: []uuid.UUID{id}}, OffCycleInput: in})
+			if err == nil && len(v) == 1 {
+				respond(c, 200, v[0], nil)
+				return
+			}
+			respond(c, 200, nil, err)
+		}
+	})
+	a.POST("/retro-adjustments/:id/reprice", process, func(c *gin.Context) {
+		if id, ok := pid(c, "id"); ok {
+			v, err := h.Payroll.RepriceRetro(c.Request.Context(), actorOf(c), id)
+			respond(c, 200, v, err)
+		}
 	})
 }

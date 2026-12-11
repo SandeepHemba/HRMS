@@ -48,6 +48,7 @@ const NAV: Record<Role, NavItem[]> = {
       { label: 'Setup', to: '/admin/payroll/setup', icon: Settings2 },
       { label: 'Salary Fixation', to: '/admin/payroll/salary', icon: Wallet },
       { label: 'Payroll Runs', to: '/admin/payroll/runs', icon: Calculator },
+      { label: 'Missed Salary', to: '/admin/payroll/retro', icon: HandCoins },
       { label: 'TDS Declarations', to: '/admin/payroll/tds', icon: FileCheck2 },
       { label: 'Statutory & Tax Reports', to: '/admin/payroll/reports', icon: FileSpreadsheet },
     ] },

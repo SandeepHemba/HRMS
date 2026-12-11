@@ -14,6 +14,8 @@ import (
 // written through it commit with the change they describe.
 type Tx interface {
 	EmployeeByUser(ctx context.Context, userID uuid.UUID) (Employee, error)
+	// EmployeeByCode finds an employee of the tenant by employee code (case-insensitive).
+	EmployeeByCode(ctx context.Context, code string) (Employee, error)
 	EmployeeByID(ctx context.Context, id uuid.UUID) (Employee, error)
 	Company(ctx context.Context, id uuid.UUID) (Company, error)
 	Shift(ctx context.Context, id uuid.UUID) (Shift, error)
@@ -31,6 +33,15 @@ type Tx interface {
 	DaySummary(ctx context.Context, employeeID uuid.UUID, date time.Time) (DaySummary, error)
 	CountLeaveSlots(ctx context.Context, employeeID uuid.UUID, date time.Time) (int, error)
 	UpsertDaily(ctx context.Context, d DailyRecord) error
+	// DailyOn returns the roll-up row of one employee-day (domain.ErrNoRows when there is none).
+	DailyOn(ctx context.Context, employeeID uuid.UUID, date time.Time) (DailyRecord, error)
+	// SaveManualDaily writes a verified manual day; unlike UpsertDaily it always replaces the row.
+	SaveManualDaily(ctx context.Context, m ManualDay, workedMin int) error
+	// MarkVerified records who verified a day and when, leaving status, times and source as they are.
+	MarkVerified(ctx context.Context, employeeID uuid.UUID, date time.Time, by uuid.UUID, note string) error
+	// InsertDailyHistory appends to the immutable override history.
+	InsertDailyHistory(ctx context.Context, h DailyHistoryEntry) error
+	DailyHistory(ctx context.Context, employeeID uuid.UUID, from, to time.Time) ([]DailyHistoryEntry, error)
 	DailyRange(ctx context.Context, employeeID uuid.UUID, from, to time.Time) ([]DailyRecord, error)
 	TeamDaily(ctx context.Context, f TeamFilter) ([]DailyRecord, error)
 	AutoAbsentLog(ctx context.Context, from, to time.Time, scopeSupervisor *uuid.UUID) ([]AutoAbsentEntry, error)

@@ -215,3 +215,60 @@ All amounts are integer paise in JSON; CSV/XLSX/PDF show rupees. Every download 
 
 ### Reports UI (`services/hrms-web`)
 Admin: `/admin/payroll/reports` (By payroll run / By financial year tabs). Employee: `/employee/payslips?tab=annual`. Dashboards at `/admin`, `/supervisor`, `/employee` read `/dashboard/summary`. The Topbar search opens with Ctrl/Cmd+K.
+
+## Attendance fallback: supervisor verification and admin / client entry (`hrms-time`, via gateway)
+Three tiers record a day when the employee's own punch is missing or wrong. Tier 1 is the employee punch (unchanged). Tier 2 is a supervisor, Tier 3 a company admin or a client's file. Every manual or imported day carries a source, `EMPLOYEE_PUNCH` | `SUPERVISOR_ENTRY` | `CLIENT_IMPORT` | `ADMIN_OVERRIDE`, and a statuses set `PRESENT | HALF_DAY | ABSENT | WEEK_OFF` (`WEEK_OFF` is new). `GET /attendance/me` and `GET /attendance/team` gain the optional fields `source`, `verified_by`, `verified_at`, `verification_note`, `client_reference` (omitted for punch-derived days, so existing clients are unaffected).
+
+| Endpoint | Permission (role) | Purpose |
+|---|---|---|
+| `POST /attendance/team/verify` `{employee_id, business_date, note?}` | `attendance.verify` (SUPERVISOR) | Confirm a direct report's day. Result `{action:"VERIFY", day}`. |
+| `PUT /attendance/team/entry` `{employee_id, business_date, status, in_time?, out_time?, reason, client_reference?}` | `attendance.verify` | Add or correct a direct report's day. `reason` is mandatory (3 to 500 characters). Result `{action:"ADD"\|"UPDATE", day}`. |
+| `PUT /attendance/admin/entry` (same body) | `attendance.manage` (COMPANY_ADMIN) | Add or override any employee's day on any past date. |
+| `POST /attendance/admin/import?mode=preview\|commit` multipart `file` (+ optional `reason`) | `attendance.manage` | Client sheet, CSV with header `employee_id,date,status,in_time,out_time,client_reference,remarks`. |
+| `GET /attendance/admin/import/template` | `attendance.manage` | The CSV header and one example row (`text/csv`). |
+
+Rules
+- A supervisor may act only on direct reports (anyone else answers 404, as if absent), never on themselves, and only on dates in the last 45 days (`SupervisorLookbackDays`) and not before the employee joined or in the future. The admin has no look-back limit but the same joining-date and no-future checks.
+- `in_time` / `out_time` are RFC 3339 timestamps. In the import they may also be `HH:MM[:SS]` (on the row's date, company time zone) or `YYYY-MM-DD HH:MM`; a clock-only out time earlier than the in time is the next morning (night shift).
+- Import limits: 1000 data rows, 2 MB. `preview` writes nothing. `commit` applies every valid row and skips invalid ones, in one transaction. A row result is `{row, employee_id, name, date, status, state:"OK"\|"ERROR", action:"ADD"\|"UPDATE"\|"UNCHANGED", applied, errors{field:message}}`; the result carries `total, valid, invalid, added, updated, unchanged`. Committing the same file again changes nothing (all rows `UNCHANGED`). The batch `reason` is used for rows without `remarks`; a row with neither is an error.
+- Outbox subjects: `hrms.attendance.verified` (a day was verified) and `hrms.attendance.overridden` (a day was added or changed). A change to a date already inside a processed payroll run is routed to a missed-salary adjustment (below).
+- Migrations: `hrms-time` `000003_attendance_override` (source, verification columns, `att_daily_history`), `hrms-workforce` `000002_attendance_verify` and `000003_attendance_manage` (the two permissions).
+
+## Missed-salary recovery and payment records (`hrms-payroll`, via gateway)
+When attendance of a month whose payroll was already processed is corrected by a supervisor, a client file or an admin, the extra pay is recorded as a retroactive adjustment, one open adjustment per employee per source run, with one row per recovered date. Punch and regularization changes keep using the legacy `payroll_arrears` path (`GET /arrears`).
+
+Admin (`/api/v1/admin/payroll`). Pricing and queueing need `payroll.runs.process`; payments and payouts need `payroll.runs.lock`.
+| Endpoint | Permission | Purpose |
+|---|---|---|
+| `GET /retro-adjustments?status=` | process | `{items:[…]}`, status `PENDING \| QUEUED_NEXT_RUN \| PAID \| VOID`. Stale prices are refreshed on read. |
+| `GET /retro-adjustments/:id` | process | One adjustment with `days[]`. |
+| `POST /retro-adjustments/:id/reprice` - `POST /retro-adjustments/reprice` | process | Re-price one, or every stale one. |
+| `POST /retro-adjustments/queue` `{ids}` - `POST /retro-adjustments/:id/unqueue` | process | Include in the employee's next regular run, or take it back (until that run is processed). |
+| `POST /retro-adjustments/:id/pay-off-cycle` `{payment_mode, payment_reference, paid_on, note?}` | lock | Pay now, outside a run. |
+| `POST /retro-adjustments/pay-off-cycle` `{ids (max 200), …same}` | lock | Batch payout with one mode, reference and date. |
+| `GET /retro-adjustments/:id/pdf` | process | Off-cycle receipt (PDF bytes, only when paid off-cycle). |
+| `GET /payments?employee_id=` | process | Payment ledger, `{items:[PaymentView]}`. |
+| `POST /runs/:id/mark-paid` `{payment_mode?, payment_reference?, paid_on?, note?}` | lock | Body is optional; defaults are `BANK_TRANSFER`, `PAYROLL-<year>-<month>` and today. Records one `REGULAR_RUN` payment per employee. |
+| `GET /runs/:id/items/:item` | process | Gains optional `payments[]` and `retro_adjustments[]`. |
+
+Employee (`/api/v1/payroll`, `payroll.self.view`): `GET /my-payments` (`{items}`) - `GET /my-retro-adjustments/:id/pdf` (own, off-cycle and paid only: 404 for anyone else's or unpaid, 409 when it was paid with a regular payslip). `GET /my-payslips/:id` keeps every existing field and gains `payments[]` and `retro_adjustments[]`, both omitted when empty.
+
+Shapes
+- Payment modes: `BANK_TRANSFER, NEFT, RTGS, IMPS, UPI, CHEQUE, CASH, OTHER`. `paid_on` is `YYYY-MM-DD` and not in the future (company date); `payment_reference` is 1 to 100 characters. 409 for settled, void, queued, duplicate or not-yet-payable; 422 for validation.
+- `PaymentView`: `id, kind (REGULAR_RUN|OFF_CYCLE_RETRO), amount_paise, payment_mode, payment_reference, paid_on, status, note, recorded_by, paid_by, run_id, retro_adjustment_id, created_at`.
+- Adjustment (list item): `id, employee_id, emp_code, employee_name, run_id, source_month, source_year, status, payable_days_delta, dates_count, original_net_paise, gross_paise, statutory_paise, tds_paise, net_paise, taxable_paise, employer_cost_paise, priced_at, stale, disbursement (NEXT_RUN|OFF_CYCLE), applied_run_id, payment_record_id, paid_at, days[]`.
+- `days[]`: `business_date, old_status, new_status, settled_lop_days, current_lop_days, payable_days_delta, source, verified_by, verified_by_name, verified_at, verification_note, client_reference`.
+- Payslip `retro_adjustments[]`: `adjustment_id, role (INCLUDED_IN_THIS_PAYSLIP|SOURCE_OF_THIS_PAYSLIP), source_period ("Nov 2026"), status, settlement, original_net_paise, gross_paise, statutory_paise, tds_paise, net_paise, payment, paid_at, days[]`.
+- Events (outside `hrms.payroll.*`, so payslip subscribers are unaffected): `hrms.retropay.queued`, `hrms.retropay.applied`, `hrms.retropay.paid`.
+- Migrations `000004_retro_attendance`, `000005_retro_pricing`, `000006_retro_disbursement`.
+
+### Attendance and missed-salary UI (`services/hrms-web`)
+| Route | Role | Screen |
+|---|---|---|
+| `/supervisor/attendance` | Supervisor | Team attendance with source and verified badges, quick Verify, Mark / Correct dialog (45-day feedback) |
+| `/admin/attendance` | Admin | Same table plus Admin override and a link to the import |
+| `/admin/attendance/import` | Admin | Template download, `.csv` or `.xlsx` (converted to CSV in the browser, `src/lib/xlsx.ts`, `fflate`), batch reason, preview and commit |
+| `/admin/payroll/retro` | Admin | Missed Salary queue: expandable dates, re-price, queue / unqueue, off-cycle payout, receipt PDF |
+| `/admin/payroll/runs/:id` | Admin | Mark paid dialog with optional payment details; breakup shows payment history and recovery |
+| `/employee/payslips` | Employee | Breakup shows payment details and the recovery breakdown, with the off-cycle receipt download |
+

@@ -70,7 +70,15 @@ INSERT INTO att_daily (company_id, employee_id, business_date, status, first_in,
 VALUES (@company_id, @employee_id, @business_date, @status, sqlc.narg(first_in), sqlc.narg(last_out), @worked_min, @late_min)
 ON CONFLICT (employee_id, business_date) DO UPDATE SET
     status = EXCLUDED.status, first_in = EXCLUDED.first_in, last_out = EXCLUDED.last_out,
-    worked_min = EXCLUDED.worked_min, late_min = EXCLUDED.late_min, updated_at = now();
+    worked_min = EXCLUDED.worked_min, late_min = EXCLUDED.late_min, updated_at = now(),
+    -- a supervisor's verification of a punch day only stands while the day's data is unchanged
+    verified_by = CASE WHEN (att_daily.status, att_daily.first_in, att_daily.last_out, att_daily.worked_min)
+                            IS DISTINCT FROM (EXCLUDED.status, EXCLUDED.first_in, EXCLUDED.last_out, EXCLUDED.worked_min) THEN NULL ELSE att_daily.verified_by END,
+    verified_at = CASE WHEN (att_daily.status, att_daily.first_in, att_daily.last_out, att_daily.worked_min)
+                            IS DISTINCT FROM (EXCLUDED.status, EXCLUDED.first_in, EXCLUDED.last_out, EXCLUDED.worked_min) THEN NULL ELSE att_daily.verified_at END,
+    verification_note = CASE WHEN (att_daily.status, att_daily.first_in, att_daily.last_out, att_daily.worked_min)
+                            IS DISTINCT FROM (EXCLUDED.status, EXCLUDED.first_in, EXCLUDED.last_out, EXCLUDED.worked_min) THEN NULL ELSE att_daily.verification_note END
+WHERE att_daily.source = 'EMPLOYEE_PUNCH'; -- a supervisor/admin/client-verified day is never rewritten from punches
 
 -- name: ListMyDaily :many
 SELECT * FROM att_daily WHERE employee_id = @employee_id AND business_date BETWEEN @from_date AND @to_date
@@ -118,3 +126,34 @@ ORDER BY r.created_at DESC LIMIT 200;
 -- name: GetEmployeeNameCode :one
 SELECT emp_code, trim(first_name || ' ' || last_name) AS full_name, email::text AS email, supervisor_id, shift_id
 FROM employees WHERE id = $1;
+
+-- name: GetAttDaily :one
+SELECT * FROM att_daily WHERE employee_id = $1 AND business_date = $2;
+
+-- name: UpsertManualAttDaily :exec
+-- Writes a supervisor / client / admin verified day. Unlike UpsertAttDaily it always wins.
+INSERT INTO att_daily (company_id, employee_id, business_date, status, first_in, last_out, worked_min, late_min,
+                       source, verified_by, verified_at, verification_note, client_reference)
+VALUES (@company_id, @employee_id, @business_date, @status, sqlc.narg(first_in), sqlc.narg(last_out), @worked_min, 0,
+        @source, @verified_by, now(), @verification_note, sqlc.narg(client_reference))
+ON CONFLICT (employee_id, business_date) DO UPDATE SET
+    status = EXCLUDED.status, first_in = EXCLUDED.first_in, last_out = EXCLUDED.last_out,
+    worked_min = EXCLUDED.worked_min, late_min = 0, source = EXCLUDED.source, verified_by = EXCLUDED.verified_by,
+    verified_at = EXCLUDED.verified_at, verification_note = EXCLUDED.verification_note,
+    client_reference = EXCLUDED.client_reference, updated_at = now();
+
+-- name: InsertAttDailyHistory :exec
+INSERT INTO att_daily_history (company_id, employee_id, business_date, action, old_status, new_status, old_source, new_source,
+                               old_first_in, old_last_out, new_first_in, new_last_out, reason, client_reference, actor_id)
+VALUES (@company_id, @employee_id, @business_date, @action, sqlc.narg(old_status), @new_status, sqlc.narg(old_source), @new_source,
+        sqlc.narg(old_first_in), sqlc.narg(old_last_out), sqlc.narg(new_first_in), sqlc.narg(new_last_out), @reason,
+        sqlc.narg(client_reference), @actor_id);
+
+-- name: ListAttDailyHistory :many
+SELECT * FROM att_daily_history WHERE employee_id = @employee_id AND business_date BETWEEN @from_date AND @to_date
+ORDER BY business_date DESC, created_at DESC;
+
+-- name: MarkAttDailyVerified :exec
+-- Records a supervisor's verification without touching status, times or source (a verified punch stays EMPLOYEE_PUNCH).
+UPDATE att_daily SET verified_by = @verified_by, verified_at = now(), verification_note = sqlc.narg(verification_note)
+WHERE employee_id = @employee_id AND business_date = @business_date;

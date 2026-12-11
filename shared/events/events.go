@@ -30,6 +30,8 @@ const (
 	SubjectAttAutoAbsent   = "hrms.attendance.auto_absent"
 	SubjectAttRegRequested = "hrms.attendance.reg_requested"
 	SubjectAttRegDecided   = "hrms.attendance.reg_decided"
+	SubjectAttVerified     = "hrms.attendance.verified"   // a supervisor verified a day
+	SubjectAttOverridden   = "hrms.attendance.overridden" // a supervisor, client file or admin added or changed a day
 	// AttendanceFilter selects every attendance event.
 	AttendanceFilter = "hrms.attendance.*"
 )
@@ -79,6 +81,28 @@ const (
 	// PayrollFilter selects every payroll event.
 	PayrollFilter = "hrms.payroll.*"
 )
+
+// Missed-salary (retroactive attendance) adjustments. These deliberately sit outside hrms.payroll.* so the
+// payslip notifier, which owns that filter, never sees them.
+const (
+	SubjectRetroQueued  = "hrms.retropay.queued"  // queued for the next regular run
+	SubjectRetroApplied = "hrms.retropay.applied" // included in a regular run
+	SubjectRetroPaid    = "hrms.retropay.paid"    // paid, in a regular run or off-cycle
+)
+
+// RetroPayEvent is the payload of hrms.retropay.* subjects.
+type RetroPayEvent struct {
+	CompanyID    uuid.UUID  `json:"company_id"`
+	AdjustmentID uuid.UUID  `json:"adjustment_id"`
+	EmployeeID   uuid.UUID  `json:"employee_id"`
+	SourceMonth  int        `json:"source_month"`
+	SourceYear   int        `json:"source_year"`
+	GrossPaise   int64      `json:"gross_paise"`
+	NetPaise     int64      `json:"net_paise"`
+	RunID        *uuid.UUID `json:"run_id,omitempty"`
+	Disbursement string     `json:"disbursement,omitempty"` // NEXT_RUN | OFF_CYCLE
+	PaymentRef   string     `json:"payment_reference,omitempty"`
+}
 
 // PayslipEvent is the payload of hrms.payroll.* subjects: one per employee when a run is locked.
 type PayslipEvent struct {

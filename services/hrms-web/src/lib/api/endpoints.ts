@@ -55,6 +55,15 @@ export const attendanceApi = {
   mine: (from?: string, to?: string) => http.get<T.Items<T.DayRow>>('/attendance/me', { from, to }),
   team: (q: { from?: string; to?: string; employee_id?: string }) => http.get<T.Items<T.DayRow>>('/attendance/team', q),
   autoAbsent: (from?: string, to?: string) => http.get<T.Items<T.AutoAbsent>>('/attendance/auto-absent', { from, to }),
+  verifyDay: (b: { employee_id: string; business_date: string; note?: string }) => http.post<T.EntryResult>('/attendance/team/verify', b),
+  teamEntry: (b: T.EntryInput) => http.put<T.EntryResult>('/attendance/team/entry', b),
+  adminEntry: (b: T.EntryInput) => http.put<T.EntryResult>('/attendance/admin/entry', b),
+  importFile: (file: File, mode: 'preview' | 'commit', reason?: string) => {
+    const f = new FormData()
+    f.append('file', file)
+    if (reason?.trim()) f.append('reason', reason.trim())
+    return http.upload<T.ImportResult>('/attendance/admin/import', f, { query: { mode } })
+  },
   regs: (q: { status?: string; mine?: boolean }) => http.get<T.Items<T.Regularization>>('/attendance/regularizations', q),
   requestReg: (b: { business_date: string; req_in: string; req_out: string; reason: string }) =>
     http.post<T.Regularization>('/attendance/regularizations', b),
