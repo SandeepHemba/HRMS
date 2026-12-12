@@ -1,4 +1,4 @@
-import { QueryClient, QueryClientProvider } from '@tanstack/react-query'
+import { MutationCache, QueryClient, QueryClientProvider } from '@tanstack/react-query'
 import React from 'react'
 import ReactDOM from 'react-dom/client'
 import { BrowserRouter } from 'react-router-dom'
@@ -8,9 +8,12 @@ import { isApiError } from '@/lib/api/errors'
 import { App } from './App'
 import './styles/index.css'
 
-const qc = new QueryClient({
+// Every successful change marks all cached data stale: a change on one screen (a leave decision, a balance
+// adjustment, a payroll run) shows on the others without a reload. Only what is on screen is refetched.
+const qc: QueryClient = new QueryClient({
+  mutationCache: new MutationCache({ onSuccess: () => { void qc.invalidateQueries() } }),
   defaultOptions: {
-    queries: { staleTime: 30_000, refetchOnWindowFocus: false, retry: (n, e) => !(isApiError(e) && e.status >= 400 && e.status < 500) && n < 2 },
+    queries: { staleTime: 30_000, refetchOnWindowFocus: true, retry: (n, e) => !(isApiError(e) && e.status >= 400 && e.status < 500) && n < 2 },
   },
 })
 

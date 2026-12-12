@@ -174,7 +174,7 @@ func TestRetroPayslipsAndReceipts(t *testing.T) {
 		t.Fatal(err)
 	}
 	txt := pdfText(storedPDF(t, key))
-	for _, want := range []string{"Payment Details & Retroactive Attendance Recovery", "UTR20261204", "Missed attendance of Nov 2026", "2026-11-10", "ABSENT -> PRESENT", verifierName} {
+	for _, want := range []string{"Payment Details & Retroactive Attendance Recovery", "UTR20261204", "Missed attendance of Nov 2026", "10-11-2026", "ABSENT -> PRESENT", verifierName} {
 		if !strings.Contains(txt, want) {
 			t.Errorf("Mina's stored November payslip is missing %q", want)
 		}

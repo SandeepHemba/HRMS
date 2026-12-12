@@ -33,6 +33,9 @@ type Tx interface {
 	// Employee writes.
 	Create(ctx context.Context, n NewEmployee) (View, error)
 	Update(ctx context.Context, id uuid.UUID, f Fields) error
+	// HasServiceRecords reports whether attendance, leave, salary or loan records exist for the employee.
+	HasServiceRecords(ctx context.Context, id uuid.UUID) (bool, error)
+	SetJoiningDate(ctx context.Context, id uuid.UUID, doj time.Time) error
 	UpdateUserProfile(ctx context.Context, userID uuid.UUID, fullName string, email, mobile *string) error
 	SetUserRole(ctx context.Context, userID uuid.UUID, role string) error
 	SetExit(ctx context.Context, id uuid.UUID, status string, exit *time.Time, reason *string) error

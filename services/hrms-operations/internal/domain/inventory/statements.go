@@ -10,6 +10,8 @@ import (
 	"github.com/SandeepHemba/HRMS/shared/domain"
 	"github.com/SandeepHemba/HRMS/shared/domerr"
 	"github.com/SandeepHemba/HRMS/shared/tabular"
+
+	"github.com/SandeepHemba/HRMS/shared/timeutil"
 )
 
 func nr(p int64) tabular.Cell  { return tabular.NR(p) }
@@ -45,7 +47,7 @@ func partyLedgerTable(opening int64, entries []PartyLedgerRow) tabular.Table {
 		bal += e.Debit - e.Credit
 		dr += e.Debit
 		cr += e.Credit
-		tb.Rows = append(tb.Rows, []tabular.Cell{tc(e.Date), tc(VoucherNumber(e.VoucherType, e.VoucherNo)), tc(e.Narration), nr(e.Debit), nr(e.Credit), tc(drcr(bal))})
+		tb.Rows = append(tb.Rows, []tabular.Cell{tc(timeutil.DisplayISODate(e.Date)), tc(VoucherNumber(e.VoucherType, e.VoucherNo)), tc(e.Narration), nr(e.Debit), nr(e.Credit), tc(drcr(bal))})
 	}
 	tb.Rows = append(tb.Rows, []tabular.Cell{tc(""), tc(""), tc("Closing balance"), nr(dr), nr(cr), tc(drcr(bal))})
 	return tb
@@ -91,7 +93,7 @@ func (s *Service) CashStatement(ctx context.Context, a domain.Actor, typ, from, 
 		var total int64
 		for _, r := range rows {
 			total += r.Amount
-			tb.Rows = append(tb.Rows, []tabular.Cell{tc(r.Date), tc(VoucherNumber(typ, r.No)), tc(r.Party), tc(r.Mode), tc(r.Reference), nr(r.Amount)})
+			tb.Rows = append(tb.Rows, []tabular.Cell{tc(timeutil.DisplayISODate(r.Date)), tc(VoucherNumber(typ, r.No)), tc(r.Party), tc(r.Mode), tc(r.Reference), nr(r.Amount)})
 		}
 		tb.Rows = append(tb.Rows, []tabular.Cell{tc(""), tc(""), tc("TOTAL"), {}, {}, nr(total)})
 		st = Statement{Title: map[string]string{"RECEIPT": "receipts", "PAYMENT": "payments"}[typ], Tables: []tabular.Table{tb}}

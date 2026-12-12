@@ -17,6 +17,19 @@ import (
 // the arrears list.
 func (h *Handlers) runRoutes(rg *gin.RouterGroup, mw *middleware.Auth) {
 	a := rg.Group("/admin/payroll", mw.Authenticate(false))
+	// The closed-month prompt of the attendance screens, for supervisors as well as admins.
+	editor := rg.Group("/payroll", mw.Authenticate(false), mw.RequireAny("attendance.verify", "attendance.manage"))
+	editor.GET("/closed-period", func(c *gin.Context) {
+		v, err := h.Payroll.Period(c.Request.Context(), actorOf(c), c.Query("date"))
+		respond(c, 200, v, err)
+	})
+	editor.POST("/retro-settlement", func(c *gin.Context) {
+		var in payroll.SettleInput
+		if bind(c, &in) {
+			v, err := h.Payroll.SettleRetro(c.Request.Context(), actorOf(c), in)
+			respond(c, 200, gin.H{"items": v}, err)
+		}
+	})
 	process, lock := mw.Require("payroll.runs.process"), mw.Require("payroll.runs.lock")
 
 	a.POST("/runs/preview", process, func(c *gin.Context) {
@@ -55,6 +68,40 @@ func (h *Handlers) runRoutes(rg *gin.RouterGroup, mw *middleware.Auth) {
 			return
 		}
 		v, err := h.Payroll.GetItem(c.Request.Context(), actorOf(c), rid, iid)
+		respond(c, 200, v, err)
+	})
+	// one-off earnings and deductions on a DRAFT payslip; each change returns the recalculated run
+	manual := func(c *gin.Context, status int, fn func(run uuid.UUID, in payroll.ManualInput) (payroll.RunDetail, error)) {
+		if id, ok := pid(c, "id"); ok {
+			var in payroll.ManualInput
+			if bind(c, &in) {
+				v, err := fn(id, in)
+				respond(c, status, v, err)
+			}
+		}
+	}
+	a.POST("/runs/:id/overrides", process, func(c *gin.Context) {
+		manual(c, 201, func(run uuid.UUID, in payroll.ManualInput) (payroll.RunDetail, error) {
+			return h.Payroll.AddManualLine(c.Request.Context(), actorOf(c), run, in)
+		})
+	})
+	a.PUT("/runs/:id/overrides/:line", process, func(c *gin.Context) {
+		if line, ok := pid(c, "line"); ok {
+			manual(c, 200, func(run uuid.UUID, in payroll.ManualInput) (payroll.RunDetail, error) {
+				return h.Payroll.UpdateManualLine(c.Request.Context(), actorOf(c), run, line, in)
+			})
+		}
+	})
+	a.DELETE("/runs/:id/overrides/:line", process, func(c *gin.Context) {
+		rid, ok := pid(c, "id")
+		if !ok {
+			return
+		}
+		line, ok := pid(c, "line")
+		if !ok {
+			return
+		}
+		v, err := h.Payroll.DeleteManualLine(c.Request.Context(), actorOf(c), rid, line)
 		respond(c, 200, v, err)
 	})
 	a.POST("/runs/:id/process", process, func(c *gin.Context) {

@@ -13,6 +13,7 @@ import (
 
 	"github.com/SandeepHemba/HRMS/services/hrms-time/internal/domain/attendance"
 	"github.com/SandeepHemba/HRMS/services/hrms-time/internal/domain/defaults"
+	"github.com/SandeepHemba/HRMS/services/hrms-time/internal/domain/inbox"
 	"github.com/SandeepHemba/HRMS/services/hrms-time/internal/domain/leave"
 	repo "github.com/SandeepHemba/HRMS/services/hrms-time/internal/repository/postgres"
 	httptransport "github.com/SandeepHemba/HRMS/services/hrms-time/internal/transport/http"
@@ -60,7 +61,7 @@ func New(d Deps) (*App, error) {
 	attSvc := &attendance.Service{UoW: attUoW, Clock: d.Now}
 	leaveSvc := &leave.Service{UoW: leaveUoW, Clock: d.Now}
 
-	h := &httptransport.Handlers{Attendance: attSvc, Leave: leaveSvc}
+	h := &httptransport.Handlers{Attendance: attSvc, Leave: leaveSvc, Inbox: &inbox.Service{Repo: &repo.Inbox{Store: store}}}
 	h.Register(r.Group("/api/v1"), mw)
 
 	return &App{

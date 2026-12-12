@@ -1,3 +1,4 @@
+import { DatePicker } from '@/components/ui/DatePicker'
 import { useMutation, useQuery, useQueryClient } from '@tanstack/react-query'
 import type { ColumnDef } from '@tanstack/react-table'
 import { useState } from 'react'
@@ -139,7 +140,7 @@ function SettlementsTab() {
       footer={<ModalActions onCancel={() => setForm(null)} submitLabel="Calculate" loading={calc.isPending} disabled={!valid} onSubmit={() => calc.mutate()} />}>
       <div className="grid gap-4 sm:grid-cols-2">
         <div className="sm:col-span-2">{form?.id ? <Input label="Employee" value={d ? `${d.emp_code} – ${d.employee_name}` : ''} readOnly /> : <EmployeeSelect value={f.employee} onChange={(v) => setF({ ...f, employee: v })} />}</div>
-        <Input label="Last working day" type="date" value={f.lwd} onChange={(e) => setF({ ...f, lwd: e.target.value })} />
+        <DatePicker label="Last working day" value={f.lwd} onChange={(e) => setF({ ...f, lwd: e.target.value })} />
         <Input label="Notice days served" type="number" min={0} value={f.served} onChange={(e) => setF({ ...f, served: e.target.value })} hint="Leave empty if the full notice was served" />
         <Textarea label="Reason for exit" rows={2} value={f.reason} wrapperClassName="sm:col-span-2" onChange={(e) => setF({ ...f, reason: e.target.value })} />
         <Select label="Leave encashment basis" placeholder={null} value={f.basis} onChange={(e) => setF({ ...f, basis: e.target.value })} options={[{ value: 'BASIC_26', label: 'Basic ÷ 26' }, { value: 'GROSS_30', label: 'Gross ÷ 30' }]} />

@@ -28,6 +28,9 @@ export function LinesTable({ lines }: { lines: { code: string; name: string; typ
 
 interface Row { head_code: string; rupees: string; formula: string }
 
+/** A formula made of one number is an amount the admin typed over a calculated head. */
+const PLAIN_NUMBER = /^\d+(\.\d{1,2})?$/
+
 function StructureEditor({ emp }: { emp: Employee }) {
   const qc = useQueryClient(); const toast = useToast()
   const heads = useQuery({ queryKey: ['payroll', 'heads'], queryFn: payrollApi.heads })
@@ -39,13 +42,32 @@ function StructureEditor({ emp }: { emp: Employee }) {
   const earnable = (heads.data?.items ?? []).filter((h) => h.is_active && h.head_type === 'EARNING')
   useEffect(() => {
     const comps = doc.data?.current?.components
-    if (comps) setRows(comps.map((c) => ({ head_code: c.head_code, rupees: paiseToRupees(c.amount_paise), formula: c.formula_override ?? '' })))
-  }, [doc.data?.current?.id]) // eslint-disable-line react-hooks/exhaustive-deps
-  const body = () => ({ effective_from: from, note, components: rows.filter((r) => r.head_code).map((r): Component => ({ head_code: r.head_code, amount_paise: rupeesToPaise(r.rupees || '0') || 0, formula_override: r.formula || null })) })
+    // calculated heads keep an empty amount, so that changing Basic recalculates them on the revision
+    if (comps && heads.data) setRows(comps.map((c) => {
+      const override = c.formula_override ?? ''
+      if (PLAIN_NUMBER.test(override)) return { head_code: c.head_code, rupees: override, formula: '' }
+      const fixed = !override && heads.data.items.find((h) => h.code === c.head_code)?.calculation_type === 'FIXED'
+      return { head_code: c.head_code, rupees: fixed ? paiseToRupees(c.amount_paise) : '', formula: override }
+    }))
+  }, [doc.data?.current?.id, !heads.data]) // eslint-disable-line react-hooks/exhaustive-deps
+  const calculated = (code: string) => { const t = heads.data?.items.find((h) => h.code === code)?.calculation_type; return !!t && t !== 'FIXED' }
+  /** What is wrong with a row's amount, if anything; a mistyped amount must never be saved as zero. */
+  const amountError = (r: Row) => {
+    if (!r.head_code) return undefined
+    if (r.rupees.trim() === '') return calculated(r.head_code) || r.formula.trim() ? undefined : 'Enter the amount'
+    return Number.isNaN(rupeesToPaise(r.rupees)) ? 'Enter rupees, e.g. 12500 or 12500.50' : undefined
+  }
+  // an amount typed for a calculated head is sent as its override, which the server applies instead of the head's formula
+  const component = (r: Row): Component => {
+    const paise = r.rupees.trim() ? rupeesToPaise(r.rupees) : 0
+    const override = r.formula.trim() || (calculated(r.head_code) && r.rupees.trim() ? paiseToRupees(paise) : '')
+    return { head_code: r.head_code, amount_paise: paise, formula_override: override || null }
+  }
+  const body = () => ({ effective_from: from, note, components: rows.filter((r) => r.head_code).map(component) })
   const prev = useMutation({ mutationFn: () => payrollApi.previewStructure(emp.id, body()), onSuccess: (d) => setPreview(d.preview ?? null), onError: toast.error })
   const save = useMutation({ mutationFn: () => payrollApi.assignStructure(emp.id, body()), onSuccess: () => { toast.success('Salary structure saved'); void qc.invalidateQueries({ queryKey: ['payroll', 'structure', emp.id] }) }, onError: toast.error })
   const set = (i: number, p: Partial<Row>) => { setRows(rows.map((r, j) => (j === i ? { ...r, ...p } : r))); setPreview(null) }
-  const ready = !!from && rows.length > 0
+  const ready = !!from && rows.some((r) => r.head_code) && !rows.some(amountError)
   return (
     <div className="space-y-4">
       {doc.data?.current && <p className="text-small text-ink-muted">Current: {fmtPaise(doc.data.current.monthly_gross_paise)} gross / month, annual CTC {fmtPaise(doc.data.current.annual_ctc_paise)}, effective {fmtDate(doc.data.current.effective_from)}.</p>}
@@ -55,7 +77,8 @@ function StructureEditor({ emp }: { emp: Employee }) {
         {rows.map((r, i) => (
           <div key={i} className="grid grid-cols-2 items-start gap-2 rounded border border-line-soft p-2 sm:grid-cols-[1fr_9rem_1fr_auto] sm:border-0 sm:p-0">
             <Select wrapperClassName="col-span-2 sm:col-span-1" label="Head" placeholder="Select head" value={r.head_code} onChange={(e) => set(i, { head_code: e.target.value })} options={earnable.map((h) => ({ value: h.code, label: `${h.name} (${h.code})` }))} />
-            <Input label="Amount (₹)" inputMode="decimal" value={r.rupees} onChange={(e) => set(i, { rupees: e.target.value })} />
+            <Input label="Amount (₹)" inputMode="decimal" value={r.rupees} onChange={(e) => set(i, { rupees: e.target.value })} error={amountError(r)}
+              disabled={!!r.formula.trim()} hint={r.formula.trim() ? 'Set by the formula' : calculated(r.head_code) ? 'Empty: calculated' : undefined} />
             <Input wrapperClassName="col-span-2 sm:col-span-1" label="Formula override" value={r.formula} onChange={(e) => set(i, { formula: e.target.value })} hint="Optional" />
             <IconButton label="Remove row" className="mt-2 justify-self-end" onClick={() => { setRows(rows.filter((_, j) => j !== i)); setPreview(null) }}><Trash2 className="size-4 text-danger" /></IconButton>
           </div>))}

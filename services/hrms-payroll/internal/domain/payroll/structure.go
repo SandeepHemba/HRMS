@@ -13,6 +13,8 @@ import (
 	"github.com/SandeepHemba/HRMS/services/hrms-payroll/internal/domain/engine"
 	"github.com/SandeepHemba/HRMS/shared/domain"
 	"github.com/SandeepHemba/HRMS/shared/domerr"
+
+	"github.com/SandeepHemba/HRMS/shared/timeutil"
 )
 
 // StructureTx is the persistence behind salary fixation and the payroll profile.
@@ -228,7 +230,7 @@ func (s *Service) AssignStructure(ctx context.Context, a domain.Actor, empID uui
 			return err
 		}
 		if from.Before(e.DOJ) {
-			return domerr.Validation(map[string]string{"effective_from": "cannot be before the date of joining (" + e.DOJ.Format("2006-01-02") + ")"})
+			return domerr.Validation(map[string]string{"effective_from": "cannot be before the date of joining (" + timeutil.DisplayDate(e.DOJ) + ")"})
 		}
 		heads, err := tx.Heads(ctx, true)
 		if err != nil {
@@ -309,7 +311,7 @@ func queueRevisionArrears(ctx context.Context, tx Tx, empID uuid.UUID, from time
 		if amt == 0 {
 			continue
 		}
-		if err := tx.InsertRevisionArrears(ctx, empID, x.Month, x.Year, "Salary revision effective "+from.Format("2006-01-02"), amt, by); err != nil {
+		if err := tx.InsertRevisionArrears(ctx, empID, x.Month, x.Year, "Salary revision effective "+timeutil.DisplayDate(from), amt, by); err != nil {
 			return err
 		}
 	}

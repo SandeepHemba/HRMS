@@ -11,6 +11,8 @@ import (
 	"github.com/go-pdf/fpdf"
 
 	"github.com/SandeepHemba/HRMS/services/hrms-payroll/internal/domain/payroll"
+
+	"github.com/SandeepHemba/HRMS/shared/timeutil"
 )
 
 // Renderer implements payroll.Renderer.
@@ -146,7 +148,7 @@ func (Renderer) Payslip(d payroll.PayslipData) ([]byte, error) {
 	field("Employee ID", d.EmpCode, 26, 65, true)
 	field("Designation", dash(d.Designation), 24, 67, false)
 	field("Department", dash(d.Department), 26, 65, true)
-	field("Date of joining", dash(d.DOJ), 24, 67, false)
+	field("Date of joining", dash(timeutil.DisplayISODate(d.DOJ)), 24, 67, false)
 	field("PAN", dash(d.PAN), 26, 65, true)
 	field("UAN", dash(d.UAN), 24, 67, false)
 	field("ESIC No.", dash(d.ESIC), 26, 65, true)
@@ -272,7 +274,7 @@ func (Renderer) AnnualStatement(a payroll.AnnualStatement) ([]byte, error) {
 	pdf.SetFont("Helvetica", "", 9)
 	pdf.Ln(2)
 	pdf.CellFormat(140, 5, tr(fmt.Sprintf("Employee: %s (%s)   Designation: %s", a.Name, a.EmpCode, a.Designation)), "", 0, "L", false, 0, "")
-	pdf.CellFormat(137, 5, tr(fmt.Sprintf("PAN: %s   Regime: %s   Joined: %s", dash(a.PAN), dash(a.Form16.Regime), a.DOJ)), "", 1, "L", false, 0, "")
+	pdf.CellFormat(137, 5, tr(fmt.Sprintf("PAN: %s   Regime: %s   Joined: %s", dash(a.PAN), dash(a.Form16.Regime), timeutil.DisplayISODate(a.DOJ))), "", 1, "L", false, 0, "")
 	pdf.Ln(2)
 
 	cols := []struct {

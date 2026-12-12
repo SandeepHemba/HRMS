@@ -326,3 +326,20 @@ func (t *employeeTx) BulkRefs(ctx context.Context) (*employee.BulkRefs, error) {
 	}
 	return r, rows.Err()
 }
+
+func (t *employeeTx) HasServiceRecords(ctx context.Context, id uuid.UUID) (yes bool, err error) {
+	err = t.tx.QueryRow(ctx, `SELECT EXISTS (SELECT 1 FROM att_daily WHERE employee_id=$1)
+		OR EXISTS (SELECT 1 FROM att_sessions WHERE employee_id=$1)
+		OR EXISTS (SELECT 1 FROM att_regularizations WHERE employee_id=$1)
+		OR EXISTS (SELECT 1 FROM leave_applications WHERE employee_id=$1)
+		OR EXISTS (SELECT 1 FROM employee_salary_structures WHERE employee_id=$1)
+		OR EXISTS (SELECT 1 FROM payroll_items WHERE employee_id=$1)
+		OR EXISTS (SELECT 1 FROM employee_loans WHERE employee_id=$1)
+		OR EXISTS (SELECT 1 FROM program_advances WHERE employee_id=$1)`, id).Scan(&yes)
+	return
+}
+
+func (t *employeeTx) SetJoiningDate(ctx context.Context, id uuid.UUID, doj time.Time) error {
+	_, err := t.tx.Exec(ctx, `UPDATE employees SET doj=$2 WHERE id=$1`, id, doj)
+	return err
+}

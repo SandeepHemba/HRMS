@@ -178,6 +178,9 @@ func (s *Service) Get(ctx context.Context, a domain.Actor, id uuid.UUID) (*View,
 				return domerr.NotFound("employee not found")
 			}
 		}
+		if g.DOJLocked, err = tx.HasServiceRecords(ctx, id); err != nil {
+			return err
+		}
 		out = g
 		return nil
 	})
@@ -243,6 +246,18 @@ func (s *Service) Update(ctx context.Context, a domain.Actor, id uuid.UUID, in I
 				return ErrSupervisorHasReports()
 			}
 		}
+		if !sameDay(pr.doj, cur.Doj) {
+			locked, err := tx.HasServiceRecords(ctx, id)
+			if err != nil {
+				return err
+			}
+			if locked {
+				return ErrJoiningDateLocked()
+			}
+			if err := tx.SetJoiningDate(ctx, id, pr.doj); err != nil {
+				return err
+			}
+		}
 		if err := tx.Update(ctx, id, pr.fields()); err != nil {
 			return err
 		}
@@ -260,6 +275,9 @@ func (s *Service) Update(ctx context.Context, a domain.Actor, id uuid.UUID, in I
 		}
 		after, err := tx.View(ctx, id)
 		if err != nil {
+			return err
+		}
+		if after.DOJLocked, err = tx.HasServiceRecords(ctx, id); err != nil {
 			return err
 		}
 		out = after
@@ -398,3 +416,5 @@ func (s *Service) ResetPassword(ctx context.Context, a domain.Actor, id uuid.UUI
 	}
 	return &Created{View: out, TemporaryPassword: tmp}, nil
 }
+
+func sameDay(a, b time.Time) bool { return a.Format(time.DateOnly) == b.Format(time.DateOnly) }

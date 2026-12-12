@@ -117,6 +117,8 @@ type Application struct {
 	EmpCode      string
 	EmployeeName string
 	TypeName     string
+	// AppliedByName and DecidedByName are filled on lists: who asked, and who approved, rejected or cancelled.
+	AppliedByName, DecidedByName string
 }
 
 // NewApplication is the data of a filed request.

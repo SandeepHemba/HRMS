@@ -38,9 +38,12 @@ func tenantOf(a domain.Actor) pg.Tenant {
 // run executes fn in one tenant transaction and maps storage errors to typed domain
 // errors (domain errors pass through unchanged).
 func (s *Store) run(ctx context.Context, a domain.Actor, what string, fn func(ctx context.Context, q *db.Queries) error) error {
-	return pg.MapDomainError(s.DB.WithTenantTx(ctx, tenantOf(a), func(ctx context.Context, _ pgx.Tx, q *db.Queries) error {
-		return fn(ctx, q)
-	}), what)
+	return s.runTx(ctx, a, what, func(ctx context.Context, _ pgx.Tx, q *db.Queries) error { return fn(ctx, q) })
+}
+
+// runTx is run for the statements written by hand, which need the transaction itself.
+func (s *Store) runTx(ctx context.Context, a domain.Actor, what string, fn func(ctx context.Context, tx pgx.Tx, q *db.Queries) error) error {
+	return pg.MapDomainError(s.DB.WithTenantTx(ctx, tenantOf(a), fn), what)
 }
 
 // system executes fn in one system transaction attributed to the SYSTEM actor.

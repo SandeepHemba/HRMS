@@ -36,6 +36,12 @@ func (h *Handlers) registerAttendance(rg *gin.RouterGroup, mw *middleware.Auth) 
 	g.POST("/admin/import", manage, h.adminImport)
 	g.GET("/admin/import/template", manage, h.importTemplate)
 
+	// Pre-approved overtime: admins for anyone, supervisors for direct reports; employees see their own.
+	g.GET("/ot-slots", mw.RequireAny("attendance.self", "attendance.read_all", "attendance.team.read"), h.otSlots)
+	assign := mw.RequireAny("attendance.manage", "attendance.verify")
+	g.POST("/ot-slots", assign, h.assignOTSlot)
+	g.DELETE("/ot-slots/:id", assign, h.cancelOTSlot)
+
 	h.registerRegularizations(g, mw)
 }
 
@@ -215,4 +221,45 @@ func (h *Handlers) autoAbsent(c *gin.Context) {
 		return
 	}
 	c.JSON(http.StatusOK, gin.H{"items": out})
+}
+
+func (h *Handlers) otSlots(c *gin.Context) {
+	from, to, err := attendance.Range(c.Query("from"), c.Query("to"), h.Attendance.Now())
+	if err != nil {
+		httpx.Fail(c, err)
+		return
+	}
+	out, err := h.Attendance.OTSlots(c.Request.Context(), actorOf(c), from, to)
+	if err != nil {
+		httpx.Fail(c, err)
+		return
+	}
+	c.JSON(http.StatusOK, gin.H{"items": out})
+}
+
+func (h *Handlers) assignOTSlot(c *gin.Context) {
+	var in attendance.OTSlotInput
+	if err := httpx.Bind(c, &in); err != nil {
+		httpx.Fail(c, err)
+		return
+	}
+	out, err := h.Attendance.AssignOTSlot(c.Request.Context(), actorOf(c), in)
+	if err != nil {
+		httpx.Fail(c, err)
+		return
+	}
+	c.JSON(http.StatusCreated, out)
+}
+
+func (h *Handlers) cancelOTSlot(c *gin.Context) {
+	id, err := uuid.Parse(c.Param("id"))
+	if err != nil {
+		httpx.Fail(c, domerr.NotFound("overtime slot not found"))
+		return
+	}
+	if err := h.Attendance.CancelOTSlot(c.Request.Context(), actorOf(c), id); err != nil {
+		httpx.Fail(c, err)
+		return
+	}
+	c.Status(http.StatusNoContent)
 }

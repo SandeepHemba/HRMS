@@ -73,6 +73,8 @@ type RunDetail struct {
 		TDS        int64 `json:"tds_paise"`
 		Employer   int64 `json:"employer_cost_paise"`
 	} `json:"totals"`
+	// Overrides are the manual lines of the run.
+	Overrides []ManualRecord `json:"overrides,omitempty"`
 }
 
 type PayslipSummary struct {
@@ -182,10 +184,11 @@ type DeclRecord struct {
 
 // ArrearRecord is a pending arrear.
 type ArrearRecord struct {
-	ID, Emp uuid.UUID
-	Kind    string
-	LOP     float64
-	Delta   int64
+	ID, Emp                 uuid.UUID
+	Kind                    string
+	LOP                     float64
+	Delta                   int64
+	SourceMonth, SourceYear int
 }
 
 // Balance is an outstanding amount owed by an employee, FIFO ordered by creation.

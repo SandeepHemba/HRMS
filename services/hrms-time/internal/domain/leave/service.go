@@ -83,12 +83,14 @@ type AppView struct {
 	DecidedAt    *time.Time `json:"decided_at,omitempty"`
 	Remarks      *string    `json:"remarks,omitempty"`
 	CreatedAt    time.Time  `json:"created_at"`
+	AppliedBy    string     `json:"applied_by,omitempty"`
+	DecidedBy    string     `json:"decided_by,omitempty"` // approved, rejected or cancelled by
 }
 
 func appView(a Application) AppView {
 	return AppView{ID: a.ID, EmployeeID: a.EmployeeID, EmpCode: a.EmpCode, EmployeeName: a.EmployeeName, LeaveTypeID: a.LeaveTypeID, LeaveType: a.TypeName,
 		FromDate: a.From.Format(DateLayout), ToDate: a.To.Format(DateLayout), HalfDay: a.Half, Days: a.Days, Reason: a.Reason, Status: a.Status,
-		DecidedAt: a.DecidedAt, Remarks: a.Remarks, CreatedAt: a.CreatedAt}
+		DecidedAt: a.DecidedAt, Remarks: a.Remarks, CreatedAt: a.CreatedAt, AppliedBy: a.AppliedByName, DecidedBy: a.DecidedByName}
 }
 
 func (s *Service) employeeOf(ctx context.Context, tx Tx, a domain.Actor) (Employee, error) {
@@ -321,6 +323,15 @@ func (s *Service) Apply(ctx context.Context, a domain.Actor, in ApplyInput) (*Ap
 		if err := tx.Publish(ctx, emp.CompanyID, events.SubjectLeaveRequested, ev); err != nil {
 			return err
 		}
+		approvers, err := tx.Approvers(ctx, emp)
+		if err != nil {
+			return err
+		}
+		if err := tx.Notify(ctx, emp.CompanyID, without(approvers, a.UserID), Notice{Kind: "LEAVE_APPLIED", Link: LinkApprovals,
+			Title: fmt.Sprintf("%s applied for %s", fullName(emp), pl.typ.Name),
+			Body:  fmt.Sprintf("%s. Reason: %s", span(app), app.Reason)}); err != nil {
+			return err
+		}
 		out = appView(app)
 		return tx.Audit(ctx, domain.AuditEntry{CompanyID: &emp.CompanyID, Action: "LEAVE_APPLIED", EntityType: "leave_application", EntityID: app.ID.String(), New: out})
 	})
@@ -414,6 +425,11 @@ func (s *Service) Decide(ctx context.Context, a domain.Actor, id uuid.UUID, appr
 		if err := tx.Publish(ctx, emp.CompanyID, events.SubjectLeaveDecided, ev); err != nil {
 			return err
 		}
+		verb := strings.ToLower(status)
+		if err := tx.Notify(ctx, emp.CompanyID, []uuid.UUID{emp.UserID}, Notice{Kind: "LEAVE_" + status, Link: LinkMyLeave,
+			Title: fmt.Sprintf("Your %s was %s", typ.Name, verb), Body: notedBy(span(dec), remarks)}); err != nil {
+			return err
+		}
 		out = appView(dec)
 		return tx.Audit(ctx, domain.AuditEntry{CompanyID: &emp.CompanyID, Action: "LEAVE_" + status, EntityType: "leave_application", EntityID: id.String(),
 			Previous: map[string]any{"status": app.Status}, New: map[string]any{"status": status}, Reason: remarks})
@@ -473,6 +489,22 @@ func (s *Service) Cancel(ctx context.Context, a domain.Actor, id uuid.UUID, reas
 		ev.Decision, ev.Remarks = "CANCELLED", reason
 		ev.To = tx.Recipients(ctx, emp, !owner, true, false)
 		if err := tx.Publish(ctx, emp.CompanyID, events.SubjectLeaveDecided, ev); err != nil {
+			return err
+		}
+		// whoever did not cancel it is told: the approvers when the employee withdraws, the employee (and
+		// approvers) when an administrator cancels
+		told, err := tx.Approvers(ctx, emp)
+		if err != nil {
+			return err
+		}
+		if !owner {
+			if err := tx.Notify(ctx, emp.CompanyID, []uuid.UUID{emp.UserID}, Notice{Kind: "LEAVE_CANCELLED", Link: LinkMyLeave,
+				Title: fmt.Sprintf("Your %s was cancelled by an administrator", typ.Name), Body: notedBy(span(dec), reason)}); err != nil {
+				return err
+			}
+		}
+		if err := tx.Notify(ctx, emp.CompanyID, without(told, a.UserID), Notice{Kind: "LEAVE_CANCELLED", Link: LinkApprovals,
+			Title: fmt.Sprintf("%s for %s was cancelled", typ.Name, fullName(emp)), Body: notedBy(span(dec), reason)}); err != nil {
 			return err
 		}
 		out = appView(dec)

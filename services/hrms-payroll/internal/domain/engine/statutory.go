@@ -41,10 +41,16 @@ type ESICConfig struct {
 
 var DefaultESIC = ESICConfig{EEBP: 75, ERBP: 325, Ceiling: Rupees(21000)}
 
-// ComputeESIC: contributions apply only while ESI wages are <= ceiling; each side is
-// rounded up to the next rupee, as the ESIC portal does.
+// ComputeESIC is ComputeESICCovered for a month whose wage is also the wage that decides coverage.
 func ComputeESIC(esiWage Paise, c ESICConfig) (ee, er Paise) {
-	if esiWage <= 0 || esiWage > c.Ceiling {
+	return ComputeESICCovered(esiWage, esiWage, c)
+}
+
+// ComputeESICCovered: coverage is decided on the month's regular wage (coverage), which leaves out
+// overtime and one-off payments; while it is <= ceiling, contributions are charged on everything
+// earned (wage), overtime included. Each side is rounded up to the next rupee, as the ESIC portal does.
+func ComputeESICCovered(coverage, esiWage Paise, c ESICConfig) (ee, er Paise) {
+	if esiWage <= 0 || coverage > c.Ceiling {
 		return 0, 0
 	}
 	return Pct(esiWage, c.EEBP, 10000, RoundUp), Pct(esiWage, c.ERBP, 10000, RoundUp)

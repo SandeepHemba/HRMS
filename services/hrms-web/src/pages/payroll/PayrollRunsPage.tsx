@@ -19,6 +19,7 @@ import { downloadExport, payrollApi, type PaidInput, type Run, type RunDetail, t
 import { fmtDate, fmtDateTime } from '@/lib/format'
 import { fmtPaise, MONTHS, monthLabel } from '@/lib/money'
 import { LinesTable } from './SalaryFixationPage'
+import { ManualLines } from './ManualLines'
 import { PaymentDialog } from './PaymentDialog'
 import { PayslipExtras } from './PayslipExtras'
 
@@ -87,14 +88,16 @@ export function RunDetailPage() {
   const q = useQuery({ queryKey: ['payroll', 'run', id], queryFn: () => payrollApi.run(id) })
   const [confirm, setConfirm] = useState<'process' | 'lock' | null>(null)
   const [paying, setPaying] = useState(false)
-  const [item, setItem] = useState<RunItem | null>(null)
+  const [picked, setItem] = useState<RunItem | null>(null)
+  // always the current figures of the picked employee: a manual line recalculates the run
+  const item = picked && (q.data?.items.find((i) => i.employee_id === picked.employee_id) ?? picked)
   // The run grid carries the lines; the single-item read adds the payment history and any missed-attendance recovery.
   const detail = useQuery({ queryKey: ['payroll', 'run-item', id, item?.id], queryFn: () => payrollApi.runItem(id, item!.id!), enabled: !!item?.id && q.data?.run?.status !== 'DRAFT' })
   const act = useMutation({ mutationFn: (a: 'process' | 'lock') => payrollApi.action(id, a),
     onSuccess: () => { toast.success('Run updated'); setConfirm(null); void qc.invalidateQueries({ queryKey: ['payroll'] }) }, onError: (e) => { toast.error(e); setConfirm(null) } })
   const markPaid = useMutation({ mutationFn: (b: PaidInput) => payrollApi.markPaid(id, b),
     onSuccess: () => { toast.success('Run marked as paid'); setPaying(false); void qc.invalidateQueries({ queryKey: ['payroll'] }) } })
-  const dl = (t: 'register' | 'statutory' | 'tds-24q', f: 'csv' | 'xlsx') => downloadExport(id, t, f).catch(toast.error)
+  const dl = (t: 'register' | 'bank-advice' | 'statutory' | 'tds-24q', f: 'csv' | 'xlsx') => downloadExport(id, t, f).catch(toast.error)
   if (q.isLoading) return <PageLoader />
   if (!q.data?.run) return (<>
     <PageHeader title="Payroll run" crumbs={[{ label: 'Payroll' }, { label: 'Runs', to: '/admin/payroll/runs' }]} />
@@ -113,7 +116,7 @@ export function RunDetailPage() {
   return (<>
     <PageHeader title={`Payroll · ${label}`} crumbs={[{ label: 'Payroll' }, { label: 'Runs', to: '/admin/payroll/runs' }]}
       actions={<div className="flex flex-wrap gap-2">
-        <DropdownMenu trigger={({ toggle }) => <Button variant="outlined" icon={<Download className="size-4" />} onClick={toggle}>Reports</Button>} items={(['register', 'statutory', 'tds-24q'] as const).flatMap((t) => (['csv', 'xlsx'] as const).map((f) => ({ label: `${t} (.${f})`, onSelect: () => void dl(t, f) })))} />
+        <DropdownMenu trigger={({ toggle }) => <Button variant="outlined" icon={<Download className="size-4" />} onClick={toggle}>Reports</Button>} items={(['register', 'bank-advice', 'statutory', 'tds-24q'] as const).flatMap((t) => (['csv', 'xlsx'] as const).map((f) => ({ label: `${t} (.${f})`, onSelect: () => void dl(t, f) })))} />
         {run.status === 'DRAFT' && <Button onClick={() => setConfirm('process')}>Process</Button>}
         {run.status === 'PROCESSED' && <><Button variant="outlined" onClick={() => setConfirm('process')}>Re-process</Button><Button onClick={() => setConfirm('lock')}>Lock</Button></>}
         {run.status === 'LOCKED' && <Button onClick={() => setPaying(true)}>Mark paid</Button>}</div>} />
@@ -126,6 +129,8 @@ export function RunDetailPage() {
       {item && <><p className="mb-2 text-small text-ink-muted">Paid {item.paid_days} of {item.basis_days} days · LOP {item.lop_days}{item.overtime_minutes > 0 && ` · OT ${Math.floor(item.overtime_minutes / 60)}h ${item.overtime_minutes % 60}m`}</p>
         {item.warnings.map((w) => <p key={w} role="alert" className="text-small text-warning">{w}</p>)}<LinesTable lines={item.lines ?? []} />
         <p className="mt-3 text-right text-h6">Net pay {fmtPaise(item.net_paise)}</p>
+        <ManualLines key={item.employee_id} runId={id} employeeId={item.employee_id} editable={run.status === 'DRAFT'}
+          lines={(q.data.overrides ?? []).filter((o) => o.employee_id === item.employee_id)} onChanged={(d) => qc.setQueryData(['payroll', 'run', id], d)} />
         <PayslipExtras own={false} payments={detail.data?.payments} retro={detail.data?.retro_adjustments} /></>}
     </Modal>
     {paying && <PaymentDialog title={`Mark ${label} as paid`} required={false} submitLabel="Mark paid" loading={markPaid.isPending} onClose={() => setPaying(false)} onSubmit={(b) => markPaid.mutateAsync(b)}

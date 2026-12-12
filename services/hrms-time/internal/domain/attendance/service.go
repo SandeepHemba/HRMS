@@ -412,6 +412,8 @@ type DayView struct {
 	VerifiedAt       *time.Time `json:"verified_at,omitempty"`
 	VerificationNote string     `json:"verification_note,omitempty"`
 	ClientReference  string     `json:"client_reference,omitempty"`
+	// Payable overtime: only time worked inside an approved slot; 0 without one.
+	ApprovedOTMin int `json:"approved_ot_minutes"`
 }
 
 // Range parses from/to (YYYY-MM-DD). Defaults: the last 31 days. Max span 93 days.
@@ -438,7 +440,7 @@ func Range(from, to string, now time.Time) (time.Time, time.Time, error) {
 func dayView(r DailyRecord) DayView {
 	return DayView{EmployeeID: r.EmployeeID, EmpCode: r.EmpCode, EmployeeName: r.EmployeeName, BusinessDate: r.BusinessDate.Format(DateLayout),
 		Status: r.Status, FirstIn: r.FirstIn, LastOut: r.LastOut, WorkedMin: r.WorkedMin, LateMin: r.LateMin,
-		Source: manualSource(r.Source), VerifiedBy: r.VerifiedBy, VerifiedAt: r.VerifiedAt, VerificationNote: r.VerificationNote, ClientReference: r.ClientReference}
+		Source: manualSource(r.Source), VerifiedBy: r.VerifiedBy, VerifiedAt: r.VerifiedAt, VerificationNote: r.VerificationNote, ClientReference: r.ClientReference, ApprovedOTMin: r.ApprovedOTMin}
 }
 
 // MyDaily returns the caller's daily roll-up for a range.

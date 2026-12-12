@@ -1,3 +1,4 @@
+import { fmtClock } from '@/lib/format'
 import { z } from 'zod'
 import { Badge } from '@/components/ui/Badge'
 import type { Department, Designation, Location, Shift } from '@/lib/api/types'
@@ -55,8 +56,8 @@ export const ShiftsPage = () => (
   <MasterCrudPage<Shift, ShiftF> cfg={{
     kind: 'shifts', title: 'Shift', schema: shiftSchema,
     columns: [{ accessorKey: 'code', header: 'Code', meta: { filter: 'text' } }, { accessorKey: 'name', header: 'Name', meta: { filter: 'text' } },
-      { accessorKey: 'start_time', header: 'Start', cell: (c) => c.getValue<string>().slice(0, 5) },
-      { accessorKey: 'end_time', header: 'End', cell: (c) => c.getValue<string>().slice(0, 5) },
+      { accessorKey: 'start_time', header: 'Start', cell: (c) => fmtClock(c.getValue<string>()) },
+      { accessorKey: 'end_time', header: 'End', cell: (c) => fmtClock(c.getValue<string>()) },
       { accessorKey: 'is_overnight', header: 'Overnight', cell: (c) => (c.getValue<boolean>() ? <Badge tone="primary">Overnight</Badge> : '—'), meta: { exportValue: (r) => (r.is_overnight ? 'Yes' : 'No') } },
       { accessorKey: 'weekly_off', header: 'Weekly off', cell: (c) => c.getValue<number[]>().map((d) => DAYS[d]).join(', '), meta: { exportValue: (r) => r.weekly_off.map((d) => DAYS[d]).join(', ') } }],
     fields: [{ name: 'code', label: 'Code', required: true }, { name: 'name', label: 'Name', required: true },

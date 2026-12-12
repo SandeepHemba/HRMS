@@ -1,3 +1,4 @@
+import { DatePicker } from '@/components/ui/DatePicker'
 import { useMutation, useQuery, useQueryClient } from '@tanstack/react-query'
 import type { ColumnDef } from '@tanstack/react-table'
 import { Pencil, Play, Square } from 'lucide-react'
@@ -64,10 +65,10 @@ export function PerformanceCyclesPage() {
       footer={<ModalActions onCancel={() => setEdit(null)} loading={save.isPending} disabled={!f.name.trim() || !f.period_start || !f.period_end || !f.self_review_deadline || !f.manager_review_deadline} onSubmit={() => save.mutate()} />}>
       <div className="grid gap-4 sm:grid-cols-2">
         <Input label="Name" value={f.name} wrapperClassName="sm:col-span-2" onChange={(e) => setF({ ...f, name: e.target.value })} data-autofocus />
-        <Input label="Period start" type="date" value={f.period_start} onChange={(e) => setF({ ...f, period_start: e.target.value })} />
-        <Input label="Period end" type="date" value={f.period_end} onChange={(e) => setF({ ...f, period_end: e.target.value })} />
-        <Input label="Self review deadline" type="date" value={f.self_review_deadline} onChange={(e) => setF({ ...f, self_review_deadline: e.target.value })} />
-        <Input label="Manager review deadline" type="date" value={f.manager_review_deadline} onChange={(e) => setF({ ...f, manager_review_deadline: e.target.value })} />
+        <DatePicker label="Period start" value={f.period_start} onChange={(e) => setF({ ...f, period_start: e.target.value })} />
+        <DatePicker label="Period end" value={f.period_end} onChange={(e) => setF({ ...f, period_end: e.target.value })} />
+        <DatePicker label="Self review deadline" value={f.self_review_deadline} onChange={(e) => setF({ ...f, self_review_deadline: e.target.value })} />
+        <DatePicker label="Manager review deadline" value={f.manager_review_deadline} onChange={(e) => setF({ ...f, manager_review_deadline: e.target.value })} />
       </div>
     </Modal>
     <ConfirmDialog open={!!confirm} onCancel={() => setConfirm(null)} loading={act.isPending} confirmLabel={confirm?.action === 'activate' ? 'Open cycle' : 'Close cycle'}

@@ -11,7 +11,7 @@ export function RoleGuard({ roles, children }: { roles?: Role[]; children?: Reac
   const { status, user } = useAuth()
   const loc = useLocation()
   if (status === 'booting') return <PageLoader />
-  if (!user) return <Navigate to="/login" replace state={sessionStorage.getItem(SIGNED_OUT_KEY) ? undefined : { from: loc.pathname }} />
+  if (!user) return <Navigate to="/login" replace state={sessionStorage.getItem(SIGNED_OUT_KEY) ? undefined : { from: loc.pathname + loc.search }} />
   if (user.must_change_password && loc.pathname !== '/change-password') return <Navigate to="/change-password" replace />
   if (roles && !roles.includes(user.role)) return <Navigate to={ROLE_HOME[user.role]} replace />
   return children ?? <Outlet />

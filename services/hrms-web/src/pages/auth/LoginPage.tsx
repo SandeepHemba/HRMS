@@ -25,15 +25,17 @@ export function LoginPage() {
   const [needTotp, setNeedTotp] = useState(false)
   const form = useZodForm<Values>(schema, { company_code: '', identifier: '', password: '', totp_code: '' })
 
-  if (user && !user.must_change_password) return <Navigate to={ROLE_HOME[user.role]} replace />
+  // where a link (from an e-mail, say) was heading before it asked for a sign-in
+  const from = (loc.state as { from?: string } | null)?.from
+  const target = from && from !== '/login' ? from : undefined
+  if (user && !user.must_change_password) return <Navigate to={target ?? ROLE_HOME[user.role]} replace />
 
   const submit = async (v: Values) => {
     try {
       const s = await login({ company_code: v.company_code || undefined, identifier: v.identifier, password: v.password, totp_code: v.totp_code || undefined })
       if (s.password_change_required) return nav('/change-password', { replace: true })
       if (s.totp_setup_required) return nav('/totp-setup', { replace: true })
-      const from = (loc.state as { from?: string } | null)?.from
-      nav(from && from !== '/login' ? from : ROLE_HOME[s.user.role], { replace: true })
+      nav(target ?? ROLE_HOME[s.user.role], { replace: true })
     } catch (e) {
       if (isApiError(e) && e.code === 'TOTP_REQUIRED') { setNeedTotp(true); return }
       if (!applyServerErrors(form, e)) toast.error(e)

@@ -59,6 +59,12 @@ export const attendanceApi = {
   verifyDay: (b: { employee_id: string; business_date: string; note?: string }) => http.post<T.EntryResult>('/attendance/team/verify', b),
   teamEntry: (b: T.EntryInput) => http.put<T.EntryResult>('/attendance/team/entry', b),
   adminEntry: (b: T.EntryInput) => http.put<T.EntryResult>('/attendance/admin/entry', b),
+  otSlots: (from: string, to: string) => http.get<T.Items<T.OtSlot>>('/attendance/ot-slots', { from, to }),
+  assignOt: (b: T.OtSlotInput) => http.post<T.OtSlot>('/attendance/ot-slots', b),
+  cancelOt: (id: string) => http.del<void>(`/attendance/ot-slots/${id}`),
+  closedPeriod: (date: string) => http.get<{ closed: boolean } & Partial<T.ClosedPeriod>>('/payroll/closed-period', { date }),
+  settleRetro: (b: { choice: T.SettleChoice; items: { employee_id?: string; emp_code?: string; date: string }[] }) =>
+    http.post<{ items: { employee_id: string; date: string; outcome: T.SettleOutcome }[] }>('/payroll/retro-settlement', b),
   importFile: (file: File, mode: 'preview' | 'commit', reason?: string) => {
     const f = new FormData()
     f.append('file', file)
@@ -71,6 +77,11 @@ export const attendanceApi = {
   cancelReg: (id: string) => http.post<T.Regularization>(`/attendance/regularizations/${id}/cancel`),
   decideReg: (id: string, approve: boolean, remarks?: string) =>
     http.post<T.Regularization>(`/attendance/regularizations/${id}/${approve ? 'approve' : 'reject'}`, { remarks }),
+}
+
+export const notificationApi = {
+  inbox: () => http.get<T.Inbox>('/notifications'),
+  markRead: (ids?: string[]) => http.post<void>('/notifications/read', ids ? { ids } : {}),
 }
 
 export const leaveApi = {

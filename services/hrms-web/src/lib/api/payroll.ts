@@ -25,7 +25,9 @@ export interface Projection { regime: string; annual_taxable_gross_paise: number
 export interface MyDecl { financial_year: string; declaration: Decl | null; projection: Projection[]; has_structure: boolean }
 export interface Run { id: string; pay_month: number; pay_year: number; cutoff_start_date: string; cutoff_end_date: string; status: 'DRAFT' | 'PROCESSED' | 'LOCKED' | 'PAID'; total_employees: number; total_gross_paise: number; total_deductions_paise: number; total_net_paise: number; processed_at: string | null; locked_at: string | null; paid_at: string | null }
 export interface RunItem { id: string | null; employee_id: string; emp_code: string; employee_name: string; paid_days: number; lop_days: number; overtime_minutes: number; basis_days: number; gross_paise: number; total_deductions_paise: number; net_paise: number; tds_paise: number; employer_cost_paise: number; arrears_net_paise: number; status: string; has_payslip: boolean; warnings: string[]; lines?: Line[]; payments?: PaymentView[]; retro_adjustments?: RetroBreakdown[] }
-export interface RunDetail { run: Run | null; cutoff_start_date: string; cutoff_end_date: string; items: RunItem[]; skipped: { employee_id: string; emp_code: string; employee_name: string; reason: string }[]; totals: { employees: number; gross_paise: number; deductions_paise: number; net_paise: number; tds_paise: number; employer_cost_paise: number } }
+export interface RunDetail { run: Run | null; cutoff_start_date: string; cutoff_end_date: string; items: RunItem[]; skipped: { employee_id: string; emp_code: string; employee_name: string; reason: string }[]; overrides?: ManualLine[]; totals: { employees: number; gross_paise: number; deductions_paise: number; net_paise: number; tds_paise: number; employer_cost_paise: number } }
+export interface ManualLine { id: string; employee_id: string; line_type: 'EARNING' | 'DEDUCTION'; head_code: string | null; label: string; amount_paise: number; note: string }
+export interface ManualInput { employee_id: string; line_type: 'EARNING' | 'DEDUCTION'; head_code?: string; label?: string; amount_paise: number; note: string }
 export interface Arrear { id: string; employee_id: string; emp_code: string; employee_name: string; kind: string; source_month: number; source_year: number; reason: string; lop_delta: number; delta_paise: number; status: string }
 export interface Payslip {
   id: string; pay_month: number; pay_year: number; paid_days: number; lop_days: number; gross_paise: number; total_deductions_paise: number; net_paise: number; has_pdf: boolean; lines?: Line[]
@@ -87,6 +89,9 @@ export const payrollApi = {
   run: (id: string) => http.get<RunDetail>(`${A}/runs/${id}`, { lines: true }),
   action: (id: string, a: 'process' | 'lock') => http.post<RunDetail>(`${A}/runs/${id}/${a}`, {}),
   markPaid: (id: string, b: PaidInput) => http.post<RunDetail>(`${A}/runs/${id}/mark-paid`, b),
+  addOverride: (run: string, b: ManualInput) => http.post<RunDetail>(`${A}/runs/${run}/overrides`, b),
+  updateOverride: (run: string, line: string, b: ManualInput) => http.put<RunDetail>(`${A}/runs/${run}/overrides/${line}`, b),
+  removeOverride: (run: string, line: string) => http.del<RunDetail>(`${A}/runs/${run}/overrides/${line}`),
   runItem: (id: string, item: string) => http.get<RunItem>(`${A}/runs/${id}/items/${item}`),
   retro: (status?: string) => http.get<{ items: RetroAdjustment[] }>(`${A}/retro-adjustments`, { status }),
   retroOne: (id: string) => http.get<RetroAdjustment>(`${A}/retro-adjustments/${id}`),
@@ -108,7 +113,7 @@ export const payrollApi = {
 }
 
 /** Authenticated file download (the exports need the bearer token, so a plain link will not do). */
-export async function downloadExport(runId: string, type: 'register' | 'statutory' | 'tds-24q', format: 'csv' | 'xlsx') {
+export async function downloadExport(runId: string, type: 'register' | 'bank-advice' | 'statutory' | 'tds-24q', format: 'csv' | 'xlsx') {
   const base = `${(import.meta.env.VITE_API_BASE_URL as string | undefined)?.replace(/\/$/, '') ?? ''}/api/v1`
   const res = await fetch(`${base}${A}/runs/${runId}/export/${type}?format=${format}`, { headers: { Authorization: `Bearer ${sessionStore.access}` } })
   if (!res.ok) throw ApiError.from(res.status, await res.json().catch(() => undefined))

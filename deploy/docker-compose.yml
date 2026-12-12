@@ -7,7 +7,7 @@ x-logging: &logging
 x-app-env: &app-env
   APP_ENV: ${APP_ENV:-development}
   LOG_LEVEL: ${LOG_LEVEL:-info}
-  PUBLIC_URL: ${PUBLIC_URL:-http://localhost:8080}
+  PUBLIC_URL: ${PUBLIC_URL:-http://localhost:5173}
   DATABASE_URL: postgres://hrms_app:${HRMS_APP_DB_PASSWORD}@postgres:5432/${POSTGRES_DB:-hrms}?sslmode=disable
   REDIS_ADDR: redis:6379
   REDIS_PASSWORD: ${REDIS_PASSWORD}

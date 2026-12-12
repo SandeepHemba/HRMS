@@ -13,11 +13,12 @@ import (
 // retroFake is a fakeTx with one adjustment, a source run and dated salary structures.
 type retroFake struct {
 	*fakeTx
-	rec     RetroRecord
-	saved   *RetroPricing
-	saves   int
-	src     RetroSource
-	history []datedStructure
+	rec      RetroRecord
+	saved    *RetroPricing
+	saves    int
+	src      RetroSource
+	history  []datedStructure
+	restored bool
 }
 
 type datedStructure struct {
@@ -195,4 +196,24 @@ func TestRetroPricingEdgeCases(t *testing.T) {
 	if p = price(t, f, 1); p.Gross != nil || p.Detail.(map[string]any)["error"] == nil {
 		t.Errorf("no structure: %+v", p)
 	}
+}
+
+func TestRetroOfAMonthNeverAtWorkRestoresItsRestDaysOnce(t *testing.T) {
+	// July paid nothing: 31 days lost, 4 of them weekly offs forfeited because no day was worked
+	f := newRetroFake()
+	f.src.Item.LOPDays, f.src.Item.Gross, f.src.Item.Net = 30, 0, 0
+	f.src.Item.Snapshot["unworked_rest_half"] = float64(8)
+	one := price(t, f, 1)
+	if *one.Gross != rup(8333) { // 1 recovered day + 4 rest days on 50,000 / 30
+		t.Fatalf("first recovery brings the rest days back: %d", *one.Gross)
+	}
+	f.restored = true // that adjustment has been queued or paid
+	f.rec.Status, f.saved = RetroPending, nil
+	if g := *price(t, f, 1).Gross; g != rup(1667) {
+		t.Fatalf("a later adjustment must not pay them again: %d", g)
+	}
+}
+
+func (f *retroFake) RetroRecovered(context.Context, uuid.UUID, uuid.UUID, uuid.UUID) (bool, error) {
+	return f.restored, nil
 }

@@ -8,6 +8,8 @@ import (
 	"time"
 
 	"github.com/google/uuid"
+
+	"github.com/SandeepHemba/HRMS/shared/timeutil"
 )
 
 const dateLayout = "2006-01-02"
@@ -81,11 +83,13 @@ type View struct {
 	SupervisorCode *string    `json:"supervisor_code,omitempty"`
 	SupervisorName *string    `json:"supervisor_name,omitempty"`
 	DOJ            string     `json:"doj"`
-	Status         string     `json:"status"`
-	ExitDate       *string    `json:"exit_date,omitempty"`
-	ExitReason     *string    `json:"exit_reason,omitempty"`
-	AccountStatus  string     `json:"account_status"`
-	CreatedAt      time.Time  `json:"created_at"`
+	// DOJLocked: attendance, leave or pay already depends on the joining date. Set on single-employee reads.
+	DOJLocked     bool      `json:"doj_locked"`
+	Status        string    `json:"status"`
+	ExitDate      *string   `json:"exit_date,omitempty"`
+	ExitReason    *string   `json:"exit_reason,omitempty"`
+	AccountStatus string    `json:"account_status"`
+	CreatedAt     time.Time `json:"created_at"`
 }
 
 // Created is returned once from creation / password reset: the temporary password
@@ -180,6 +184,6 @@ func dstr(t *time.Time) *string {
 }
 
 func parseDate(s string) (time.Time, bool) {
-	t, err := time.Parse(dateLayout, strings.TrimSpace(s))
+	t, err := timeutil.ParseDate(strings.TrimSpace(s))
 	return t, err == nil
 }

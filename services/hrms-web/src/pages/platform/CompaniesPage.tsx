@@ -1,7 +1,8 @@
 import { useMutation, useQuery, useQueryClient } from '@tanstack/react-query'
 import type { ColumnDef } from '@tanstack/react-table'
 import { Check, X } from 'lucide-react'
-import { useMemo, useState } from 'react'
+import { useEffect, useMemo, useState } from 'react'
+import { useNavigate, useParams } from 'react-router-dom'
 import { ConfirmDialog } from '@/components/ui/ConfirmDialog'
 import { Drawer } from '@/components/ui/Drawer'
 import { IconButton } from '@/components/ui/Button'
@@ -23,6 +24,14 @@ export function CompaniesPage() {
   const [reject, setReject] = useState<CompanyView | null>(null)
   const [approve, setApprove] = useState<CompanyView | null>(null)
   const q = useQuery({ queryKey: ['platform', 'companies', status], queryFn: () => platformApi.companies(status || undefined, 100) })
+  // a link from the registration e-mail names the company: open it, whatever its status is by now
+  const { id: linked } = useParams()
+  const nav = useNavigate()
+  const all = useQuery({ queryKey: ['platform', 'companies', ''], queryFn: () => platformApi.companies(undefined, 100), enabled: !!linked })
+  useEffect(() => {
+    const c = all.data?.items.find((x) => x.id === linked)
+    if (c) { setSel(c); nav('/platform/companies', { replace: true }) }
+  }, [all.data, linked, nav])
   const done = (m: string) => () => { toast.success(m); setReject(null); setApprove(null); setSel(null); void qc.invalidateQueries({ queryKey: ['platform'] }) }
   const approveM = useMutation({ mutationFn: (c: CompanyView) => platformApi.approve(c.id), onSuccess: done('Company approved'), onError: toast.error })
   const rejectM = useMutation({ mutationFn: ({ c, r }: { c: CompanyView; r: string }) => platformApi.reject(c.id, r), onSuccess: done('Company rejected'), onError: toast.error })

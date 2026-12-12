@@ -59,7 +59,7 @@ func TestPayslipShowsPaymentsAndRecoveryOnlyWhenThereAreAny(t *testing.T) {
 		t.Fatalf("pdf: %d vs %d %v", len(rich), len(plain), err)
 	}
 	txt := pdfText(t, rich)
-	for _, want := range []string{"Payment Details & Retroactive Attendance Recovery", "UTR20261204", "NEFT", "2026-11-10", "ABSENT -> PRESENT", "no record -> PRESENT",
+	for _, want := range []string{"Payment Details & Retroactive Attendance Recovery", "UTR20261204", "NEFT", "10-11-2026", "ABSENT -> PRESENT", "no record -> PRESENT",
 		"Sita Supervisor", "Asha Admin", "Missed attendance of Nov 2026", "off-cycle", "CL-77", "worked, register missed"} {
 		if !strings.Contains(txt, want) {
 			t.Errorf("payslip is missing %q", want)
@@ -75,7 +75,7 @@ func TestRetroReceiptPDF(t *testing.T) {
 		t.Fatalf("receipt: len=%d %v", len(pdf), err)
 	}
 	txt := pdfText(t, pdf)
-	for _, want := range []string{"Missed Salary Payment Receipt", "Mina Test", "UTR20261204", "Nov 2026", "Rupees Three Thousand Three Hundred Thirty Three Only", "2026-11-10"} {
+	for _, want := range []string{"Missed Salary Payment Receipt", "Mina Test", "UTR20261204", "Nov 2026", "Rupees Three Thousand Three Hundred Thirty Three Only", "10-11-2026"} {
 		if !strings.Contains(txt, want) {
 			t.Errorf("receipt is missing %q", want)
 		}

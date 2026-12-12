@@ -19,13 +19,16 @@ test.describe('employee core flows', () => {
     await expect(out).toBeVisible()
     const since = page.getByText(/^Since \d/)
     await expect(since).toBeVisible()
+    await page.waitForTimeout(600) // past the buttons' 500 ms double-click guard
     await out.click()
     await expect(inn).toBeVisible()
     // second session: "Since" must show the new session's start, not the first one's
+    await page.waitForTimeout(600) // past the buttons' 500 ms double-click guard
     await inn.click()
     await expect(out).toBeVisible()
     await expect(page.getByText(/^Since \d{2}:\d{2}/)).toBeVisible()
     await expect(page.getByText(/^00:00:\d\d$/)).toBeVisible() // elapsed restarts with the new session
+    await page.waitForTimeout(600) // past the buttons' 500 ms double-click guard
     await out.click()
     await expect(inn).toBeVisible()
   })

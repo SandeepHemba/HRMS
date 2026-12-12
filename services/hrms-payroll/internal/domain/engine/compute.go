@@ -30,6 +30,16 @@ type Settings struct {
 	OTMultiBP int64 // 20000 = 2x
 }
 
+// ManualLine is a one-off earning or deduction an administrator added to one employee's draft payslip.
+// It is not prorated. The wage flags decide whether an earning enters the PF, ESIC and PT wage and the
+// taxable income; a manual earning never changes ESIC coverage, which follows the salary structure.
+type ManualLine struct {
+	Code, Name, Note                 string
+	Type                             HeadType
+	Amount                           Paise
+	Taxable, PFWage, ESIWage, PTWage bool
+}
+
 // Statutory bundles the effective-dated configs that apply to the employee's state.
 type Statutory struct {
 	EPF   EPFConfig
@@ -54,6 +64,7 @@ type EmployeeInput struct {
 	Insurance        Paise // group-insurance employee premiums for the month
 	ArrearsRecovery  Paise // net negative arrears (extra LOP found after cut-off)
 	Retro            []RetroPay
+	Manual           []ManualLine
 	Settings         Settings
 	Statutory        Statutory
 	Regime           Regime
@@ -70,6 +81,8 @@ type Result struct {
 	TaxableGross, PFWage, ESIWage Paise
 	EPF                           EPFResult
 	TDS                           TDSResult
+	// Shortfall lists the deductions the pay could not cover: Amount is what was NOT taken.
+	Shortfall []Line
 }
 
 // Compute runs: resolve structure → prorate by days basis → OT/arrears → statutory
@@ -93,21 +106,42 @@ func Compute(in EmployeeInput) (Result, error) {
 	}
 	sort.Strings(codes)
 
-	var pfWage, esiWage, ptWage, taxable, fullGross Paise
+	var pfWage, esiWage, ptWage, taxable, fullGross, esiCoverage Paise
 	add := func(l Line) { res.Lines = append(res.Lines, l) }
+	earn := func(l Line) { add(l); res.Gross += l.Amount }
+	// take deducts as much of l as the pay still covers, so net pay can never go below zero;
+	// whatever is left over is reported in Shortfall.
+	take := func(l Line) Paise {
+		want := l.Amount
+		if want <= 0 {
+			return 0
+		}
+		l.Amount = min64(want, max64(res.Gross-res.Deductions, 0))
+		if l.Amount > 0 {
+			add(l)
+			res.Deductions += l.Amount
+		}
+		if l.Amount < want {
+			short := l
+			short.Amount = want - l.Amount
+			res.Shortfall = append(res.Shortfall, short)
+		}
+		return l.Amount
+	}
+	var fixedDeductions []Line
 	for _, c := range codes {
 		h := byCode[c]
 		amt := Prorate(full[c], basis, pay, rounding(h.Rounding, in.Settings.Rounding))
 		switch h.Type {
 		case Earning:
-			add(Line{Code: c, Type: Earning, Amount: amt})
-			res.Gross += amt
+			earn(Line{Code: c, Type: Earning, Amount: amt})
 			fullGross += full[c]
 			if h.PFWage {
 				pfWage += amt
 			}
 			if h.ESIWage {
 				esiWage += amt
+				esiCoverage += amt
 			}
 			if h.PTWage {
 				ptWage += amt
@@ -116,58 +150,51 @@ func Compute(in EmployeeInput) (Result, error) {
 				taxable += amt
 			}
 		case Deduct:
-			add(Line{Code: c, Type: Deduct, Amount: amt})
-			res.Deductions += amt
+			fixedDeductions = append(fixedDeductions, Line{Code: c, Type: Deduct, Amount: amt})
 		}
 	}
 	if ot := OvertimePay(fullGross, basis, in.OTMinutes, in.Settings.OTMultiBP, in.Settings.Rounding); ot > 0 {
-		add(Line{Code: "OT_PAY", Type: Earning, Amount: ot})
-		res.Gross += ot
+		earn(Line{Code: "OT_PAY", Type: Earning, Amount: ot})
 		taxable += ot
 		esiWage += ot
 		ptWage += ot
 	}
 	if in.ArrearsPaise > 0 {
-		add(Line{Code: "ARREARS", Type: Earning, Amount: in.ArrearsPaise, Note: "released from arrears queue"})
-		res.Gross += in.ArrearsPaise
+		earn(Line{Code: "ARREARS", Type: Earning, Amount: in.ArrearsPaise, Note: "released from arrears queue"})
 		taxable += in.ArrearsPaise
 		ptWage += in.ArrearsPaise
 	}
-
-	if in.ArrearsRecovery > 0 {
-		rec := min64(in.ArrearsRecovery, res.Gross)
-		if rec > 0 {
-			add(Line{Code: "ARREARS_REC", Type: Deduct, Amount: rec, Note: "recovery of earlier over-payment"})
-			res.Deductions += rec
-			taxable = max64(taxable-rec, 0)
+	for _, ml := range in.Manual {
+		if ml.Type != Earning || ml.Amount <= 0 {
+			continue
+		}
+		earn(Line{Code: ml.Code, Type: Earning, Amount: ml.Amount, Name: ml.Name, Note: ml.Note})
+		if ml.PFWage {
+			pfWage += ml.Amount
+		}
+		if ml.ESIWage {
+			esiWage += ml.Amount
+		}
+		if ml.PTWage {
+			ptWage += ml.Amount
+		}
+		if ml.Taxable {
+			taxable += ml.Amount
 		}
 	}
 	var retroTaxable Paise // one-time income of the year: taxed once, never projected over the remaining months
 	for _, r := range in.Retro {
-		switch {
-		case r.Gross > 0:
-			add(Line{Code: "MISSED_ATT_PAY", Type: Earning, Amount: r.Gross, Name: "Missed Attendance Pay (" + r.Label + ")", Note: "attendance recovered after payroll"})
-			res.Gross += r.Gross
+		if r.Gross > 0 {
+			earn(Line{Code: "MISSED_ATT_PAY", Type: Earning, Amount: r.Gross, Name: "Missed Attendance Pay (" + r.Label + ")", Note: "attendance recovered after payroll"})
 			retroTaxable += r.Gross
-		case r.Gross < 0:
-			rec := min64(-r.Gross, res.Gross)
-			if rec > 0 {
-				add(Line{Code: "MISSED_ATT_REC", Type: Deduct, Amount: rec, Name: "Missed Attendance Recovery (" + r.Label + ")", Note: "attendance reversed after payroll"})
-				res.Deductions += rec
-				retroTaxable -= rec
-			}
 		}
-		switch {
-		case r.Statutory > 0:
-			add(Line{Code: "MISSED_ATT_STAT", Type: Deduct, Amount: r.Statutory, Name: "PF/ESI/PT on Missed Attendance Pay (" + r.Label + ")"})
-			res.Deductions += r.Statutory
-		case r.Statutory < 0:
-			add(Line{Code: "MISSED_ATT_STAT_REF", Type: Earning, Amount: -r.Statutory, Name: "PF/ESI/PT refund on Missed Attendance (" + r.Label + ")"})
-			res.Gross += -r.Statutory
+		if r.Statutory < 0 {
+			earn(Line{Code: "MISSED_ATT_STAT_REF", Type: Earning, Amount: -r.Statutory, Name: "PF/ESI/PT refund on Missed Attendance (" + r.Label + ")"})
 		}
 	}
-	res.TaxableGross, res.PFWage, res.ESIWage = max64(taxable+retroTaxable, 0), pfWage, esiWage
+	res.PFWage, res.ESIWage = pfWage, esiWage
 
+	// ---- statutory deductions, worked out on wages before any recovery ----
 	st := in.Statutory
 	m := int(in.Month)
 	if pfWage > 0 {
@@ -178,22 +205,45 @@ func Compute(in EmployeeInput) (Result, error) {
 		res.Deductions += e.EE
 		res.EmployerCost += e.ER + e.Admin + e.EDLI
 	}
-	if ee, er := ComputeESIC(esiWage, st.ESIC); ee+er > 0 {
+	if ee, er := ComputeESICCovered(esiCoverage, esiWage, st.ESIC); ee+er > 0 {
 		add(Line{Code: "ESI_EE", Type: Deduct, Amount: ee})
 		add(Line{Code: "ESI_ER", Type: Employer, Amount: er})
 		res.Deductions += ee
 		res.EmployerCost += er
 	}
-	if pt := ComputePT(ptWage, in.Gender, m, st.PT); pt > 0 {
-		add(Line{Code: "PT", Type: Deduct, Amount: pt})
-		res.Deductions += pt
+	if pt := ComputePT(ptWage, in.Gender, m, st.PT); pt > 0 && res.Gross > 0 {
+		take(Line{Code: "PT", Type: Deduct, Amount: pt})
 	}
-	if ee, er := ComputeLWF(m, st.LWF); ee+er > 0 {
-		add(Line{Code: "LWF_EE", Type: Deduct, Amount: ee})
+	// no welfare-fund contribution for a month without pay
+	if ee, er := ComputeLWF(m, st.LWF); ee+er > 0 && res.Gross > 0 {
 		add(Line{Code: "LWF_ER", Type: Employer, Amount: er})
-		res.Deductions += ee
 		res.EmployerCost += er
+		take(Line{Code: "LWF_EE", Type: Deduct, Amount: ee})
 	}
+	for _, r := range in.Retro {
+		if r.Statutory > 0 {
+			take(Line{Code: "MISSED_ATT_STAT", Type: Deduct, Amount: r.Statutory, Name: "PF/ESI/PT on Missed Attendance Pay (" + r.Label + ")"})
+		}
+	}
+
+	// ---- structure deductions and recoveries of earlier over-payment ----
+	for _, l := range fixedDeductions {
+		take(l)
+	}
+	taxable -= take(Line{Code: "ARREARS_REC", Type: Deduct, Amount: in.ArrearsRecovery, Note: "recovery of earlier over-payment"})
+	taxable = max64(taxable, 0)
+	for _, r := range in.Retro {
+		if r.Gross < 0 {
+			retroTaxable -= take(Line{Code: "MISSED_ATT_REC", Type: Deduct, Amount: -r.Gross, Name: "Missed Attendance Recovery (" + r.Label + ")", Note: "attendance reversed after payroll"})
+		}
+	}
+	for _, ml := range in.Manual {
+		if ml.Type == Deduct {
+			take(Line{Code: ml.Code, Type: Deduct, Amount: ml.Amount, Name: ml.Name, Note: ml.Note})
+		}
+	}
+	res.TaxableGross = max64(taxable+retroTaxable, 0)
+
 	if st.Bonus != nil {
 		if b := ComputeBonus(pfWage, *st.Bonus); b > 0 {
 			add(Line{Code: "BONUS_ACCRUAL", Type: Employer, Amount: b, Note: "statutory bonus accrual"})
@@ -206,21 +256,15 @@ func Compute(in EmployeeInput) (Result, error) {
 	if tds := res.TDS.MonthlyTDS; tds > 0 {
 		// TDS can never exceed what is left after other deductions.
 		tds = min64(tds, max64(res.Gross-res.Deductions, 0))
-		add(Line{Code: "TDS", Type: Deduct, Amount: tds})
-		res.Deductions += tds
-	}
-	for _, r := range []struct {
-		code string
-		amt  Paise
-	}{{"INSURANCE_DED", in.Insurance}, {"LOAN_DED", in.Loan}, {"ADVANCE_DED", in.Advance}, {"UNIFORM_DED", in.Uniform}} {
-		if r.amt > 0 {
-			a := min64(r.amt, max64(res.Gross-res.Deductions, 0)) // never push net below zero
-			if a > 0 {
-				add(Line{Code: r.code, Type: Deduct, Amount: a})
-				res.Deductions += a
-			}
+		if tds > 0 {
+			add(Line{Code: "TDS", Type: Deduct, Amount: tds})
+			res.Deductions += tds
 		}
 	}
+	take(Line{Code: "INSURANCE_DED", Type: Deduct, Amount: in.Insurance})
+	take(Line{Code: "LOAN_DED", Type: Deduct, Amount: in.Loan})
+	take(Line{Code: "ADVANCE_DED", Type: Deduct, Amount: in.Advance})
+	take(Line{Code: "UNIFORM_DED", Type: Deduct, Amount: in.Uniform})
 	res.Net = res.Gross - res.Deductions
 	return res, nil
 }

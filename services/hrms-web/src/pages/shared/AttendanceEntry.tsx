@@ -9,9 +9,10 @@ import { Button } from '@/components/ui/Button'
 import { Textarea } from '@/components/ui/Input'
 import { useToast } from '@/components/ui/Toast'
 import { employeeApi, attendanceApi } from '@/lib/api/endpoints'
-import type { AttendanceSource, DayRow, EntryInput, EntryStatus } from '@/lib/api/types'
+import type { AttendanceSource, ClosedPeriod, DayRow, EntryInput, EntryStatus, SettleChoice } from '@/lib/api/types'
 import { fmtDate, isoDate } from '@/lib/format'
 import { useState } from 'react'
+import { settle, SettlementPrompt } from './SettlementPrompt'
 
 export const SOURCE_LABEL: Record<AttendanceSource, string> = {
   EMPLOYEE_PUNCH: 'Employee Punch', SUPERVISOR_ENTRY: 'Supervisor Entry', CLIENT_IMPORT: 'Client Import', ADMIN_OVERRIDE: 'Admin Override',
@@ -69,9 +70,21 @@ export function EntryDialog({ mode, onClose, initial }: { mode: 'team' | 'admin'
     queryFn: () => employeeApi.list({ page_size: 100, status: 'ACTIVE', ...(mode === 'team' ? { supervisor_id: me.data!.id } : {}) }),
     enabled: !initial && (mode === 'admin' || !!me.data),
   })
+  const [ask, setAsk] = useState<{ body: EntryInput; period: ClosedPeriod } | null>(null)
   const save = useMutation({
-    mutationFn: (b: EntryInput) => (mode === 'team' ? attendanceApi.teamEntry(b) : attendanceApi.adminEntry(b)),
-    onSuccess: (r) => { toast.success(r.action === 'ADD' ? 'Attendance recorded' : 'Attendance corrected'); void qc.invalidateQueries({ queryKey: ['attendance'] }); onClose() },
+    mutationFn: async ({ body, choice }: { body: EntryInput; choice?: SettleChoice }) => {
+      const r = await (mode === 'team' ? attendanceApi.teamEntry(body) : attendanceApi.adminEntry(body))
+      if (!choice) return { r }
+      // the day is saved at this point; a failed settlement leaves a pending adjustment, which we say plainly
+      try { return { r, settled: await settle(choice, [{ employee_id: body.employee_id, date: body.business_date }]) } } catch (e) { return { r, failed: e } }
+    },
+    onSuccess: ({ r, settled, failed }) => {
+      const done = r.action === 'ADD' ? 'Attendance recorded' : 'Attendance corrected'
+      toast.success(settled ? `${done}; ${settled}` : done)
+      if (failed) toast.error(failed)
+      void qc.invalidateQueries({ queryKey: ['attendance'] }); onClose()
+    },
+    onError: toast.error,
   })
   const employees = useMemo(() => (team.data?.items ?? []).filter((e) => e.id !== me.data?.id).map((e) => ({ value: e.id, label: `${e.emp_code} · ${e.first_name} ${e.last_name ?? ''}`.trim() })), [team.data, me.data])
   const fields: FieldDef<F>[] = [
@@ -94,9 +107,13 @@ export function EntryDialog({ mode, onClose, initial }: { mode: 'team' | 'admin'
       <FormBuilder<F> id={fid} hideActions columns={2} schema={useMemo(() => makeSchema(min, today), [min, today])} fields={fields}
         defaultValues={{ employee_id: initial?.employee_id ?? '', business_date: initial?.business_date ?? today, status: (EDITABLE_STATUS.includes(initial?.status as EntryStatus) ? initial!.status : 'PRESENT') as EntryStatus,
           in_time: localInput(initial?.first_in), out_time: localInput(initial?.last_out), reason: '', client_reference: initial?.client_reference ?? '' }}
-        onSubmit={(v) => {
-          return save.mutateAsync({ employee_id: v.employee_id, business_date: v.business_date, status: v.status, in_time: iso(v.in_time), out_time: iso(v.out_time), reason: v.reason.trim(), client_reference: v.client_reference?.trim() || undefined })
+        onSubmit={async (v) => {
+          const body = { employee_id: v.employee_id, business_date: v.business_date, status: v.status, in_time: iso(v.in_time), out_time: iso(v.out_time), reason: v.reason.trim(), client_reference: v.client_reference?.trim() || undefined }
+          const p = await attendanceApi.closedPeriod(body.business_date)
+          if (p.closed) setAsk({ body, period: p as ClosedPeriod })
+          else await save.mutateAsync({ body })
         }} />
+      {ask && <SettlementPrompt period={ask.period} loading={save.isPending} onCancel={() => setAsk(null)} onConfirm={(choice) => save.mutate({ body: ask.body, choice })} />}
     </Modal>
   )
 }

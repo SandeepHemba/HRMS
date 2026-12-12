@@ -173,8 +173,12 @@ func (u fakeUoW) Do(ctx context.Context, _ domain.Actor, _ string, fn func(conte
 
 // ---- missed-attendance disbursement (nothing queued unless a test says so) ----
 
-func (f *fakeTx) QueuedRetro(context.Context, *uuid.UUID) ([]RetroApply, error)  { return nil, nil }
-func (f *fakeTx) ReserveRetro(context.Context, uuid.UUID, uuid.UUID) error       { return nil }
+func (f *fakeTx) QueuedRetro(context.Context, *uuid.UUID) ([]RetroApply, error) { return nil, nil }
+func (f *fakeTx) ReserveRetro(context.Context, uuid.UUID, uuid.UUID) error      { return nil }
+func (f *fakeTx) ManualLines(context.Context, int, int) ([]ManualRecord, error) { return nil, nil }
+func (f *fakeTx) ApprovedOT(context.Context, time.Time, time.Time) (map[uuid.UUID]int, error) {
+	return nil, nil
+}
 func (f *fakeTx) RetroIncluded(context.Context, uuid.UUID) ([]RetroApply, error) { return nil, nil }
 func (f *fakeTx) RecordRunPayments(context.Context, uuid.UUID, uuid.UUID, string, string, time.Time, string) (int, error) {
 	return 0, nil

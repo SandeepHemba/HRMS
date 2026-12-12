@@ -67,7 +67,7 @@ export function EmployeeFormPage({ base = '/admin/employees' }: { base?: string 
   const save = useMutation({
     mutationFn: (v: F) => {
       const body: EmployeeInput = { first_name: v.first_name, last_name: v.last_name || undefined, gender: v.gender || undefined, dob: v.dob || undefined, email: v.email || undefined, mobile: v.mobile || undefined,
-        designation_id: v.designation_id, department_id: nul(v.department_id), location_id: nul(v.location_id), shift_id: nul(v.shift_id), supervisor_id: nul(v.supervisor_id), doj: v.doj, role: v.role }
+        designation_id: v.designation_id, department_id: nul(v.department_id), location_id: nul(v.location_id), shift_id: nul(v.shift_id), supervisor_id: nul(v.supervisor_id), doj: emp.data?.doj_locked ? emp.data.doj : v.doj, role: v.role }
       return editing ? employeeApi.update(id!, body) : employeeApi.create(body)
     },
     onSuccess: (r) => { void qc.invalidateQueries({ queryKey: ['employees'] }); if (editing) { toast.success('Employee updated'); nav(`${base}/${id}`) } else setCreated(r as EmployeeCreated) },
@@ -96,7 +96,8 @@ export function EmployeeFormPage({ base = '/admin/employees' }: { base?: string 
               <FormField<F> name="shift_id" label="Shift" kind="select" options={opts(m.shifts)} />
               <FormField<F> name="role" label="Role" kind="select" required options={[{ value: 'EMPLOYEE', label: 'Employee' }, { value: 'SUPERVISOR', label: 'Supervisor' }]} />
               <FormField<F> name="supervisor_id" label="Reports to" kind="select" options={(sups.data ?? []).filter((s) => s.id !== id).map((s) => ({ value: s.id, label: `${s.first_name} ${s.last_name} (${s.emp_code})` }))} />
-              <FormField<F> name="doj" label="Date of joining" kind="date" required />
+              <FormField<F> name="doj" label="Date of joining" kind="date" required disabled={!!emp.data?.doj_locked}
+                hint={emp.data?.doj_locked ? 'Locked: attendance, leave, salary or loan records already depend on this date' : undefined} />
             </div>
             {!editing && (
               <p className="mt-4 rounded border border-line bg-primary-50 px-3 py-2 text-small" aria-live="polite">

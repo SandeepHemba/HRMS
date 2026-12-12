@@ -49,6 +49,10 @@ type Tx interface {
 
 	AccrualCandidates(ctx context.Context) ([]AccrualCandidate, error)
 
+	// Notify puts an in-app notification in each user's inbox; Approvers are the users who act on an employee's requests.
+	Notify(ctx context.Context, companyID uuid.UUID, users []uuid.UUID, n Notice) error
+	Approvers(ctx context.Context, emp Employee) ([]uuid.UUID, error)
+
 	Recipients(ctx context.Context, emp Employee, toEmployee, toSupervisor, toAdmins bool) []string
 	Publish(ctx context.Context, companyID uuid.UUID, subject string, payload any) error
 	Audit(ctx context.Context, e domain.AuditEntry) error

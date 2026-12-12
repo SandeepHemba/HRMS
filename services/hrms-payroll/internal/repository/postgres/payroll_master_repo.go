@@ -102,7 +102,9 @@ func (t *payrollTx) UpdateHead(ctx context.Context, id uuid.UUID, w payroll.Head
 }
 
 func (t *payrollTx) HeadUsage(ctx context.Context, id uuid.UUID) (n int, err error) {
-	err = t.tx.QueryRow(ctx, `SELECT count(*) FROM employee_salary_components WHERE salary_head_id=$1`, id).Scan(&n)
+	err = t.tx.QueryRow(ctx, `SELECT (SELECT count(*) FROM employee_salary_components WHERE salary_head_id=$1)
+		+ (SELECT count(*) FROM payroll_item_lines l JOIN salary_heads h ON h.company_id=l.company_id AND h.code=l.head_code WHERE h.id=$1)
+		+ (SELECT count(*) FROM payroll_manual_lines m JOIN salary_heads h ON h.company_id=m.company_id AND h.code=m.head_code WHERE h.id=$1)`, id).Scan(&n)
 	return
 }
 

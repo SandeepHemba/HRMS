@@ -54,6 +54,16 @@ type Tx interface {
 	CorrectAutoAbsent(ctx context.Context, correctedBy uuid.UUID, reason string, employeeID uuid.UUID, date time.Time) error
 	ListRegularizations(ctx context.Context, f RegFilter) ([]Regularization, error)
 
+	// Pre-approved overtime.
+	InsertOTSlot(ctx context.Context, s OTSlot) (OTSlot, error)
+	OTSlotByID(ctx context.Context, id uuid.UUID) (OTSlot, error)
+	CancelOTSlot(ctx context.Context, id, by uuid.UUID) (bool, error)
+	ListOTSlots(ctx context.Context, f OTSlotFilter) ([]OTSlot, error)
+	// RestDay reports whether the date is the employee's weekly off or a public holiday.
+	RestDay(ctx context.Context, employeeID uuid.UUID, date time.Time) (bool, error)
+	// PayrollClosed reports whether a processed, locked or paid run covers the date.
+	PayrollClosed(ctx context.Context, date time.Time) (bool, error)
+
 	// Background monitor.
 	ClaimReminderSessions(ctx context.Context, limit int) ([]Session, error)
 	MarkReminderSent(ctx context.Context, id uuid.UUID) error

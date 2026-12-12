@@ -8,6 +8,8 @@ import (
 	"github.com/go-pdf/fpdf"
 
 	"github.com/SandeepHemba/HRMS/services/hrms-payroll/internal/domain/finance"
+
+	"github.com/SandeepHemba/HRMS/shared/timeutil"
 )
 
 // RenderFnf draws the F&F statement of account.
@@ -36,8 +38,8 @@ func (Renderer) Fnf(company string, v finance.FnfView, bd finance.FnfBreakdown, 
 	}
 	row("Employee", v.EmployeeName+" ("+v.EmpCode+")")
 	row("Designation", v.Designation)
-	row("Date of joining", v.DOJ)
-	row("Last working day", v.LastWorkingDay)
+	row("Date of joining", timeutil.DisplayISODate(v.DOJ))
+	row("Last working day", timeutil.DisplayISODate(v.LastWorkingDay))
 	row("Completed service", fmt.Sprintf("%d year(s)", v.CompletedYears))
 	row("Reason for exit", v.ExitReason)
 	pdf.Ln(2)
@@ -104,7 +106,7 @@ func (Renderer) Fnf(company string, v finance.FnfView, bd finance.FnfBreakdown, 
 	pdf.Ln(4)
 	pdf.SetFont("Helvetica", "I", 8)
 	pdf.SetTextColor(110, 110, 110)
-	pdf.CellFormat(182, 5, "Final month's salary is paid through the regular payroll run up to the last working day. Generated "+at.Format("02 Jan 2006 15:04 MST")+".", "", 1, "L", false, 0, "")
+	pdf.CellFormat(182, 5, "Final month's salary is paid through the regular payroll run up to the last working day. Generated "+timeutil.DisplayDateTime(at)+".", "", 1, "L", false, 0, "")
 	var buf bytes.Buffer
 	if err := pdf.Output(&buf); err != nil {
 		return nil, err

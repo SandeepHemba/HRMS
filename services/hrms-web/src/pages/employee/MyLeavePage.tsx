@@ -15,6 +15,7 @@ import { PageHeader } from '@/components/layout/PageHeader'
 import { leaveApi } from '@/lib/api/endpoints'
 import type { LeaveApplication } from '@/lib/api/types'
 import { fmtDate } from '@/lib/format'
+import { LeaveTrail, leaveTrail } from '../shared/LeaveTrail'
 import { BalanceCards } from './BalanceCards'
 
 const schema = z.object({
@@ -75,7 +76,8 @@ export function MyLeavePage() {
     { accessorKey: 'from_date', header: 'From', cell: (c) => fmtDate(c.getValue<string>()), meta: { exportValue: (r) => r.from_date } },
     { accessorKey: 'to_date', header: 'To', cell: (c) => fmtDate(c.getValue<string>()), meta: { exportValue: (r) => r.to_date } },
     { accessorKey: 'days', header: 'Days' }, { accessorKey: 'reason', header: 'Reason' },
-    { accessorKey: 'status', header: 'Status', cell: (c) => <StatusBadge status={c.getValue<string>()} /> }, { accessorKey: 'remarks', header: 'Remarks' },
+    { accessorKey: 'status', header: 'Status', cell: (c) => <StatusBadge status={c.getValue<string>()} /> },
+    { id: 'trail', header: 'History', accessorFn: (r) => leaveTrail(r).join('; '), cell: (c) => <LeaveTrail row={c.row.original} /> },
   ], [])
   return (
     <>

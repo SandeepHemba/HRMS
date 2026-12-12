@@ -47,6 +47,8 @@ type RunTx interface {
 	// loan balances and instalments (a loan with nothing left closes), program-advance
 	// recoveries and arrears become deducted/applied.
 	SettleReservations(ctx context.Context, runID uuid.UUID) error
+	// InsertCarriedRecovery queues an over-payment the run could not recover as a pending arrear.
+	InsertCarriedRecovery(ctx context.Context, emp uuid.UUID, month, year int, reason string, paise int64, by uuid.UUID) error
 	MarkLocked(ctx context.Context, id, by uuid.UUID) (RunView, error)
 	MarkPaid(ctx context.Context, id uuid.UUID) (RunView, error)
 
@@ -227,6 +229,9 @@ func (s *Service) GetRun(ctx context.Context, a domain.Actor, id uuid.UUID, line
 			return err
 		}
 		out = RunDetail{Run: &run, CutoffStart: run.CutoffStart, CutoffEnd: run.CutoffEnd, Items: items, Skipped: []Skipped{}}
+		if out.Overrides, err = tx.ManualLines(ctx, run.PayMonth, run.PayYear); err != nil {
+			return err
+		}
 		for _, it := range items {
 			out.Totals.Employees++
 			out.Totals.Gross += it.Gross
@@ -378,6 +383,14 @@ func (s *Service) LockRun(ctx context.Context, a domain.Actor, id uuid.UUID) (ou
 		}
 		if err := tx.SettleReservations(ctx, id); err != nil {
 			return err
+		}
+		for _, r := range recs {
+			if n := snapNum(r.snap, "unrecovered_paise"); n > 0 {
+				reason := fmt.Sprintf("Over-payment not recovered in %d-%02d", prev.PayYear, prev.PayMonth)
+				if err := tx.InsertCarriedRecovery(ctx, r.Emp, prev.PayMonth, prev.PayYear, reason, n, a.UserID); err != nil {
+					return err
+				}
+			}
 		}
 		if out, err = tx.MarkLocked(ctx, id, a.UserID); err != nil {
 			return err

@@ -13,6 +13,8 @@ import (
 	"github.com/SandeepHemba/HRMS/shared/domain"
 	"github.com/SandeepHemba/HRMS/shared/domerr"
 	"github.com/SandeepHemba/HRMS/shared/events"
+
+	"github.com/SandeepHemba/HRMS/shared/timeutil"
 )
 
 // Bulk-import limits.
@@ -25,7 +27,7 @@ const (
 var ImportColumns = []string{"employee_id", "date", "status", "in_time", "out_time", "client_reference", "remarks"}
 
 // ImportTemplateRow is the example row of the template.
-var ImportTemplateRow = []string{"ENG2600002", "2026-03-05", "PRESENT", "09:00", "18:00", "TS-1042", "Client timesheet"}
+var ImportTemplateRow = []string{"ENG2600002", "05-03-2026", "PRESENT", "09:00 AM", "06:00 PM", "TS-1042", "Client timesheet"}
 
 // AdminEntryInput is an admin's entry or override of one employee-day.
 type AdminEntryInput struct {
@@ -169,12 +171,15 @@ func parseClock(cell string, bd time.Time, loc *time.Location) (time.Time, error
 	if t, err := time.ParseInLocation("2006-01-02 15:04", cell, loc); err == nil {
 		return t, nil
 	}
-	for _, layout := range []string{"15:04", "15:04:05"} {
-		if t, err := time.Parse(layout, cell); err == nil {
+	if t, err := time.ParseInLocation(timeutil.DisplayDateLayout+" "+timeutil.DisplayTimeLayout, strings.ToUpper(cell), loc); err == nil {
+		return t, nil
+	}
+	for _, layout := range []string{"15:04", "15:04:05", "3:04 PM", "3:04PM"} {
+		if t, err := time.Parse(layout, strings.ToUpper(cell)); err == nil {
 			return time.Date(bd.Year(), bd.Month(), bd.Day(), t.Hour(), t.Minute(), t.Second(), 0, loc), nil
 		}
 	}
-	return time.Time{}, fmt.Errorf("use HH:MM, YYYY-MM-DD HH:MM or an RFC 3339 time")
+	return time.Time{}, fmt.Errorf("use hh:mm AM/PM or DD-MM-YYYY hh:mm AM/PM")
 }
 
 // ReadImport parses and bounds a client CSV, returning the header index and data rows.
@@ -275,9 +280,12 @@ func (s *Service) Import(ctx context.Context, a domain.Actor, mode string, file 
 					row.EmployeeName = strings.TrimSpace(e.FirstName + " " + e.LastName)
 				}
 			}
-			bd, perr := time.Parse(DateLayout, row.Date)
+			bd, perr := timeutil.ParseDate(row.Date)
+			if perr == nil {
+				row.Date = bd.Format(DateLayout) // the response stays ISO
+			}
 			if perr != nil {
-				errs["date"] = "use YYYY-MM-DD"
+				errs["date"] = "use DD-MM-YYYY"
 			} else if emp != nil {
 				if err := s.checkAdminDate(bd, co, emp.DOJ); err != nil {
 					errs["date"] = "not allowed"

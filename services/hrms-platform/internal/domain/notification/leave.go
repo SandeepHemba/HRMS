@@ -7,6 +7,8 @@ import (
 	"log/slog"
 
 	"github.com/SandeepHemba/HRMS/shared/events"
+
+	"github.com/SandeepHemba/HRMS/shared/timeutil"
 )
 
 // LeaveNotifier turns hrms.leave.* events into e-mails (recipients resolved at raise time).
@@ -22,9 +24,9 @@ func (n *LeaveNotifier) Handle(ctx context.Context, m Message) error {
 		return &PermanentError{Err: fmt.Errorf("decode %s: %w", m.Subject, err)}
 	}
 	who := fmt.Sprintf("%s (%s)", ev.EmployeeName, ev.EmpCode)
-	span := ev.FromDate
+	span := timeutil.DisplayISODate(ev.FromDate)
 	if ev.ToDate != ev.FromDate {
-		span += " to " + ev.ToDate
+		span += " to " + timeutil.DisplayISODate(ev.ToDate)
 	}
 	var subject, body string
 	switch m.Subject {

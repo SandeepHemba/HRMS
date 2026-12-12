@@ -5,6 +5,7 @@ import (
 	"time"
 
 	"github.com/google/uuid"
+	"github.com/jackc/pgx/v5"
 
 	"github.com/SandeepHemba/HRMS/services/hrms-time/internal/domain/attendance"
 	"github.com/SandeepHemba/HRMS/shared/db"
@@ -20,7 +21,7 @@ var _ attendance.UnitOfWork = (*AttendanceUnitOfWork)(nil)
 
 // Do runs fn in a tenant-scoped transaction.
 func (u *AttendanceUnitOfWork) Do(ctx context.Context, a domain.Actor, what string, fn func(ctx context.Context, tx attendance.Tx) error) error {
-	return u.Store.run(ctx, a, what, func(ctx context.Context, q *db.Queries) error { return fn(ctx, &attTx{q: q}) })
+	return u.Store.runTx(ctx, a, what, func(ctx context.Context, tx pgx.Tx, q *db.Queries) error { return fn(ctx, &attTx{q: q, tx: tx}) })
 }
 
 // System runs fn in a system transaction as the SYSTEM actor.
@@ -28,7 +29,11 @@ func (u *AttendanceUnitOfWork) System(ctx context.Context, fn func(ctx context.C
 	return u.Store.system(ctx, func(ctx context.Context, q *db.Queries) error { return fn(ctx, &attTx{q: q}) })
 }
 
-type attTx struct{ q *db.Queries }
+// attTx.tx is nil in the background monitor's system transaction, which only uses the generated queries.
+type attTx struct {
+	q  *db.Queries
+	tx pgx.Tx
+}
 
 var _ attendance.Tx = (*attTx)(nil)
 
@@ -234,6 +239,9 @@ func (t *attTx) DailyRange(ctx context.Context, employeeID uuid.UUID, from, to t
 			Source: string(r.Source), VerifiedBy: r.VerifiedBy, VerifiedAt: r.VerifiedAt, VerificationNote: deref(r.VerificationNote),
 			ClientReference: deref(r.ClientReference)})
 	}
+	if err == nil {
+		err = t.fillOT(ctx, out, from, to, &employeeID)
+	}
 	return out, err
 }
 
@@ -245,6 +253,9 @@ func (t *attTx) TeamDaily(ctx context.Context, f attendance.TeamFilter) ([]atten
 			Status: string(r.Status), FirstIn: r.FirstIn, LastOut: r.LastOut, WorkedMin: int(r.WorkedMin), LateMin: int(r.LateMin),
 			Source: string(r.Source), VerifiedBy: r.VerifiedBy, VerifiedAt: r.VerifiedAt, VerificationNote: deref(r.VerificationNote),
 			ClientReference: deref(r.ClientReference)})
+	}
+	if err == nil {
+		err = t.fillOT(ctx, out, f.From, f.To, f.EmployeeID)
 	}
 	return out, err
 }

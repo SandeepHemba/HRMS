@@ -215,7 +215,7 @@ func loadWith(get func(string) string, edge bool) (*Config, error) {
 	c := &Config{
 		Env:         str("APP_ENV", "development"),
 		LogLevel:    str("LOG_LEVEL", "info"),
-		PublicURL:   strings.TrimRight(str("PUBLIC_URL", "http://localhost:8080"), "/"),
+		PublicURL:   strings.TrimRight(str("PUBLIC_URL", "http://localhost:5173"), "/"),
 		PlatformOps: str("PLATFORM_OPS_EMAIL", ""),
 	}
 
