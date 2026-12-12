@@ -26,14 +26,6 @@ Don't raise these as test failures. They are scope gaps to agree with the client
 - Manual PRESENT days carry no retro overtime, and off-cycle tax is not added to later year-to-date figures.
 - PDFs for recoveries settled before the latest fixes are not redrawn.
 
-### Known open issue
-- A payroll run URL that does not exist for your company keeps loading instead of saying "not found" (A-23).
-
-### Stale statements in other documents
-- `USER_GUIDE.md`: says to ask an admin for a forgotten password (self-service exists).
-- `UAT_SIGN_OFF.md` 2.3: says to set auto-absent and reminder hours (read-only).
-- `UAT_SIGN_OFF.md` 8.5: says "issue register" (it is a sales register).
-
 ### Setup
 - **Tenants:** two approved companies, `T1` (main) and `T2` (isolation checks).
 - **Users in T1:** admin, supervisor `S1`, employees `E1` and `E2` reporting to S1, and `E3` not reporting to S1.
@@ -107,7 +99,7 @@ Don't raise these as test failures. They are scope gaps to agree with the client
 | ☐ A-20 | Unknown account reset | Visitor | Request a code for a non-existent user | Same response as for a real user |
 | ☐ A-21 | URL role guard | Employee, supervisor | Open `/admin/payroll/runs`, `/platform` | Redirected to own home |
 | ☐ A-22 | Tenant isolation, lists | T2 admin | Browse employees, runs, search, audit, reports | No T1 data anywhere |
-| ☐ A-23 | Tenant isolation, IDs | T2 admin | Paste a T1 employee URL, then a T1 payroll run URL | Employee: "Employee not found or access denied". Run: no T1 data (known issue: the page stays on its loading state) |
+| ☐ A-23 | Tenant isolation, IDs | T2 admin | Paste a T1 employee URL, then a T1 payroll run URL | Employee: "Employee not found or access denied". Run: "Payroll run not found or access denied" with Back to the list. No T1 data, no endless loading |
 | ☐ A-24 | Own-data scope | E1 | Paste E2's payslip or profile URL | Not found or redirected |
 
 ## B. Platform admin

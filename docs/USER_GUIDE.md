@@ -102,4 +102,4 @@ Your dashboard shows your team, today's attendance and what needs action. The be
 | Check-in says location required | allow location in the browser for this site |
 | Leave button disabled | the preview found a problem (balance, overlap, past date); read the message under the dates |
 | Cannot find a screen | press `Ctrl K` and type its name |
-| Forgot password | ask your company admin to reset it (Users & Roles) |
+| Forgot password | on the sign-in page choose **Forgot password?** (`/forgot-password`), enter your company code and e-mail or employee ID, then the 6-digit code sent to your registered e-mail (valid 10 minutes) and a new password. Your company admin can also reset it (Users & Roles) |
