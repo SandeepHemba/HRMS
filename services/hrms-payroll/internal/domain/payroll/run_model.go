@@ -43,9 +43,15 @@ type ItemView struct {
 	EmployerCost int64      `json:"employer_cost_paise"`
 	ArrearsNet   int64      `json:"arrears_net_paise"`
 	Status       string     `json:"status"`
-	HasPayslip   bool       `json:"has_payslip"`
-	Warnings     []string   `json:"warnings"`
-	Lines        []LineView `json:"lines,omitempty"`
+	// PayoutStatus is PAYABLE, ON_HOLD or RELEASED; the reason and release details are set once held.
+	PayoutStatus  string     `json:"payout_status"`
+	HoldReason    string     `json:"hold_reason,omitempty"`
+	ReleaseMethod string     `json:"release_method,omitempty"`
+	ReleasedAt    *time.Time `json:"released_at,omitempty"`
+	ReleasePaid   bool       `json:"release_paid,omitempty"`
+	HasPayslip    bool       `json:"has_payslip"`
+	Warnings      []string   `json:"warnings"`
+	Lines         []LineView `json:"lines,omitempty"`
 	// additive, single-item view only (see PayslipSummary)
 	Payments         []PaymentView    `json:"payments,omitempty"`
 	RetroAdjustments []RetroBreakdown `json:"retro_adjustments,omitempty"`
@@ -72,6 +78,8 @@ type RunDetail struct {
 		Net        int64 `json:"net_paise"`
 		TDS        int64 `json:"tds_paise"`
 		Employer   int64 `json:"employer_cost_paise"`
+		Held       int   `json:"held_employees"`
+		HeldNet    int64 `json:"held_net_paise"`
 	} `json:"totals"`
 	// Overrides are the manual lines of the run.
 	Overrides []ManualRecord `json:"overrides,omitempty"`

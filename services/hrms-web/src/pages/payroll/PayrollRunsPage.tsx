@@ -1,6 +1,6 @@
 import { useMutation, useQuery, useQueryClient } from '@tanstack/react-query'
 import type { ColumnDef } from '@tanstack/react-table'
-import { Download, Eye } from 'lucide-react'
+import { Download, Eye, PauseCircle, PlayCircle } from 'lucide-react'
 import { useEffect, useRef, useState } from 'react'
 import { Link, useNavigate, useParams } from 'react-router-dom'
 import { DataTable } from '@/components/data/DataTable'
@@ -19,6 +19,7 @@ import { downloadExport, payrollApi, type PaidInput, type Run, type RunDetail, t
 import { fmtDate, fmtDateTime } from '@/lib/format'
 import { fmtPaise, MONTHS, monthLabel } from '@/lib/money'
 import { LinesTable } from './SalaryFixationPage'
+import { holdAction, HoldDialog, PayoutBadge } from './HoldSalary'
 import { ManualLines } from './ManualLines'
 import { PaymentDialog } from './PaymentDialog'
 import { PayslipExtras } from './PayslipExtras'
@@ -89,6 +90,7 @@ export function RunDetailPage() {
   const [confirm, setConfirm] = useState<'process' | 'lock' | null>(null)
   const [paying, setPaying] = useState(false)
   const [picked, setItem] = useState<RunItem | null>(null)
+  const [holding, setHolding] = useState<RunItem | null>(null)
   // always the current figures of the picked employee: a manual line recalculates the run
   const item = picked && (q.data?.items.find((i) => i.employee_id === picked.employee_id) ?? picked)
   // The run grid carries the lines; the single-item read adds the payment history and any missed-attendance recovery.
@@ -111,6 +113,7 @@ export function RunDetailPage() {
     { accessorKey: 'emp_code', header: 'ID', meta: { filter: 'text' } }, { accessorKey: 'employee_name', header: 'Name', meta: { filter: 'text' } },
     { accessorKey: 'paid_days', header: 'Paid days' }, { accessorKey: 'lop_days', header: 'LOP' },
     ...(['gross_paise', 'total_deductions_paise', 'tds_paise', 'net_paise'] as const).map((k) => ({ accessorKey: k, header: { gross_paise: 'Gross', total_deductions_paise: 'Deductions', tds_paise: 'TDS', net_paise: 'Net' }[k], cell: (c: any) => fmtPaise(c.getValue()), meta: { exportValue: (r: RunItem) => r[k] / 100 } })),
+    { id: 'payout', header: 'Payout', accessorFn: (r) => ({ PAYABLE: 'Payable', ON_HOLD: 'On Hold', RELEASED: 'Released' })[r.payout_status] ?? 'Payable', cell: (c) => c.row.original.payout_status === 'PAYABLE' ? 'Payable' : <PayoutBadge item={c.row.original} /> },
     { id: 'warn', header: 'Warnings', accessorFn: (r) => r.warnings.join('; ') || '—' },
   ]
   return (<>
@@ -121,18 +124,26 @@ export function RunDetailPage() {
         {run.status === 'PROCESSED' && <><Button variant="outlined" onClick={() => setConfirm('process')}>Re-process</Button><Button onClick={() => setConfirm('lock')}>Lock</Button></>}
         {run.status === 'LOCKED' && <Button onClick={() => setPaying(true)}>Mark paid</Button>}</div>} />
     <Card className="mb-4"><CardBody className="grid grid-cols-2 gap-4 sm:grid-cols-5"><div><div className="text-caption text-ink-muted">Status</div><StatusBadge status={run.status} /></div>
-      <Stat l="Employees" v={String(totals.employees)} /><Stat l="Gross" v={fmtPaise(totals.gross_paise)} /><Stat l="Net pay" v={fmtPaise(totals.net_paise)} /><Stat l="Employer cost" v={fmtPaise(totals.employer_cost_paise)} /></CardBody></Card>
+      <Stat l="Employees" v={String(totals.employees)} /><Stat l="Gross" v={fmtPaise(totals.gross_paise)} /><Stat l="Net pay" v={fmtPaise(totals.net_paise)} /><Stat l="Employer cost" v={fmtPaise(totals.employer_cost_paise)} />
+      {!!totals.held_employees && <Stat l={`On hold (${totals.held_employees})`} v={fmtPaise(totals.held_net_paise ?? 0)} />}</CardBody></Card>
     <p className="mb-3 text-small text-ink-muted">Attendance {fmtDate(q.data.cutoff_start_date)} to {fmtDate(q.data.cutoff_end_date)}{run.processed_at && ` · processed ${fmtDateTime(run.processed_at)}`}{run.locked_at && ` · locked ${fmtDateTime(run.locked_at)}`}</p>
     <DataTable<RunItem> columns={cols} data={items} getRowId={(r) => r.employee_id} exportName={`Payroll ${label}`}
-      rowActions={(r) => <IconButton label={`View breakup for ${r.employee_name}`} onClick={() => setItem(r)}><Eye className="size-4" /></IconButton>} />
+      rowActions={(r) => <span className="inline-flex">
+        <IconButton label={`View breakup for ${r.employee_name}`} onClick={() => setItem(r)}><Eye className="size-4" /></IconButton>
+        {holdAction(run, r) && <IconButton label={`${holdAction(run, r)} for ${r.employee_name}`} onClick={() => setHolding(r)}>{holdAction(run, r) === 'Hold Salary' ? <PauseCircle className="size-4" /> : <PlayCircle className="size-4" />}</IconButton>}</span>} />
     <Modal open={!!item} onClose={() => setItem(null)} size="lg" title={item ? `${item.employee_name} · ${item.emp_code}` : ''}>
       {item && <><p className="mb-2 text-small text-ink-muted">Paid {item.paid_days} of {item.basis_days} days · LOP {item.lop_days}{item.overtime_minutes > 0 && ` · OT ${Math.floor(item.overtime_minutes / 60)}h ${item.overtime_minutes % 60}m`}</p>
         {item.warnings.map((w) => <p key={w} role="alert" className="text-small text-warning">{w}</p>)}<LinesTable lines={item.lines ?? []} />
         <p className="mt-3 text-right text-h6">Net pay {fmtPaise(item.net_paise)}</p>
+        {(item.payout_status !== 'PAYABLE' || holdAction(run, item)) && <section aria-label="Payout" className="mt-3 flex flex-wrap items-center justify-between gap-2 border-t border-line-soft pt-3 text-small">
+          <span className="min-w-0 break-words"><PayoutBadge item={item} />{item.hold_reason ? <span className="ml-2 text-ink-muted">Reason: {item.hold_reason}</span> : <span className="text-ink-muted">This salary will be paid with the run.</span>}</span>
+          {holdAction(run, item) && <Button variant="outlined" onClick={() => setHolding(item)}>{holdAction(run, item)}</Button>}
+        </section>}
         <ManualLines key={item.employee_id} runId={id} employeeId={item.employee_id} editable={run.status === 'DRAFT'}
           lines={(q.data.overrides ?? []).filter((o) => o.employee_id === item.employee_id)} onChanged={(d) => qc.setQueryData(['payroll', 'run', id], d)} />
         <PayslipExtras own={false} payments={detail.data?.payments} retro={detail.data?.retro_adjustments} /></>}
     </Modal>
+    {holding && <HoldDialog run={run} item={items.find((x) => x.employee_id === holding.employee_id) ?? holding} onClose={() => setHolding(null)} />}
     {paying && <PaymentDialog title={`Mark ${label} as paid`} required={false} submitLabel="Mark paid" loading={markPaid.isPending} onClose={() => setPaying(false)} onSubmit={(b) => markPaid.mutateAsync(b)}
       intro="Confirms the salaries have been disbursed. All fields are optional; leave them blank to record a bank transfer dated today." />}
     {confirm && <ConfirmDialog open title={text[confirm][0]} message={text[confirm][1]} confirmLabel={text[confirm][2]} loading={act.isPending} onCancel={() => setConfirm(null)} onConfirm={() => act.mutate(confirm)} />}

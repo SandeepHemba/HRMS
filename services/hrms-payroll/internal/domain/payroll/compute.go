@@ -251,6 +251,15 @@ func (s *Service) compute(ctx context.Context, tx Tx, month, year int, reserve *
 		manualBy[r.Emp] = append(manualBy[r.Emp], r)
 	}
 
+	releasedBy := map[uuid.UUID][]ReleasedHold{}
+	released, err := tx.ReleasedHolds(ctx, month, year)
+	if err != nil {
+		return nil, err
+	}
+	for _, r := range released {
+		releasedBy[r.Emp] = append(releasedBy[r.Emp], r)
+	}
+
 	otBy, err := tx.ApprovedOT(ctx, start, end)
 	if err != nil {
 		return nil, err
@@ -360,6 +369,13 @@ func (s *Service) compute(ctx context.Context, tx Tx, month, year int, reserve *
 			Settings: es, Statutory: sc}
 		in.Insurance = insBy[e.ID]
 		in.Manual = manualInputs(manualBy[e.ID], headBy)
+		for i, h := range releasedBy[e.ID] {
+			code := releasedHoldCode
+			if i > 0 {
+				code += "_" + strconv.Itoa(i+1)
+			}
+			in.Manual = append(in.Manual, engine.ManualLine{Code: code, Name: releaseLabel(h), Type: engine.Earning, Amount: h.Net, Note: "net salary that was on hold"})
+		}
 		for _, r := range recBy[e.ID] {
 			in.Uniform += r.Amount
 		}
@@ -404,6 +420,11 @@ func (s *Service) compute(ctx context.Context, tx Tx, month, year int, reserve *
 			continue
 		}
 		if reserve != nil {
+			for _, h := range releasedBy[e.ID] {
+				if err := tx.ReserveHold(ctx, h.ID, *reserve); err != nil {
+					return nil, err
+				}
+			}
 			for _, r := range retroBy[e.ID] {
 				if err := tx.ReserveRetro(ctx, r.ID, *reserve); err != nil {
 					return nil, err

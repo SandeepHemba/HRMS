@@ -200,7 +200,7 @@ func (t *payrollTx) PayRetroOffCycle(ctx context.Context, p payroll.RetroPayout)
 func (t *payrollTx) RecordRunPayments(ctx context.Context, run, by uuid.UUID, mode, reference string, paidOn time.Time, note string) (int, error) {
 	tag, err := t.tx.Exec(ctx, `INSERT INTO payroll_payment_records (company_id, employee_id, kind, run_id, amount_paise, payment_mode, payment_reference, paid_on, status, note, created_by, paid_by)
 		SELECT i.company_id, i.employee_id, 'REGULAR_RUN', i.run_id, i.net_paise, $3, $4, $5, 'PAID', NULLIF($6,''), $7, $7
-		FROM payroll_items i WHERE i.run_id=$1 AND i.company_id=$2 AND i.net_paise > 0
+		FROM payroll_items i WHERE i.run_id=$1 AND i.company_id=$2 AND i.net_paise > 0 AND i.payout_status <> 'ON_HOLD'
 		ON CONFLICT (run_id, employee_id) WHERE kind = 'REGULAR_RUN' AND status <> 'FAILED' DO NOTHING`, run, t.cid, mode, reference, paidOn, note, by)
 	return int(tag.RowsAffected()), err
 }
@@ -221,6 +221,7 @@ func (t *payrollTx) SettleRetroForRun(ctx context.Context, run, by uuid.UUID) ([
 	// a payslip with no net pay has no payment record, but the adjustment it carried was still settled by that run
 	rows, err = t.tx.Query(ctx, `UPDATE payroll_retro_adjustments SET status='PAID', paid_at=now(), paid_by=$3, updated_at=now()
 		WHERE company_id=$1 AND applied_run_id=$2 AND status='QUEUED_NEXT_RUN'
+		  AND NOT EXISTS (SELECT 1 FROM payroll_items i WHERE i.run_id=$2 AND i.employee_id=payroll_retro_adjustments.employee_id AND i.payout_status='ON_HOLD')
 		RETURNING id, employee_id, source_month, source_year, COALESCE(gross_paise,0), COALESCE(net_paise,0), run_id`, t.cid, run, by)
 	rest, err := collect(rows, err, scan)
 	return append(out, rest...), err

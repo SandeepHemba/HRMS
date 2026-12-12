@@ -7,6 +7,7 @@ import (
 	"fmt"
 	"regexp"
 	"strconv"
+	"strings"
 	"time"
 
 	"github.com/google/uuid"
@@ -181,6 +182,11 @@ func annualFor(ctx context.Context, tx Tx, cid, emp uuid.UUID, fy string) (out A
 			return out, err
 		}
 		for _, l := range r.m.Lines {
+			if strings.HasPrefix(l.Code, releasedHoldCode) { // counted in the month it was held
+				r.m.Gross -= l.AmountPaise
+				r.m.Net -= l.AmountPaise
+				continue
+			}
 			if l.Type == "EMPLOYER_CONTRIBUTION" {
 				continue
 			}

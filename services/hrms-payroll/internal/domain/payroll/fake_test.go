@@ -186,3 +186,7 @@ func (f *fakeTx) RecordRunPayments(context.Context, uuid.UUID, uuid.UUID, string
 func (f *fakeTx) SettleRetroForRun(context.Context, uuid.UUID, uuid.UUID) ([]RetroSettled, error) {
 	return nil, nil
 }
+func (f *fakeTx) ReleasedHolds(context.Context, int, int) ([]ReleasedHold, error) { return nil, nil }
+func (f *fakeTx) ReserveHold(context.Context, uuid.UUID, uuid.UUID) error         { return nil }
+func (f *fakeTx) ApplyHolds(context.Context, uuid.UUID) error                     { return nil }
+func (f *fakeTx) SettleHolds(context.Context, uuid.UUID) error                    { return nil }

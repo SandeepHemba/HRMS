@@ -17,6 +17,7 @@ type Tx interface {
 	TaxDeclTx
 	ComputeTx
 	ManualTx
+	HoldTx
 	SettleTx
 	RunTx
 	PayslipTx

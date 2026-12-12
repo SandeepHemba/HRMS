@@ -8,7 +8,8 @@ import { loginAs } from './helpers'
 /**
  * Tier 2 / Tier 3 attendance and post-payroll missed-salary recovery, end to end through the UI.
  * Serial on purpose: the payroll tests build on the adjustments and payments created before them.
- * Dates are chosen so a re-run is safe (September has no payroll run; the October run is the retro fixture).
+ * Dates are chosen so a re-run is safe (admin entries go to a past month without a payroll run; the October
+ * run is the retro fixture).
  */
 test.describe.configure({ mode: 'serial' })
 test.use({ actionTimeout: 15_000, navigationTimeout: 30_000 })
@@ -27,7 +28,18 @@ const setRange = async (p: Page, d: string) => { await p.getByLabel('From', { ex
 const csv = (rows: string[][]) => Buffer.from(['employee_id,date,status,in_time,out_time,client_reference,remarks', ...rows.map((r) => r.join(','))].join('\n') + '\n')
 
 let api: Api
-test.beforeAll(async () => { api = await adminApi() })
+/** The latest past month without a payroll run ("2026-09"): entries there need no closed-month choice. */
+let open = ''
+test.beforeAll(async () => {
+  api = await adminApi()
+  const runs = (await (await api.ctx.get('admin/payroll/runs', { headers: api.h })).json()).items as { pay_month: number; pay_year: number }[]
+  const taken = new Set(runs.map((r) => `${r.pay_year}-${String(r.pay_month).padStart(2, '0')}`))
+  const now = new Date()
+  for (let back = 1; !open; back++) {
+    const m = iso(new Date(now.getFullYear(), now.getMonth() - back, 15)).slice(0, 7)
+    if (!taken.has(m)) open = m
+  }
+})
 test.afterAll(async () => { await api.ctx.dispose() })
 
 test.describe('Tier 3: admin override and bulk import', () => {
@@ -42,16 +54,16 @@ test.describe('Tier 3: admin override and bulk import', () => {
     await expect(d.getByText('Choose the employee')).toBeVisible()
     await expect(d.getByText(/Give a reason/)).toBeVisible()
     await pick(page, 'Employee', 'OPR2400001')
-    await d.getByLabel('Date').fill('2026-09-15') // months back: no 45-day limit for an admin
+    await d.getByLabel('Date').fill(`${open}-15`) // months back: no 45-day limit for an admin
     await d.getByLabel('Status *').selectOption('HALF_DAY')
-    await d.getByLabel('In time').fill('2026-09-15T09:00')
-    await d.getByLabel('Out time').fill('2026-09-15T13:00')
+    await d.getByLabel('In time').fill(`${open}-15T09:00`)
+    await d.getByLabel('Out time').fill(`${open}-15T13:00`)
     await d.getByLabel('Reason *').fill('E2E admin override: client confirmed half day')
     await d.getByLabel('Client reference').fill('TS-E2E-1')
     const [resp] = await Promise.all([page.waitForResponse((r) => r.url().includes('/attendance/admin/entry')), d.getByRole('button', { name: 'Save' }).click()])
     expect(resp.status()).toBe(200)
     await expect(page.getByText(/Attendance (recorded|corrected)/)).toBeVisible()
-    await setRange(page, '2026-09-15')
+    await setRange(page, `${open}-15`)
     const row = page.getByRole('row').filter({ hasText: 'OPR2400001' })
     await expect(row).toContainText('Admin Override')
     await expect(row).toContainText('Half day')
@@ -63,9 +75,9 @@ test.describe('Tier 3: admin override and bulk import', () => {
     expect(readFileSync(await dl.path(), 'utf8')).toContain('employee_id,date,status,in_time,out_time,client_reference,remarks')
 
     const file = { name: 'client-attendance.csv', mimeType: 'text/csv', buffer: csv([
-      ['OPR2400001', '2026-09-16', 'PRESENT', IN, `18:${OUT}`, 'TS-E2E-2', ''],
-      ['OPR2400001', '2026-09-17', 'SOMETIMES', '09:00', '18:00', 'TS-E2E-3', ''],
-      ['OPR9999999', '2026-09-16', 'PRESENT', '', '', 'TS-E2E-4', ''],
+      ['OPR2400001', `${open}-16`, 'PRESENT', IN, `18:${OUT}`, 'TS-E2E-2', ''],
+      ['OPR2400001', `${open}-17`, 'SOMETIMES', '09:00', '18:00', 'TS-E2E-3', ''],
+      ['OPR9999999', `${open}-16`, 'PRESENT', '', '', 'TS-E2E-4', ''],
     ]) }
     await page.getByTestId('attendance-file').setInputFiles(file)
     await expect(page.getByText('client-attendance.csv')).toBeVisible()
@@ -96,10 +108,11 @@ test.describe('Tier 3: admin override and bulk import', () => {
     mkdirSync(info.outputPath(), { recursive: true })
     const path = info.outputPath('client-attendance.xlsx')
     const day = (y: number, m: number, d: number) => new Date(Date.UTC(y, m - 1, d, 12))
+    const [y, m] = open.split('-').map(Number)
     await writeXlsxFile([
       ['employee_id', 'date', 'status', 'in_time', 'out_time', 'client_reference', 'remarks'].map((value) => ({ value, fontWeight: 'bold' as const })),
-      [{ value: 'OPR2400001' }, { value: day(2026, 9, 21), format: 'yyyy-mm-dd' }, { value: 'PRESENT' }, { value: IN }, { value: `18:${OUT}` }, { value: 'XLS-E2E-1' }, { value: 'Excel sheet from client' }],
-      [{ value: 'OPR2400001' }, { value: day(2026, 9, 22), format: 'yyyy-mm-dd' }, { value: 'HALF_DAY' }, { value: '09:00' }, { value: '13:00' }, { value: 'XLS-E2E-2' }, { value: 'Excel sheet from client' }],
+      [{ value: 'OPR2400001' }, { value: day(y, m, 21), format: 'yyyy-mm-dd' }, { value: 'PRESENT' }, { value: IN }, { value: `18:${OUT}` }, { value: 'XLS-E2E-1' }, { value: 'Excel sheet from client' }],
+      [{ value: 'OPR2400001' }, { value: day(y, m, 22), format: 'yyyy-mm-dd' }, { value: 'HALF_DAY' }, { value: '09:00' }, { value: '13:00' }, { value: 'XLS-E2E-2' }, { value: 'Excel sheet from client' }],
     ]).toFile(path)
     await page.goto('/admin/attendance/import')
     await page.getByTestId('attendance-file').setInputFiles(path)
@@ -108,7 +121,7 @@ test.describe('Tier 3: admin override and bulk import', () => {
     const sum = page.getByTestId('import-summary')
     await expect(sum).toContainText('Rows2')
     await expect(sum).toContainText('Errors0')
-    await expect(page.getByRole('cell', { name: /^21-09-2026$/ }).first()).toBeVisible()
+    await expect(page.getByRole('cell', { name: new RegExp(`^21-${open.slice(5)}-${y}$`) }).first()).toBeVisible()
     const commit = page.getByRole('button', { name: /^(Commit \d+ changes?|Nothing to commit)$/ })
     if (await commit.isEnabled()) { await commit.click(); await expect(page.getByText(/Import complete/)).toBeVisible() }
     else await expect(sum).toContainText('Unchanged2')

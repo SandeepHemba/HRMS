@@ -342,6 +342,9 @@ func (s *Service) recordRunPaid(ctx context.Context, tx Tx, cid uuid.UUID, a dom
 	if _, err := tx.RecordRunPayments(ctx, run.ID, a.UserID, mode, strings.TrimSpace(ref), d, note); err != nil {
 		return err
 	}
+	if err := tx.SettleHolds(ctx, run.ID); err != nil {
+		return err
+	}
 	settled, err := tx.SettleRetroForRun(ctx, run.ID, a.UserID)
 	if err != nil {
 		return err
