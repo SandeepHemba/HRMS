@@ -140,7 +140,7 @@ func (s *Service) AdminDecideAdvance(ctx context.Context, a domain.Actor, id uui
 }
 
 // SettleAdvance closes an advance. Whatever is unspent is either returned in cash (REFUND) or
-// queued as a recovery that payroll deducts under LOAN_DED (PAYROLL).
+// queued as a recovery that payroll deducts under ADVANCE_DED (PAYROLL).
 func (s *Service) SettleAdvance(ctx context.Context, a domain.Actor, id uuid.UUID, in SettleInput) (out AdvanceView, err error) {
 	err = s.do(ctx, a, "program advance", func(ctx context.Context, tx Tx, cid uuid.UUID) error {
 		prev, err := lockAdvance(ctx, tx, id)

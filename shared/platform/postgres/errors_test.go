@@ -32,6 +32,19 @@ func TestMapDomainErrorMatchesMapError(t *testing.T) {
 	}
 }
 
+func TestMapErrorNamesTheDuplicateField(t *testing.T) {
+	for constraint, want := range map[string]string{
+		"users_company_email_uq":  "Email address is already registered",
+		"users_company_mobile_uq": "Mobile number is already registered",
+		"inv_parties_gstin_check": "Invalid GSTIN format",
+	} {
+		got := httpx.Normalize(MapError(&pgconn.PgError{Code: CodeUniqueViolation, ConstraintName: constraint}, "employee")).Message
+		if got != want {
+			t.Errorf("%s: %q", constraint, got)
+		}
+	}
+}
+
 func TestMapDomainErrorPassThrough(t *testing.T) {
 	d := domerr.Conflict("x")
 	if got := MapDomainError(fmt.Errorf("w: %w", d), "e"); !errors.Is(got, domerr.ErrConflict) {

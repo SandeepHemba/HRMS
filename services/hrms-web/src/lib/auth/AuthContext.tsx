@@ -31,7 +31,7 @@ export function AuthProvider({ children }: { children: ReactNode }) {
   // A page reload loses the in-memory access token; restore it from the refresh token once.
   useEffect(() => {
     if (!booting) return
-    void refreshSession().then((ok) => { if (!ok) sessionStore.clear() }).finally(() => setBooting(false))
+    void refreshSession().finally(() => setBooting(false))
   }, [booting])
 
   useEffect(() => authEvents.on((e) => {

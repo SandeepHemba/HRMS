@@ -145,13 +145,14 @@ func (t *payrollTx) InsurancePremiums(ctx context.Context, start, end time.Time)
 // DueInstalments returns due or overdue instalments of running loans first, then pending
 // program-advance recoveries, oldest first.
 func (t *payrollTx) DueInstalments(ctx context.Context, reserve *uuid.UUID, year, month int) ([]payroll.Instalment, error) {
-	rows_loans, qerr_loans := t.tx.Query(ctx, `SELECT s.id, s.employee_id, s.emi_paise - s.paid_paise FROM loan_repayment_schedule s JOIN employee_loans l ON l.id = s.loan_id
+	rows_loans, qerr_loans := t.tx.Query(ctx, `SELECT s.id, s.employee_id, s.emi_paise - s.paid_paise, h.category = 'SALARY_ADVANCE'
+		FROM loan_repayment_schedule s JOIN employee_loans l ON l.id = s.loan_id JOIN loan_advance_heads h ON h.id = l.head_id
 		WHERE s.company_id=$1 AND s.status='PENDING' AND l.status='DISBURSED' AND s.emi_paise > s.paid_paise AND (s.due_year*12 + s.due_month) <= ($3::int*12 + $4::int)
 		AND (s.payroll_run_id IS NULL OR s.payroll_run_id IS NOT DISTINCT FROM $2) ORDER BY s.due_year, s.due_month, s.installment_no`, t.cid, reserve, year, month)
 	loans, err := collect(rows_loans, qerr_loans,
 		func(r pgx.Row) (x payroll.Instalment, err error) {
 			x.Kind = payroll.ReserveLoanSchedule
-			err = r.Scan(&x.ID, &x.Emp, &x.Balance)
+			err = r.Scan(&x.ID, &x.Emp, &x.Balance, &x.Advance)
 			return
 		})
 	if err != nil {
@@ -161,7 +162,7 @@ func (t *payrollTx) DueInstalments(ctx context.Context, reserve *uuid.UUID, year
 		WHERE company_id=$1 AND status='PENDING' AND amount_paise > recovered_paise AND (payroll_run_id IS NULL OR payroll_run_id IS NOT DISTINCT FROM $2) ORDER BY created_at`, t.cid, reserve)
 	recs, err := collect(rows_recs, qerr_recs,
 		func(r pgx.Row) (x payroll.Instalment, err error) {
-			x.Kind = payroll.ReserveFinanceRecovery
+			x.Kind, x.Advance = payroll.ReserveFinanceRecovery, true
 			err = r.Scan(&x.ID, &x.Emp, &x.Balance)
 			return
 		})

@@ -339,6 +339,43 @@ func (s *Service) GetProfile(ctx context.Context, a domain.Actor, empID uuid.UUI
 	return
 }
 
+// MyProfile is the signed-in employee's own statutory and bank details with the identifiers masked.
+func (s *Service) MyProfile(ctx context.Context, a domain.Actor) (out ProfileView, err error) {
+	err = s.do(ctx, a, "payroll profile", func(ctx context.Context, tx Tx, _ uuid.UUID) error {
+		id, err := employeeOf(ctx, tx, a)
+		if err != nil {
+			return err
+		}
+		out, err = tx.Profile(ctx, id)
+		return err
+	})
+	if err != nil {
+		return
+	}
+	out.PAN, out.UAN, out.ESICNo, out.BankAccountLast = masked(out.PAN), masked(out.UAN), masked(out.ESICNo), prefixed(out.BankAccountLast)
+	return
+}
+
+// masked keeps the last four characters of an identifier.
+func masked(v *string) *string {
+	if v == nil || *v == "" {
+		return nil
+	}
+	s := *v
+	keep := min(4, len(s)/2)
+	m := strings.Repeat("X", len(s)-keep) + s[len(s)-keep:]
+	return &m
+}
+
+// prefixed marks an already truncated account number as such.
+func prefixed(last *string) *string {
+	if last == nil || *last == "" {
+		return nil
+	}
+	m := "XXXX" + *last
+	return &m
+}
+
 func (s *Service) PutProfile(ctx context.Context, a domain.Actor, empID uuid.UUID, in ProfileInput) (out ProfileView, err error) {
 	up := strings.ToUpper
 	in.PAN, in.IFSC = up(in.PAN), up(in.IFSC)

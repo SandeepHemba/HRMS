@@ -38,6 +38,10 @@ async function send(method: string, path: string, o: RequestOptions, token: stri
 
 // Concurrent 401s share a single refresh call; the others wait for it and retry.
 let refreshing: Promise<boolean> | null = null
+/**
+ * Rotates the tokens. false means no new token. The session is dropped only when the server rejects
+ * the refresh token (401/403): an aborted request (page reload), a network error or a 5xx keeps it.
+ */
 export function refreshSession(): Promise<boolean> {
   refreshing ??= (async () => {
     const refresh = sessionStore.refresh
@@ -46,6 +50,7 @@ export function refreshSession(): Promise<boolean> {
       const res = await fetch(url('/auth/refresh'), {
         method: 'POST', headers: { 'Content-Type': 'application/json' }, body: JSON.stringify({ refresh_token: refresh }),
       })
+      if (res.status === 401 || res.status === 403) sessionStore.clear()
       if (!res.ok) return false
       const s = (await res.json()) as Session
       sessionStore.set(s)
@@ -66,7 +71,7 @@ export async function request<T>(method: string, path: string, o: RequestOptions
   let res = await send(method, path, o, sessionStore.access)
   if (res.status === 401 && o.auth !== false && sessionStore.refresh) {
     if (await refreshSession()) res = await send(method, path, o, sessionStore.access)
-    else { sessionStore.clear(); authEvents.emit('logout') }
+    else if (!sessionStore.refresh) authEvents.emit('logout')
   }
   const data = await parse(res)
   if (res.ok) return data as T

@@ -35,10 +35,9 @@ func TestCalcGratuityNoticeAndRecoveries(t *testing.T) {
 		t.Fatal(err)
 	}
 	v := c.v
-	if v.CompletedYears != 8 || !v.GratuityEligible || v.GratuityPaise != 3_000_000*15*8/26 { // 13846154 (round half up)
-		if v.GratuityPaise != ratio(3_000_000, 15*8, 26) {
-			t.Errorf("gratuity: %+v", v)
-		}
+	// 2018-01-05 to 2026-12-31 is 8 years 11 months: the part year over six months counts
+	if v.CompletedYears != 9 || !v.GratuityEligible || v.GratuityPaise != ratio(3_000_000, 15*9, 26) {
+		t.Errorf("gratuity: %+v", v)
 	}
 	if v.NoticeShortfallDays != 15 || v.NoticeRecoveryPaise != 3_000_000 { // half a month of gross
 		t.Errorf("notice: %+v", v)

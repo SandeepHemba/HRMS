@@ -1,11 +1,18 @@
 import type { Session, UserView } from '@/lib/api/types'
 
-// Access token lives in memory only. The refresh token is kept in sessionStorage so a
-// page reload keeps the user signed in but closing the tab ends the session.
+// Both tokens are kept in sessionStorage: a reload keeps the user signed in and closing the tab ends
+// the session. The access token is kept too so that a reload does not have to rotate the refresh token;
+// two quick reloads would otherwise replay a rotated one, which the server treats as theft.
+const ACCESS_KEY = 'hrms.access'
 const REFRESH_KEY = 'hrms.refresh'
 const USER_KEY = 'hrms.user'
 
-let accessToken: string | null = null
+let accessToken: string | null = sessionStorage.getItem(ACCESS_KEY)
+function keepAccess(token: string | null) {
+  accessToken = token
+  if (token) sessionStorage.setItem(ACCESS_KEY, token)
+  else sessionStorage.removeItem(ACCESS_KEY)
+}
 const listeners = new Set<() => void>()
 const emit = () => listeners.forEach((l) => l())
 
@@ -17,16 +24,16 @@ export const sessionStore = {
     try { return JSON.parse(sessionStorage.getItem(USER_KEY) ?? 'null') } catch { return null }
   },
   set(s: Pick<Session, 'access_token' | 'refresh_token' | 'user'>) {
-    accessToken = s.access_token
+    keepAccess(s.access_token)
     sessionStorage.setItem(REFRESH_KEY, s.refresh_token)
     sessionStorage.setItem(USER_KEY, JSON.stringify(s.user))
     emit()
   },
-  setAccess(token: string) { accessToken = token; emit() },
+  setAccess(token: string) { keepAccess(token); emit() },
   setUser(u: UserView) { sessionStorage.setItem(USER_KEY, JSON.stringify(u)); emit() },
-  setTokens(access: string, refresh: string) { accessToken = access; sessionStorage.setItem(REFRESH_KEY, refresh); emit() },
+  setTokens(access: string, refresh: string) { keepAccess(access); sessionStorage.setItem(REFRESH_KEY, refresh); emit() },
   clear() {
-    accessToken = null
+    keepAccess(null)
     sessionStorage.removeItem(REFRESH_KEY)
     sessionStorage.removeItem(USER_KEY)
     emit()

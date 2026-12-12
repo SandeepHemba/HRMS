@@ -38,6 +38,7 @@ type fakeTx struct {
 	fnfStatus map[uuid.UUID]string
 	fnfEmpID  map[uuid.UUID]uuid.UUID
 	reports   int
+	schedules map[uuid.UUID][]InstallmentView
 }
 
 func newFake() *fakeTx {
@@ -181,6 +182,9 @@ func (f *fakeTx) NoticeDays(context.Context, uuid.UUID) (int, error) {
 }
 func (f *fakeTx) EncashableLeave(context.Context, uuid.UUID, int) ([]LeaveBalance, error) {
 	return f.leave, nil
+}
+func (f *fakeTx) Schedule(_ context.Context, loan uuid.UUID) ([]InstallmentView, error) {
+	return f.schedules[loan], nil
 }
 func (f *fakeTx) RunningLoans(context.Context, uuid.UUID) ([]LoanBalance, error) {
 	return f.loanBal, nil

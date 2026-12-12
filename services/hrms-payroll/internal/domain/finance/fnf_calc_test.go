@@ -36,3 +36,22 @@ func TestGratuityFormulaAndRounding(t *testing.T) {
 		t.Fatalf("test wage must exceed the ceiling, got %d", g)
 	}
 }
+
+func TestGratuityYearsRoundsAPartYearOverSixMonths(t *testing.T) {
+	d := func(s string) time.Time { v, _ := time.Parse("2006-01-02", s); return v }
+	for _, c := range []struct {
+		doj, lwd string
+		want     int
+	}{
+		{"2019-04-01", "2026-12-11", 8}, // 7 years 8 months
+		{"2019-04-01", "2026-09-30", 7}, // exactly six months is not more than six
+		{"2019-04-01", "2026-10-01", 8},
+		{"2019-01-05", "2024-01-04", 4}, // eligibility still needs five completed years
+		{"2019-01-05", "2023-10-04", 4},
+		{"2019-01-05", "2024-07-05", 6},
+	} {
+		if got := gratuityYears(d(c.doj), d(c.lwd)); got != c.want {
+			t.Errorf("%s -> %s: %d, want %d", c.doj, c.lwd, got, c.want)
+		}
+	}
+}

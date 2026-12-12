@@ -3,7 +3,7 @@ import type { ColumnDef } from '@tanstack/react-table'
 import { Check, X } from 'lucide-react'
 import { useMemo, useState } from 'react'
 import { StatusBadge } from '@/components/ui/Badge'
-import { IconButton } from '@/components/ui/Button'
+import { Button, IconButton } from '@/components/ui/Button'
 import { ConfirmDialog } from '@/components/ui/ConfirmDialog'
 import { Select } from '@/components/ui/Select'
 import { Tabs } from '@/components/ui/Tabs'
@@ -12,6 +12,7 @@ import { DataTable } from '@/components/data/DataTable'
 import { PageHeader } from '@/components/layout/PageHeader'
 import { attendanceApi, leaveApi } from '@/lib/api/endpoints'
 import type { LeaveApplication, Regularization } from '@/lib/api/types'
+import { useAuth } from '@/lib/auth/AuthContext'
 import { fmtDate, fmtTime } from '@/lib/format'
 
 type Target = { kind: 'leave'; row: LeaveApplication; approve: boolean } | { kind: 'reg'; row: Regularization; approve: boolean }
@@ -22,6 +23,13 @@ export function ApprovalsPage() {
   const toast = useToast()
   const [status, setStatus] = useState('PENDING')
   const [target, setTarget] = useState<Target | null>(null)
+  const isAdmin = useAuth().user?.role === 'COMPANY_ADMIN'
+  const [cancelling, setCancelling] = useState<LeaveApplication | null>(null)
+  const cancelLeave = useMutation({
+    mutationFn: ({ id, reason }: { id: string; reason: string }) => leaveApi.cancel(id, reason),
+    onSuccess: () => { toast.success('Leave cancelled'); setCancelling(null); void qc.invalidateQueries({ queryKey: ['leave'] }) },
+    onError: toast.error,
+  })
   const leave = useQuery({ queryKey: ['leave', status, 'queue'], queryFn: () => leaveApi.list({ status: status || undefined }) })
   const regs = useQuery({ queryKey: ['regs', status, 'queue'], queryFn: () => attendanceApi.regs({ status: status || undefined }) })
   const decide = useMutation({
@@ -40,7 +48,9 @@ export function ApprovalsPage() {
     <>
       <IconButton label="Approve" onClick={() => setTarget({ kind, row: r, approve: true } as Target)}><Check className="size-4 text-success" /></IconButton>
       <IconButton label="Reject" onClick={() => setTarget({ kind, row: r, approve: false } as Target)}><X className="size-4 text-danger" /></IconButton>
-    </>) : null
+    </>) : isAdmin && kind === 'leave' && r.status === 'APPROVED' ? (
+    <Button size="sm" variant="outlined" onClick={() => setCancelling(r as LeaveApplication)}>Cancel leave</Button>
+  ) : null
   const filter = <Select label="Status" value={status} onChange={(e) => setStatus(e.target.value)} placeholder="All" wrapperClassName="w-full sm:w-40" options={['PENDING', 'APPROVED', 'REJECTED', 'CANCELLED'].map((v) => ({ value: v, label: v.toLowerCase() }))} />
   return (
     <>
@@ -52,6 +62,9 @@ export function ApprovalsPage() {
       <ConfirmDialog open={!!target} title={target?.approve ? 'Approve request?' : 'Reject request?'} confirmLabel={target?.approve ? 'Approve' : 'Reject'}
         reasonLabel={target?.approve ? 'Remarks (optional)' : 'Reason for rejection'} reasonMin={target?.approve ? 0 : 3}
         loading={decide.isPending} onCancel={() => setTarget(null)} onConfirm={(remarks) => decide.mutate({ t: target!, remarks })} />
+      <ConfirmDialog open={!!cancelling} title="Cancel this approved leave?" confirmLabel="Cancel leave" reasonLabel="Cancellation reason" reasonMin={3}
+        message={cancelling ? `${cancelling.employee_name}: ${cancelling.leave_type}, ${fmtDate(cancelling.from_date)} to ${fmtDate(cancelling.to_date)}. The days go back to the balance.` : ''}
+        loading={cancelLeave.isPending} onCancel={() => setCancelling(null)} onConfirm={(reason) => cancelLeave.mutate({ id: cancelling!.id, reason })} />
     </>
   )
 }

@@ -11,6 +11,7 @@ import (
 	"github.com/jackc/pgx/v5"
 
 	"github.com/SandeepHemba/HRMS/services/hrms-payroll/internal/domain/payroll"
+	"github.com/SandeepHemba/HRMS/shared/domain"
 )
 
 func (t *payrollTx) RetroForUpdate(ctx context.Context, id uuid.UUID) (payroll.RetroRecord, error) {
@@ -96,7 +97,8 @@ func (t *payrollTx) SaveRetroPricing(ctx context.Context, id uuid.UUID, p payrol
 const retroCols = `a.id, a.employee_id, e.emp_code, trim(e.first_name || ' ' || e.last_name), a.run_id, a.source_month, a.source_year, a.status,
 	a.payable_days_delta::float8, a.dates_count, a.original_net_paise, a.gross_paise, a.statutory_paise, a.tds_paise, a.net_paise, a.taxable_paise,
 	a.employer_cost_paise, a.pricing_json, a.priced_at, (a.status IN ('PENDING','VOID') AND (a.priced_at IS NULL OR a.priced_at < a.updated_at)),
-	a.last_verified_by, a.last_verified_at, COALESCE(a.disbursement,''), a.applied_run_id, a.payment_record_id, a.paid_at`
+	a.last_verified_by, a.last_verified_at, COALESCE(a.disbursement,''), a.applied_run_id, a.payment_record_id, a.paid_at,
+	COALESCE((SELECT r.status FROM payroll_runs r WHERE r.id = a.applied_run_id), ''), COALESCE(a.cancel_reason, '')`
 
 func (t *payrollTx) ListRetro(ctx context.Context, status string, id *uuid.UUID) ([]payroll.RetroView, error) {
 	rows, err := t.tx.Query(ctx, `SELECT `+retroCols+` FROM payroll_retro_adjustments a JOIN employees e ON e.id = a.employee_id
@@ -105,7 +107,7 @@ func (t *payrollTx) ListRetro(ctx context.Context, status string, id *uuid.UUID)
 	return collect(rows, err, func(r pgx.Row) (v payroll.RetroView, err error) {
 		var pj []byte
 		err = r.Scan(&v.ID, &v.EmployeeID, &v.EmpCode, &v.EmployeeName, &v.RunID, &v.SourceMonth, &v.SourceYear, &v.Status, &v.PayableDaysDelta, &v.DatesCount,
-			&v.OriginalNet, &v.Gross, &v.Statutory, &v.TDS, &v.Net, &v.Taxable, &v.EmployerCost, &pj, &v.PricedAt, &v.Stale, &v.LastVerifiedBy, &v.LastVerifiedAt, &v.Disbursement, &v.AppliedRunID, &v.PaymentRecordID, &v.PaidAt)
+			&v.OriginalNet, &v.Gross, &v.Statutory, &v.TDS, &v.Net, &v.Taxable, &v.EmployerCost, &pj, &v.PricedAt, &v.Stale, &v.LastVerifiedBy, &v.LastVerifiedAt, &v.Disbursement, &v.AppliedRunID, &v.PaymentRecordID, &v.PaidAt, &v.HeldRunStatus, &v.CancelReason)
 		v.Pricing = pj
 		return
 	})
@@ -152,9 +154,22 @@ func (t *payrollTx) SetRetroQueued(ctx context.Context, id, by uuid.UUID) (bool,
 	return tag.RowsAffected() == 1, err
 }
 
-func (t *payrollTx) SetRetroUnqueued(ctx context.Context, id uuid.UUID) (bool, error) {
-	tag, err := t.tx.Exec(ctx, `UPDATE payroll_retro_adjustments SET status='PENDING', disbursement=NULL, queued_by=NULL, queued_at=NULL, updated_at=now()
-		WHERE id=$1 AND company_id=$2 AND status='QUEUED_NEXT_RUN' AND applied_run_id IS NULL`, id, t.cid)
+func (t *payrollTx) SetRetroUnqueued(ctx context.Context, id uuid.UUID) (*uuid.UUID, bool, error) {
+	var holder *uuid.UUID
+	err := t.tx.QueryRow(ctx, `UPDATE payroll_retro_adjustments a SET status='PENDING', disbursement=NULL, queued_by=NULL, queued_at=NULL, applied_run_id=NULL, updated_at=now()
+		FROM (SELECT id, applied_run_id FROM payroll_retro_adjustments WHERE id=$1 AND company_id=$2 FOR UPDATE) old
+		WHERE a.id=old.id AND a.company_id=$2 AND a.status='QUEUED_NEXT_RUN'
+		  AND (a.applied_run_id IS NULL OR EXISTS (SELECT 1 FROM payroll_runs r WHERE r.id=a.applied_run_id AND r.company_id=$2 AND r.status='DRAFT'))
+		RETURNING old.applied_run_id`, id, t.cid).Scan(&holder)
+	if nr(err) == domain.ErrNoRows {
+		return nil, false, nil
+	}
+	return holder, err == nil, err
+}
+
+func (t *payrollTx) SetRetroDismissed(ctx context.Context, id uuid.UUID, reason string) (bool, error) {
+	tag, err := t.tx.Exec(ctx, `UPDATE payroll_retro_adjustments SET status='CANCELLED', cancel_reason=$3, updated_at=now()
+		WHERE id=$1 AND company_id=$2 AND status='PENDING'`, id, t.cid, reason)
 	return tag.RowsAffected() == 1, err
 }
 
@@ -186,13 +201,13 @@ func (t *payrollTx) RecordRunPayments(ctx context.Context, run, by uuid.UUID, mo
 
 func (t *payrollTx) SettleRetroForRun(ctx context.Context, run, by uuid.UUID) ([]payroll.RetroSettled, error) {
 	scan := func(r pgx.Row) (x payroll.RetroSettled, err error) {
-		err = r.Scan(&x.ID, &x.Emp, &x.SourceMonth, &x.SourceYear, &x.Gross, &x.Net)
+		err = r.Scan(&x.ID, &x.Emp, &x.SourceMonth, &x.SourceYear, &x.Gross, &x.Net, &x.SourceRun)
 		return
 	}
 	rows, err := t.tx.Query(ctx, `UPDATE payroll_retro_adjustments a SET status='PAID', paid_at=now(), paid_by=$3, payment_record_id=p.id, updated_at=now()
 		FROM payroll_payment_records p
 		WHERE a.company_id=$1 AND a.applied_run_id=$2 AND a.status='QUEUED_NEXT_RUN' AND p.company_id=a.company_id AND p.run_id=$2 AND p.employee_id=a.employee_id AND p.kind='REGULAR_RUN' AND p.status='PAID'
-		RETURNING a.id, a.employee_id, a.source_month, a.source_year, COALESCE(a.gross_paise,0), COALESCE(a.net_paise,0)`, t.cid, run, by)
+		RETURNING a.id, a.employee_id, a.source_month, a.source_year, COALESCE(a.gross_paise,0), COALESCE(a.net_paise,0), a.run_id`, t.cid, run, by)
 	out, err := collect(rows, err, scan)
 	if err != nil {
 		return nil, err
@@ -200,7 +215,7 @@ func (t *payrollTx) SettleRetroForRun(ctx context.Context, run, by uuid.UUID) ([
 	// a payslip with no net pay has no payment record, but the adjustment it carried was still settled by that run
 	rows, err = t.tx.Query(ctx, `UPDATE payroll_retro_adjustments SET status='PAID', paid_at=now(), paid_by=$3, updated_at=now()
 		WHERE company_id=$1 AND applied_run_id=$2 AND status='QUEUED_NEXT_RUN'
-		RETURNING id, employee_id, source_month, source_year, COALESCE(gross_paise,0), COALESCE(net_paise,0)`, t.cid, run, by)
+		RETURNING id, employee_id, source_month, source_year, COALESCE(gross_paise,0), COALESCE(net_paise,0), run_id`, t.cid, run, by)
 	rest, err := collect(rows, err, scan)
 	return append(out, rest...), err
 }

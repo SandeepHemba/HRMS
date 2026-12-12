@@ -6,13 +6,15 @@ import { useToast } from '@/components/ui/Toast'
 import { downloadRetroReceipt, type PaymentView, type RetroBreakdown, type RetroDay } from '@/lib/api/payroll'
 import { fmtDate } from '@/lib/format'
 import { fmtPaise } from '@/lib/money'
+import type { AttendanceSource } from '@/lib/api/types'
+import { SourceBadge } from '../shared/AttendanceEntry'
 
 export const KIND_LABEL: Record<string, string> = { REGULAR_RUN: 'Regular payroll run', OFF_CYCLE_RETRO: 'Off-cycle missed salary' }
 const label = (s: string) => s.replace(/_/g, ' ').toLowerCase().replace(/^./, (c) => c.toUpperCase())
 /** Badge for a payment / adjustment status (PAID, QUEUED_NEXT_RUN, PENDING, VOID, …); local so the global status colours stay untouched. */
 export function PayBadge({ status }: { status: string }) {
   const tone: Tone = ({ PAID: 'success', COMPLETED: 'success', SUCCESS: 'success', QUEUED_NEXT_RUN: 'info', PENDING: 'warning', FAILED: 'danger' } as Record<string, Tone>)[status] ?? 'neutral'
-  return <Badge tone={tone} dot>{label(status)}</Badge>
+  return <Badge tone={tone} dot>{status === 'CANCELLED' ? 'Dismissed' : label(status)}</Badge>
 }
 const TH = 'px-3 py-2 font-medium whitespace-nowrap'
 
@@ -47,15 +49,16 @@ export function RetroDaysTable({ days }: { days: RetroDay[] }) {
   if (days.length === 0) return <p className="text-small text-ink-muted">No dates recorded.</p>
   return (
     <div className="overflow-x-auto rounded border border-line-soft">
-      <table className="w-full min-w-[620px] text-left text-small">
+      <table className="w-full min-w-[740px] text-left text-small">
         <thead className="border-b border-line-soft bg-black/[0.02] text-caption text-ink-muted">
-          <tr><th className={TH}>Date</th><th className={TH}>Change</th><th className={TH}>Verified by</th><th className={TH}>Note</th><th className={TH}>Client ref</th></tr>
+          <tr><th className={TH}>Date</th><th className={TH}>Change</th><th className={TH}>Source</th><th className={TH}>Verified by</th><th className={TH}>Note</th><th className={TH}>Client ref</th></tr>
         </thead>
         <tbody>
           {days.map((d) => (
             <tr key={d.business_date} className="border-b border-line-soft last:border-0 align-top">
               <td className="px-3 py-2 whitespace-nowrap">{fmtDate(d.business_date)}</td>
               <td className="px-3 py-2 whitespace-nowrap">{label(d.old_status)} <span role="img" aria-label="changed to">→</span> <strong>{label(d.new_status)}</strong></td>
+              <td className="px-3 py-2"><SourceBadge row={{ source: d.source as AttendanceSource }} /></td>
               <td className="px-3 py-2">{d.verified_by_name || '—'}{d.verified_at && <div className="text-caption text-ink-muted">{fmtDate(d.verified_at)}</div>}</td>
               <td className="px-3 py-2">{d.verification_note || '—'}</td>
               <td className="px-3 py-2 break-all">{d.client_reference || '—'}</td>
@@ -78,7 +81,9 @@ function RetroCard({ r, own }: { r: RetroBreakdown; own: boolean }) {
       <div className="mb-3 flex flex-wrap items-center justify-between gap-2">
         <div className="min-w-0">
           <h4 className="font-medium">Missed attendance recovery · {r.source_period}</h4>
-          <p className="text-caption text-ink-muted">{included ? 'Paid with this payslip as “Missed Attendance Pay”.' : `Recovered after the ${r.source_period} payslip, paid separately.`}</p>
+          <p className="text-caption text-ink-muted">{included ? 'Paid with this payslip as “Missed Attendance Pay”.'
+            : r.settlement === 'REGULAR_RUN' ? `Recovered after the ${r.source_period} payslip and paid with the ${r.applied_period} payroll run${r.payment?.paid_on ? ` on ${fmtDate(r.payment.paid_on)}` : ''}.`
+              : `Recovered after the ${r.source_period} payslip, paid separately.`}</p>
         </div>
         <span className="flex flex-wrap items-center gap-2">
           {r.settlement && <Badge tone={r.settlement === 'OFF_CYCLE_RETRO' ? 'info' : 'success'}>{KIND_LABEL[r.settlement]}</Badge>}

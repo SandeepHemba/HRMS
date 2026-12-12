@@ -266,6 +266,22 @@ func TestRecoveriesNeverNegativeNet(t *testing.T) {
 	}
 }
 
+func TestAdvanceIsDeductedApartFromLoans(t *testing.T) {
+	in := baseInput()
+	in.Loan, in.Advance = Rupees(3000), Rupees(2000)
+	r, err := Compute(in)
+	if err != nil {
+		t.Fatal(err)
+	}
+	got := map[string]Paise{}
+	for _, l := range r.Lines {
+		got[l.Code] = l.Amount
+	}
+	eq(t, "loan", got["LOAN_DED"], Rupees(3000))
+	eq(t, "advance", got["ADVANCE_DED"], Rupees(2000))
+	eq(t, "net identity", r.Net, r.Gross-r.Deductions)
+}
+
 func TestFormulaOverflowRejected(t *testing.T) {
 	f, err := ParseFormula("99999999999999999999 * BASIC")
 	if err != nil {

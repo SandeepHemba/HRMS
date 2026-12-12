@@ -32,7 +32,7 @@ type PaymentView struct {
 // Roles of an adjustment on a payslip.
 const (
 	RetroIncludedHere = "INCLUDED_IN_THIS_PAYSLIP" // paid with this payslip as a "Missed Attendance Pay" line
-	RetroSourceOfThis = "SOURCE_OF_THIS_PAYSLIP"   // recovers days of this payslip's month and was paid off-cycle
+	RetroSourceOfThis = "SOURCE_OF_THIS_PAYSLIP"   // recovers days of this payslip's month, paid off-cycle or with a later run
 )
 
 // RetroBreakdown is the provenance of missed-attendance pay: which month it recovers, what it was
@@ -53,6 +53,7 @@ type RetroBreakdown struct {
 	Net              *int64         `json:"net_paise"`
 	Taxable          *int64         `json:"taxable_paise"`
 	AppliedRunID     *uuid.UUID     `json:"applied_run_id,omitempty"`
+	AppliedPeriod    string         `json:"applied_period,omitempty"` // month of the run that carried it, "Dec 2026"
 	Payment          *PaymentView   `json:"payment,omitempty"`
 	PaidAt           *time.Time     `json:"paid_at,omitempty"`
 	Days             []RetroDayView `json:"days"`
@@ -79,7 +80,7 @@ type PaymentTx interface {
 	// PayslipPayments lists the ledger entries tied to a payslip: its own REGULAR_RUN record and the
 	// OFF_CYCLE_RETRO payouts of adjustments that recover its month.
 	PayslipPayments(ctx context.Context, itemID uuid.UUID) ([]PaymentView, error)
-	// PayslipRetro lists the adjustments included in a payslip or paid off-cycle for its month, with their dates.
+	// PayslipRetro lists the adjustments included in a payslip, or settled later for its month, with their dates.
 	PayslipRetro(ctx context.Context, itemID uuid.UUID) ([]RetroBreakdown, error)
 	// EmployeePayments lists an employee's ledger entries, newest first.
 	EmployeePayments(ctx context.Context, emp uuid.UUID) ([]PaymentView, error)

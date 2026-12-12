@@ -1,6 +1,9 @@
 package finance
 
-import "testing"
+import (
+	"testing"
+	"time"
+)
 
 func sums(s []Installment) (p, i, e int64) {
 	for _, x := range s {
@@ -40,5 +43,40 @@ func TestBuildScheduleReducing(t *testing.T) {
 	}
 	if one := buildSchedule(5000, 900, 1, "REDUCING"); len(one) != 1 || one[0].Principal != 5000 {
 		t.Fatalf("single instalment: %+v", one)
+	}
+}
+
+func TestPayoffChargesOnlyInterestAccrued(t *testing.T) {
+	on := func(s string) time.Time { v, _ := time.Parse("2006-01-02", s); return v }
+	row := func(no, month int, paid int64, status string) InstallmentView {
+		return InstallmentView{No: no, Month: month, Year: 2026, Principal: 100_000, Interest: 3_100, EMI: 103_100, Paid: paid, Status: status}
+	}
+	rows := []InstallmentView{row(1, 11, 0, "PENDING"), row(2, 12, 0, "PENDING"), {No: 3, Month: 1, Year: 2027, Principal: 100_000, Interest: 3_100, EMI: 103_100, Status: "PENDING"}}
+
+	// before the first interest period: principal only
+	if got, _ := payoffOn(rows, on("2026-10-20")); got != 300_000 {
+		t.Errorf("nothing accrued: %d", got)
+	}
+	// November in full, ten of December's 31 days, nothing for January
+	got, take := payoffOn(rows, on("2026-12-10"))
+	if got != 300_000+3_100+1_000 || take[1] != 103_100 || take[2] != 101_000 || take[3] != 100_000 {
+		t.Errorf("accrued: %d %v", got, take)
+	}
+	// after the schedule ends everything is due
+	if got, _ := payoffOn(rows, on("2027-03-01")); got != 309_300 {
+		t.Errorf("all due: %d", got)
+	}
+	// money paid ahead counts against the payoff
+	rows[2].Paid = 103_100
+	if got, _ := payoffOn(rows, on("2026-10-20")); got != 196_900 {
+		t.Errorf("paid ahead: %d", got)
+	}
+	// a skipped month's interest is still owed, once
+	skipped := []InstallmentView{row(1, 11, 0, "SKIPPED"), row(2, 12, 0, "PENDING"), {No: 3, Month: 1, Year: 2027, Principal: 100_000, Interest: 3_100, EMI: 103_100, Status: "PENDING"}}
+	if got, _ := payoffOn(skipped, on("2026-12-31")); got != 200_000+6_200 {
+		t.Errorf("skipped: %d", got)
+	}
+	if got, _ := payoffOn(skipped, on("2027-03-01")); got != 206_200 {
+		t.Errorf("skipped, all due: %d", got)
 	}
 }

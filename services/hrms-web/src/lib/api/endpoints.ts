@@ -13,6 +13,7 @@ export const authApi = {
     http.post<{ message: string }>('/auth/reset-password', i, { auth: false }),
   totpSetup: () => http.post<T.TotpSetup>('/auth/totp/setup'),
   totpEnable: (code: string) => http.post<{ access_token: string; totp_enabled: boolean }>('/auth/totp/enable', { code }),
+  totpDisable: (password: string, code: string) => http.post<void>('/auth/totp/disable', { password, code }),
 }
 
 export const onboardingApi = {
@@ -74,6 +75,9 @@ export const attendanceApi = {
 
 export const leaveApi = {
   types: () => http.get<T.Items<T.LeaveType>>('/leave/types'),
+  createType: (b: T.LeaveTypeInput) => http.post<T.LeaveType>('/leave/types', b),
+  updateType: (id: string, b: T.LeaveTypeInput) => http.put<T.LeaveType>(`/leave/types/${id}`, b),
+  adjust: (b: { employee_id: string; leave_type_id: string; year: number; days: number; reason: string }) => http.post<unknown>('/leave/balances/adjust', b),
   holidays: (year?: number) => http.get<T.Items<T.Holiday>>('/leave/holidays', { year }),
   addHoliday: (b: { date: string; name: string; kind?: string; location_id?: string | null }) => http.post<T.Holiday>('/leave/holidays', b),
   deleteHoliday: (id: string) => http.del<void>(`/leave/holidays/${id}`),

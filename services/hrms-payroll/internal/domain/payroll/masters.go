@@ -244,6 +244,9 @@ func (s *Service) DeleteHead(ctx context.Context, a domain.Actor, id uuid.UUID) 
 		if prev.IsSystem {
 			return domerr.Conflict("system heads cannot be deleted; deactivate them instead")
 		}
+		if err := assertNoOpenRun(ctx, tx); err != nil {
+			return err
+		}
 		used, err := tx.HeadUsage(ctx, id)
 		if err != nil {
 			return err

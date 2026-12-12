@@ -30,11 +30,18 @@ func (f *disburseFake) SetRetroQueued(_ context.Context, _, by uuid.UUID) (bool,
 	f.rec.Status, f.queuedBy = RetroQueued, by
 	return true, nil
 }
-func (f *disburseFake) SetRetroUnqueued(_ context.Context, id uuid.UUID) (bool, error) {
+func (f *disburseFake) SetRetroUnqueued(_ context.Context, id uuid.UUID) (*uuid.UUID, bool, error) {
 	if f.rec.Status != RetroQueued || f.reserved[id] != uuid.Nil {
-		return false, nil
+		return nil, false, nil
 	}
 	f.rec.Status = RetroPending
+	return nil, true, nil
+}
+func (f *disburseFake) SetRetroDismissed(context.Context, uuid.UUID, string) (bool, error) {
+	if f.rec.Status != RetroPending {
+		return false, nil
+	}
+	f.rec.Status = RetroCancel
 	return true, nil
 }
 func (f *disburseFake) PayRetroOffCycle(_ context.Context, p RetroPayout) (uuid.UUID, error) {
@@ -127,6 +134,23 @@ func TestUnqueueOnlyBeforeARunConsumesIt(t *testing.T) {
 	f.rec.Status = RetroPending
 	if _, err := f.svc().UnqueueRetro(context.Background(), actor, f.rec.ID); kindOf(err) != domerr.KindConflict {
 		t.Errorf("not queued: %v", err)
+	}
+}
+
+func TestDismissOnlyAnUnpriceablePendingAdjustment(t *testing.T) {
+	f := newDisburse()
+	if _, err := f.svc().DismissRetro(context.Background(), actor, f.rec.ID, "not ours"); kindOf(err) != domerr.KindConflict {
+		t.Errorf("a priceable adjustment must not be dismissed: %v", err)
+	}
+	f.src.Item = nil // no payslip to price from
+	if _, err := f.svc().DismissRetro(context.Background(), actor, f.rec.ID, " x "); kindOf(err) != domerr.KindValidation {
+		t.Errorf("reason required: %v", err)
+	}
+	if _, err := f.svc().DismissRetro(context.Background(), actor, f.rec.ID, "joined after that run"); err != nil || f.rec.Status != RetroCancel {
+		t.Fatalf("dismiss: %v %s", err, f.rec.Status)
+	}
+	if _, err := f.svc().DismissRetro(context.Background(), actor, f.rec.ID, "again"); kindOf(err) != domerr.KindConflict {
+		t.Errorf("already dismissed: %v", err)
 	}
 }
 

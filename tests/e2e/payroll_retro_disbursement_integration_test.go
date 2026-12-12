@@ -186,7 +186,22 @@ func TestRetroDisbursement(t *testing.T) {
 			p.must("POST", base+"/runs", p.admin, map[string]any{"month": 12, "year": 2026}, 201)
 		}
 	}
-	p.must("POST", base+"/retro-adjustments/"+rAdj+"/unqueue", p.admin, nil, 409) // a run holds it
+	// heads cannot be removed under an open run
+	for _, h := range items(t, p.must("GET", base+"/heads", p.admin, nil, 200), "items") {
+		if str(h, "code") == "BONUS" {
+			p.must("DELETE", base+"/heads/"+str(h, "id"), p.admin, nil, 409)
+		}
+	}
+	// a DRAFT run gives the adjustment back and is recalculated without it
+	p.must("POST", base+"/retro-adjustments/"+rAdj+"/unqueue", p.admin, nil, 200)
+	if lines, _, _, _, _ := missedLines(decID); lines != 0 {
+		t.Fatalf("the draft must be recalculated without the unqueued adjustment: %d line(s)", lines)
+	}
+	p.must("POST", base+"/retro-adjustments/queue", p.admin, map[string]any{"ids": []string{rAdj}}, 200)
+	p.must("POST", base+"/runs", p.admin, map[string]any{"month": 12, "year": 2026}, 201)
+	if lines, amount, _, _, _ := missedLines(decID); lines != 1 || amount != 166600 {
+		t.Fatalf("queued again, the draft carries it again: %d %d", lines, amount)
+	}
 	// an edit made while it is queued is a new adjustment; the queued price does not move
 	manual(ravi, "2026-11-11")
 	adjs := items(t, p.must("GET", base+"/retro-adjustments", p.admin, nil, 200), "items")
@@ -213,6 +228,7 @@ func TestRetroDisbursement(t *testing.T) {
 	if lines, amount, _, _, _ := missedLines(decID); lines != 1 || amount != 166600 {
 		t.Fatalf("processing recalculates once more without double-applying: %d %d", lines, amount)
 	}
+	p.must("POST", base+"/retro-adjustments/"+rAdj+"/unqueue", p.admin, nil, 409) // a processed run holds it
 	if len(p.outbox("hrms.retropay.applied")) != 1 || p.auditCount("PAYROLL_RETRO_APPLIED") != 1 {
 		t.Fatal("applying to a run writes an event and an audit row")
 	}

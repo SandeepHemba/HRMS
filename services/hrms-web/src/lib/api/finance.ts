@@ -17,7 +17,7 @@ export interface Installment {
 export interface Loan {
   id: string; employee_id: string; emp_code: string; employee_name: string; head_id: string; head_code: string; head_name: string; category: string
   requested_paise: number; principal_paise: number; interest_rate_bps: number; interest_method: string; tenure_months: number; emi_amount_paise: number
-  total_payable_paise: number; outstanding_paise: number; disbursement_date: string | null; start_deduction_month: number | null; start_deduction_year: number | null
+  total_payable_paise: number; outstanding_paise: number; payoff_paise?: number; disbursement_date: string | null; start_deduction_month: number | null; start_deduction_year: number | null
   reason: string | null; status: LoanStatus; supervisor_notes: string | null; admin_notes: string | null; created_at: string; schedule?: Installment[]
 }
 

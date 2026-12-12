@@ -190,7 +190,8 @@ func wrapID(err error, id uuid.UUID) error {
 	return err
 }
 
-// UnqueueRetro takes an adjustment back out of the queue while no payroll run has consumed it.
+// UnqueueRetro takes an adjustment back out of the queue. A DRAFT run that had already picked it up is
+// recalculated without it in the same transaction; a processed, locked or paid run keeps it.
 func (s *Service) UnqueueRetro(ctx context.Context, a domain.Actor, id uuid.UUID) (out RetroView, err error) {
 	err = s.do(ctx, a, "retro adjustment", func(ctx context.Context, tx Tx, cid uuid.UUID) error {
 		rec, err := tx.RetroForUpdate(ctx, id)
@@ -200,14 +201,68 @@ func (s *Service) UnqueueRetro(ctx context.Context, a domain.Actor, id uuid.UUID
 		if rec.Status != RetroQueued {
 			return domerr.Conflict("only a queued adjustment can be taken out of the queue (this one: " + rec.Status + ")")
 		}
-		ok, err := tx.SetRetroUnqueued(ctx, id)
+		holder, ok, err := tx.SetRetroUnqueued(ctx, id)
 		if err != nil {
 			return err
 		}
 		if !ok {
-			return domerr.Conflict("a payroll run has already included this adjustment")
+			return domerr.Conflict("a processed payroll run has already included this adjustment")
+		}
+		if holder != nil {
+			if _, err := tx.RunForUpdate(ctx, *holder); err != nil {
+				return err
+			}
+			_, month, year, err := tx.RunPeriod(ctx, *holder)
+			if err != nil {
+				return err
+			}
+			if _, err := s.buildDraft(ctx, tx, cid, *holder, month, year, true); err != nil {
+				return err
+			}
 		}
 		if err := audit(ctx, tx, cid, "PAYROLL_RETRO_UNQUEUED", "payroll_retro_adjustments", id.String(), map[string]any{"status": RetroQueued}, map[string]any{"status": RetroPending}, ""); err != nil {
+			return err
+		}
+		v, err := tx.ListRetro(ctx, "", &id)
+		if err != nil || len(v) == 0 {
+			return domain.ErrNoRows
+		}
+		out = v[0]
+		return nil
+	})
+	return
+}
+
+// DismissRetro cancels a PENDING adjustment that cannot be priced (for example the employee had no
+// payslip in the source run), so it stops asking for attention. One that can be priced is refused.
+func (s *Service) DismissRetro(ctx context.Context, a domain.Actor, id uuid.UUID, reason string) (out RetroView, err error) {
+	reason = strings.TrimSpace(reason)
+	if n := len([]rune(reason)); n < 3 || n > 500 {
+		return out, domerr.Validation(map[string]string{"reason": "give a reason of 3 to 500 characters"})
+	}
+	err = s.do(ctx, a, "retro adjustment", func(ctx context.Context, tx Tx, cid uuid.UUID) error {
+		rec, err := tx.RetroForUpdate(ctx, id)
+		if err != nil {
+			return err
+		}
+		if rec.Status != RetroPending {
+			return domerr.Conflict("only a pending adjustment can be dismissed (this one: " + rec.Status + ")")
+		}
+		p, err := s.retroPricing(ctx, tx, rec)
+		if err != nil {
+			return err
+		}
+		if p.Net != nil {
+			return domerr.Conflict("this adjustment can be priced; queue it or pay it instead of dismissing it")
+		}
+		ok, err := tx.SetRetroDismissed(ctx, id, reason)
+		if err != nil {
+			return err
+		}
+		if !ok {
+			return domerr.Conflict("the adjustment is no longer pending")
+		}
+		if err := audit(ctx, tx, cid, "PAYROLL_RETRO_DISMISSED", "payroll_retro_adjustments", id.String(), map[string]any{"status": RetroPending}, map[string]any{"status": RetroCancel}, reason); err != nil {
 			return err
 		}
 		v, err := tx.ListRetro(ctx, "", &id)
@@ -294,6 +349,10 @@ func (s *Service) recordRunPaid(ctx context.Context, tx Tx, cid uuid.UUID, a dom
 	for _, r := range settled {
 		// the stored payslip now shows what was paid, how and when
 		if err := s.refreshPayslipPDF(ctx, tx, cid, run.ID, r.Emp); err != nil {
+			return err
+		}
+		// and the payslip of the recovered month says which run settled it
+		if err := s.refreshPayslipPDF(ctx, tx, cid, r.SourceRun, r.Emp); err != nil {
 			return err
 		}
 		rid := run.ID

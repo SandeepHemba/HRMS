@@ -1,7 +1,7 @@
 import { useMutation } from '@tanstack/react-query'
 import { QRCodeSVG } from 'qrcode.react'
 import { useState } from 'react'
-import { useNavigate } from 'react-router-dom'
+import { useLocation, useNavigate } from 'react-router-dom'
 import { Button } from '@/components/ui/Button'
 import { Input } from '@/components/ui/Input'
 import { useToast } from '@/components/ui/Toast'
@@ -15,6 +15,8 @@ export function TotpSetupPage() {
   const { user, refreshUser } = useAuth()
   const nav = useNavigate()
   const toast = useToast()
+  // set when the page was opened from the profile: return there rather than to the role home
+  const back = (useLocation().state as { back?: string } | null)?.back
   const [code, setCode] = useState('')
   const setup = useMutation({ mutationFn: authApi.totpSetup, onError: toast.error })
   const enable = useMutation({
@@ -23,7 +25,7 @@ export function TotpSetupPage() {
       sessionStore.setAccess(r.access_token)
       await refreshUser()
       toast.success('Two-factor authentication enabled')
-      nav(user ? ROLE_HOME[user.role] : '/', { replace: true })
+      nav(back ?? (user ? ROLE_HOME[user.role] : '/'), { replace: true })
     },
     onError: toast.error,
   })
@@ -39,6 +41,7 @@ export function TotpSetupPage() {
           <Button fullWidth loading={enable.isPending} disabled={code.trim().length !== 6} onClick={() => enable.mutate()}>Enable</Button>
         </div>
       )}
+      {back && <Button className="mt-3" fullWidth variant="text" onClick={() => nav(back)}>Cancel</Button>}
     </AuthLayout>
   )
 }

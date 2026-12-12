@@ -225,8 +225,8 @@ func (s *Service) compute(ctx context.Context, tx Tx, month, year int, reserve *
 		insBy[p.Emp] = p.Amount
 	}
 
-	// Loan instalments and program-advance recoveries feed LOAN_DED: due or overdue instalments of
-	// running loans first, then recoveries, oldest first. Whole rows are reserved FIFO up to what the
+	// Loan instalments feed LOAN_DED; salary-advance instalments and program-advance recoveries feed
+	// ADVANCE_DED. Due or overdue instalments come first, then recoveries, oldest first. Whole rows are reserved FIFO up to what the
 	// engine actually deducts.
 	loanBy := map[uuid.UUID][]Instalment{}
 	loanRows, err := tx.DueInstalments(ctx, reserve, year, month)
@@ -352,7 +352,11 @@ func (s *Service) compute(ctx context.Context, tx Tx, month, year int, reserve *
 			in.Uniform += r.Amount
 		}
 		for _, r := range loanBy[e.ID] {
-			in.Loan += r.Balance
+			if r.Advance {
+				in.Advance += r.Balance
+			} else {
+				in.Loan += r.Balance
+			}
 		}
 		for _, r := range retroBy[e.ID] {
 			in.Retro = append(in.Retro, engine.RetroPay{Label: time.Month(r.SourceMonth).String()[:3] + " " + strconv.Itoa(r.SourceYear), Gross: r.Gross, Statutory: r.Statutory})
@@ -407,15 +411,22 @@ func (s *Service) compute(ctx context.Context, tx Tx, month, year int, reserve *
 					return nil, err
 				}
 			}
-			left = 0
+			var loanLeft, advanceLeft int64
 			for _, l := range res.Lines {
-				if l.Code == "LOAN_DED" {
-					left = l.Amount
+				switch l.Code {
+				case "LOAN_DED":
+					loanLeft = l.Amount
+				case "ADVANCE_DED":
+					advanceLeft = l.Amount
 				}
 			}
 			for _, r := range loanBy[e.ID] {
-				take := min(r.Balance, left)
-				left -= take
+				pool := &loanLeft
+				if r.Advance {
+					pool = &advanceLeft
+				}
+				take := min(r.Balance, *pool)
+				*pool -= take
 				if err := tx.ReserveInstalment(ctx, r.Kind, r.ID, take, *reserve); err != nil {
 					return nil, err
 				}

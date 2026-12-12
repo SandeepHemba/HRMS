@@ -69,6 +69,17 @@ type FnfTx interface {
 // ratio is round-half-up of a*num/den in integer arithmetic.
 func ratio(a, num, den int64) int64 { return (a*num + den/2) / den }
 
+// gratuityYears is the service gratuity is paid for. Once the five-year minimum is completed, a
+// last part year of more than six months counts as a full year (Payment of Gratuity Act, 1972,
+// section 4(2)). The last working day counts as a day of service.
+func gratuityYears(doj, lwd time.Time) int {
+	y := completedYears(doj, lwd)
+	if y >= gratuityMinYears && !lwd.Before(doj.AddDate(y, 6, 0)) {
+		y++
+	}
+	return y
+}
+
 // completedYears counts whole years of service between joining and the last working day.
 func completedYears(doj, lwd time.Time) int {
 	y := lwd.Year() - doj.Year()
@@ -94,6 +105,7 @@ type fnfCalc struct {
 	lwd      time.Time
 	userID   uuid.UUID
 	reserved bool
+	loanTake map[uuid.UUID]map[int]int64
 }
 
 // calc derives every settlement figure from the masters and the employee's open balances.
@@ -158,8 +170,8 @@ func (s *Service) calc(ctx context.Context, tx Tx, in FnfInput) (c fnfCalc, err 
 	}
 	v.NoticeRecoveryPaise = ratio(v.MonthlyGrossPaise, int64(v.NoticeShortfallDays), 30)
 
-	// gratuity: (Basic + DA) x 15/26 x completed years once the minimum service is met
-	v.CompletedYears = completedYears(emp.DOJ, lwd)
+	// gratuity: (Basic + DA) x 15/26 x years of service once the minimum service is met
+	v.CompletedYears = gratuityYears(emp.DOJ, lwd)
 	if v.GratuityEligible = v.CompletedYears >= gratuityMinYears; v.GratuityEligible {
 		v.GratuityPaise = ratio(v.MonthlyBasicDAPaise, int64(gratuityDaysPerYear*v.CompletedYears), gratuityDivisor)
 		if v.GratuityPaise > gratuityCapPaise {
@@ -196,6 +208,19 @@ func (s *Service) calc(ctx context.Context, tx Tx, in FnfInput) (c fnfCalc, err 
 	}
 	for _, l := range loans {
 		c.reserved = c.reserved || l.Held
+		sched, err := tx.Schedule(ctx, l.ID)
+		if err != nil {
+			return c, err
+		}
+		if len(sched) > 0 {
+			payoff, take := payoffOn(sched, lwd)
+			l.WaivedPaise = max(l.OutstandPaise-payoff, 0)
+			l.OutstandPaise = payoff
+			if c.loanTake == nil {
+				c.loanTake = map[uuid.UUID]map[int]int64{}
+			}
+			c.loanTake[l.ID] = take
+		}
 		v.LoanRecoveryPaise += l.OutstandPaise
 		c.bd.Loans = append(c.bd.Loans, l.FnfLoanLine)
 	}
@@ -382,6 +407,11 @@ func (s *Service) SettleFnf(ctx context.Context, a domain.Actor, id uuid.UUID) (
 		}
 
 		// 1. close what was recovered
+		for _, l := range c.bd.Loans {
+			if err := closeLoan(ctx, tx, l.ID, c.loanTake[l.ID]); err != nil {
+				return err
+			}
+		}
 		if err := tx.CloseRecoveries(ctx, emp); err != nil {
 			return err
 		}
