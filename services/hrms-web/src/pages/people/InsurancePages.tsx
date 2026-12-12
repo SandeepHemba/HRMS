@@ -1,3 +1,4 @@
+import { DatePicker } from '@/components/ui/DatePicker'
 import { useMutation, useQuery, useQueryClient } from '@tanstack/react-query'
 import type { ColumnDef } from '@tanstack/react-table'
 import { Pencil, ShieldCheck, Trash2 } from 'lucide-react'
@@ -59,8 +60,8 @@ function PoliciesTab() {
         <RupeeInput label="Sum insured (₹)" value={f.sum} onChange={(v) => setF({ ...f, sum: v })} />
         <RupeeInput label="Employee premium / month (₹)" value={f.ee} onChange={(v) => setF({ ...f, ee: v })} hint="Deducted from salary" />
         <RupeeInput label="Employer premium / month (₹)" value={f.er} onChange={(v) => setF({ ...f, er: v })} />
-        <Input label="Valid from" type="date" value={f.valid_from} onChange={(e) => setF({ ...f, valid_from: e.target.value })} />
-        <Input label="Valid to" type="date" value={f.valid_to} onChange={(e) => setF({ ...f, valid_to: e.target.value })} />
+        <DatePicker label="Valid from" value={f.valid_from} onChange={(e) => setF({ ...f, valid_from: e.target.value })} />
+        <DatePicker label="Valid to" value={f.valid_to} onChange={(e) => setF({ ...f, valid_to: e.target.value })} />
         <label className="flex items-center gap-2 text-small sm:col-span-2"><input type="checkbox" checked={f.is_active} onChange={(e) => setF({ ...f, is_active: e.target.checked })} /> Open for enrollment and premium deduction</label>
       </div>
     </Modal>
@@ -153,7 +154,7 @@ export function MyInsurancePage() {
             {f.deps.map((d, i) => (
               <div key={i} className="grid gap-3 rounded border border-line-soft p-3 sm:grid-cols-3">
                 <Input label="Name" value={d.name} onChange={(e) => setDep(i, { name: e.target.value })} /><Input label="Relation" value={d.relation} onChange={(e) => setDep(i, { relation: e.target.value })} />
-                <div className="flex items-start gap-2"><Input label="Date of birth" type="date" value={d.dob ?? ''} onChange={(e) => setDep(i, { dob: e.target.value })} /><IconButton label="Remove dependent" onClick={() => setF({ ...f, deps: f.deps.filter((_, j) => j !== i) })}><Trash2 className="size-4" /></IconButton></div>
+                <div className="flex items-start gap-2"><DatePicker label="Date of birth" value={d.dob ?? ''} onChange={(e) => setDep(i, { dob: e.target.value })} /><IconButton label="Remove dependent" onClick={() => setF({ ...f, deps: f.deps.filter((_, j) => j !== i) })}><Trash2 className="size-4" /></IconButton></div>
               </div>))}
           </div>
         </div>

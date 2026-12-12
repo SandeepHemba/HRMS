@@ -74,6 +74,12 @@ func (t *payrollTx) RetroSource(ctx context.Context, runID, employeeID uuid.UUID
 	return src, nil
 }
 
+func (t *payrollTx) RetroRecovered(ctx context.Context, runID, employeeID, except uuid.UUID) (yes bool, err error) {
+	err = t.tx.QueryRow(ctx, `SELECT EXISTS (SELECT 1 FROM payroll_retro_adjustments WHERE company_id=$1 AND run_id=$2 AND employee_id=$3 AND id<>$4
+		AND status IN ('QUEUED_NEXT_RUN','PAID') AND payable_days_delta>0)`, t.cid, runID, employeeID, except).Scan(&yes)
+	return
+}
+
 func (t *payrollTx) RetroEmployee(ctx context.Context, id uuid.UUID) (payroll.EmpRow, error) {
 	var e payroll.EmpRow
 	err := t.tx.QueryRow(ctx, `SELECT e.id, e.emp_code, trim(e.first_name || ' ' || e.last_name), COALESCE(e.gender::text,''), e.location_id, COALESCE(p.state_code::text,''),

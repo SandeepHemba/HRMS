@@ -271,4 +271,17 @@ func TestRetroDisbursement(t *testing.T) {
 	if err := p.env.Owner.QueryRow(ctx, `SELECT count(*) FROM payroll_retro_adjustments WHERE employee_id=$1 AND status='PENDING'`, ravi).Scan(&n); err != nil || n != 1 {
 		t.Fatalf("the later edit stays pending: %d %v", n, err)
 	}
+
+	// ---- a paid adjustment is never absorbed again in a later month -----------------------------
+	p.clk.set(time.Date(2027, 2, 3, 10, 0, 0, 0, time.FixedZone("IST", 5*3600+1800)))
+	next := p.must("POST", base+"/runs", p.admin, map[string]any{"month": 1, "year": 2027}, 201)
+	jan := str(next["run"].(map[string]any), "id")
+	for _, it := range items(t, p.must("GET", base+"/runs/"+jan+"?lines=true", p.admin, nil, 200), "items") {
+		if num(it, "arrears_net_paise") != 0 {
+			t.Fatalf("January must not pay December's arrear again: %v", it)
+		}
+	}
+	if err := p.env.Owner.QueryRow(ctx, `SELECT status FROM payroll_retro_adjustments WHERE id=$1`, rAdj).Scan(&st); err != nil || st != "PAID" {
+		t.Fatalf("the paid adjustment stays paid: %s %v", st, err)
+	}
 }

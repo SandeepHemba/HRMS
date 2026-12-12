@@ -6,6 +6,7 @@ import { ArrowDown, ArrowUp, ChevronLeft, ChevronRight, ChevronsUpDown, Download
 import { useEffect, useMemo, useState, type ReactNode } from 'react'
 import { cn } from '@/lib/cn'
 import { exportExcel, exportPdf } from '@/lib/export'
+import { fmtValue } from '@/lib/format'
 import { Button } from '@/components/ui/Button'
 import { Checkbox } from '@/components/ui/Checkbox'
 import { DropdownMenu } from '@/components/ui/DropdownMenu'
@@ -76,6 +77,9 @@ export function DataTable<T>({
 
   const table = useReactTable({
     data, columns: cols, getRowId: getRowId ? (r) => getRowId(r) : undefined,
+    // columns without their own cell still show dates and times in the display format, and search finds them that way
+    defaultColumn: { cell: (c) => fmtValue(c.getValue() as ReactNode) },
+    globalFilterFn: (row, columnId, filter) => String(fmtValue(row.getValue(columnId)) ?? '').toLowerCase().includes(String(filter).toLowerCase()),
     state: { sorting, globalFilter, columnFilters, pagination, rowSelection },
     onSortingChange: setSorting, onGlobalFilterChange: setGlobalFilter, onColumnFiltersChange: setColumnFilters,
     onPaginationChange: setPagination, onRowSelectionChange: setRowSelection,
@@ -100,7 +104,7 @@ export function DataTable<T>({
     return {
       title: exportName ?? 'export',
       headers: visible.map((c) => c.columnDef.header as string),
-      rows: table.getPrePaginationRowModel().rows.map((r) => visible.map((c) => c.columnDef.meta?.exportValue?.(r.original) ?? (r.getValue(c.id) as string | number | null))),
+      rows: table.getPrePaginationRowModel().rows.map((r) => visible.map((c) => fmtValue(c.columnDef.meta?.exportValue?.(r.original) ?? (r.getValue(c.id) as string | number | null)))),
     }
   }
 

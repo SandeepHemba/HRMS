@@ -1,3 +1,4 @@
+import { DatePicker } from '@/components/ui/DatePicker'
 import { useMutation, useQuery, useQueryClient } from '@tanstack/react-query'
 import type { ColumnDef } from '@tanstack/react-table'
 import { Megaphone, Trash2 } from 'lucide-react'
@@ -56,7 +57,7 @@ export function AnnouncementsAdminPage() {
         <Textarea label="Message" rows={5} value={f.body} wrapperClassName="sm:col-span-2" onChange={(e) => setF({ ...f, body: e.target.value })} />
         <Select label="Priority" placeholder={null} value={f.priority} onChange={(e) => setF({ ...f, priority: e.target.value })} options={opts(['NORMAL', 'URGENT'])} />
         <Select label="Audience" placeholder="Everyone" value={f.dept} onChange={(e) => setF({ ...f, dept: e.target.value })} options={m.departments.map((d) => ({ value: d.id, label: d.name }))} />
-        <Input label="Expires (optional)" type="datetime-local" value={f.expires} wrapperClassName="sm:col-span-2" onChange={(e) => setF({ ...f, expires: e.target.value })} />
+        <DatePicker label="Expires (optional)" kind="datetime-local" value={f.expires} wrapperClassName="sm:col-span-2" onChange={(e) => setF({ ...f, expires: e.target.value })} />
       </div>
     </Modal>
     <ConfirmDialog open={!!withdraw} onCancel={() => setWithdraw(null)} loading={stop.isPending} confirmLabel="Withdraw" title="Withdraw this announcement?"

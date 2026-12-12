@@ -1,6 +1,6 @@
 import { useQuery } from '@tanstack/react-query'
 import type { ColumnDef } from '@tanstack/react-table'
-import { BadgeCheck, FileUp, Pencil, PencilLine, Plus } from 'lucide-react'
+import { BadgeCheck, Clock, FileUp, Pencil, PencilLine, Plus } from 'lucide-react'
 import { useMemo, useState } from 'react'
 import { Link } from 'react-router-dom'
 import { StatusBadge } from '@/components/ui/Badge'
@@ -14,6 +14,7 @@ import { attendanceApi, employeeApi } from '@/lib/api/endpoints'
 import type { DayRow } from '@/lib/api/types'
 import { fmtDate, fmtMinutes, fmtTime, isoDate } from '@/lib/format'
 import { EntryDialog, SOURCE_LABEL, SourceBadge, sourceOf, VerifyDialog } from './AttendanceEntry'
+import { AssignOvertimeDialog, OvertimeSlotList } from './OvertimeSlots'
 
 const cols: ColumnDef<DayRow>[] = [
   { accessorKey: 'emp_code', header: 'Emp ID', meta: { filter: 'text' } },
@@ -24,6 +25,7 @@ const cols: ColumnDef<DayRow>[] = [
   { accessorKey: 'last_out', header: 'Out', cell: (c) => fmtTime(c.getValue<string>()), meta: { exportValue: (r) => fmtTime(r.last_out) } },
   { accessorKey: 'worked_min', header: 'Worked', cell: (c) => fmtMinutes(c.getValue<number>()), meta: { exportValue: (r) => fmtMinutes(r.worked_min) } },
   { accessorKey: 'late_min', header: 'Late (min)' },
+  { id: 'ot', header: 'Approved OT', accessorFn: (r) => (r.approved_ot_minutes ? fmtMinutes(r.approved_ot_minutes) : '—') },
   { id: 'source', header: 'Source', accessorFn: (r) => { const s = sourceOf(r); return s ? SOURCE_LABEL[s] + (r.verified_at ? ' (verified)' : '') : '' }, cell: (c) => <SourceBadge row={c.row.original} />, meta: { filter: 'select', options: Object.values(SOURCE_LABEL).map((v) => ({ value: v, label: v })) } },
 ]
 
@@ -40,6 +42,7 @@ export function TeamAttendancePage({ title = 'Team Attendance' }: { title?: stri
   const [view, setView] = useState('days')
   const [verify, setVerify] = useState<DayRow | null>(null)
   const [entry, setEntry] = useState<{ row?: DayRow } | null>(null)
+  const [overtime, setOvertime] = useState(false)
   const q = useQuery({ queryKey: ['attendance', 'team', from, to], queryFn: () => attendanceApi.team({ from, to }) })
   const auto = useQuery({ queryKey: ['attendance', 'auto-absent', from, to], queryFn: () => attendanceApi.autoAbsent(from, to), enabled: view === 'auto' })
   // A supervisor can only verify or enter their direct reports; the server enforces it, the UI just offers the action where it applies.
@@ -52,6 +55,7 @@ export function TeamAttendancePage({ title = 'Team Attendance' }: { title?: stri
       <PageHeader title={title} crumbs={[{ label: 'Attendance' }]}
         actions={(isSup || isAdmin) ? <div className="flex flex-wrap gap-2">
           {isAdmin && <Link to="/admin/attendance/import"><Button variant="outlined" icon={<FileUp className="size-4" />}>Bulk import</Button></Link>}
+          <Button variant="outlined" icon={<Clock className="size-4" />} onClick={() => setOvertime(true)}>Assign overtime</Button>
           <Button icon={isAdmin ? <PencilLine className="size-4" /> : <Plus className="size-4" />} onClick={() => setEntry({})}>{isAdmin ? 'Admin override' : 'Mark attendance'}</Button>
         </div> : undefined} />
       <DataTable<DayRow> columns={cols} data={q.data?.items ?? []} loading={q.isLoading} getRowId={(r) => `${r.employee_id}-${r.business_date}`} exportName={title}
@@ -63,7 +67,7 @@ export function TeamAttendancePage({ title = 'Team Attendance' }: { title?: stri
         toolbar={<>
           <DatePicker label="From" value={from} onChange={(e) => setFrom(e.target.value)} wrapperClassName="w-full sm:w-44" />
           <DatePicker label="To" value={to} onChange={(e) => setTo(e.target.value)} wrapperClassName="w-full sm:w-44" />
-          <Select label="View" placeholder={null} value={view} onChange={(e) => setView(e.target.value)} wrapperClassName="w-full sm:w-44" options={[{ value: 'days', label: 'Daily status' }, { value: 'auto', label: 'Auto-absent log' }]} />
+          <Select label="View" placeholder={null} value={view} onChange={(e) => setView(e.target.value)} wrapperClassName="w-full sm:w-44" options={[{ value: 'days', label: 'Daily status' }, { value: 'auto', label: 'Auto-absent log' }, { value: 'ot', label: 'Overtime slots' }]} />
         </>} />
       {view === 'auto' && (
         <div className="mt-4">
@@ -74,6 +78,8 @@ export function TeamAttendancePage({ title = 'Team Attendance' }: { title?: stri
             { accessorKey: 'marked_at', header: 'Marked absent', cell: (c) => fmtTime(c.getValue<string>()) },
             { accessorKey: 'correction_reason', header: 'Correction' }]} data={auto.data?.items ?? []} loading={auto.isLoading} emptyTitle="No auto-absent records" />
         </div>)}
+      {view === 'ot' && <div className="mt-4"><OvertimeSlotList from={from} to={to} canCancel={isSup || isAdmin} /></div>}
+      {overtime && <AssignOvertimeDialog mode={isAdmin ? 'admin' : 'team'} onClose={() => setOvertime(false)} />}
       {verify && <VerifyDialog row={verify} onClose={() => setVerify(null)} />}
       {entry && <EntryDialog mode={isAdmin ? 'admin' : 'team'} initial={entry.row} onClose={() => setEntry(null)} />}
     </>

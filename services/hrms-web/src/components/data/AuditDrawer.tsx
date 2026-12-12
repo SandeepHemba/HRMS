@@ -1,5 +1,5 @@
 import { ArrowRight, History } from 'lucide-react'
-import { fmtDateTime } from '@/lib/format'
+import { fmtDateTime, fmtValue } from '@/lib/format'
 import { Drawer } from '@/components/ui/Drawer'
 import { EmptyState } from '@/components/ui/EmptyState'
 import { Skeleton } from '@/components/ui/Skeleton'
@@ -16,7 +16,7 @@ export interface AuditEntry {
   new?: Record<string, unknown> | null
 }
 
-const show = (v: unknown) => (v === null || v === undefined || v === '' ? '—' : typeof v === 'object' ? JSON.stringify(v) : String(v))
+const show = (v: unknown) => (v === null || v === undefined || v === '' ? '—' : typeof v === 'object' ? JSON.stringify(v, (_, x: unknown) => fmtValue(x)) : String(fmtValue(v)))
 
 /** Slide-over for the immutable audit trail of one record: who, when, and a before/after diff. */
 export function AuditDrawer({ open, onClose, title = 'Audit trail', entries, loading }: {

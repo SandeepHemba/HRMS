@@ -5,8 +5,10 @@ import (
 	"time"
 
 	"github.com/google/uuid"
+	"github.com/jackc/pgx/v5"
 
 	"github.com/SandeepHemba/HRMS/services/hrms-time/internal/domain/leave"
+	"github.com/SandeepHemba/HRMS/shared/audit"
 	"github.com/SandeepHemba/HRMS/shared/db"
 	"github.com/SandeepHemba/HRMS/shared/domain"
 	pg "github.com/SandeepHemba/HRMS/shared/platform/postgres"
@@ -19,15 +21,20 @@ var _ leave.UnitOfWork = (*LeaveUnitOfWork)(nil)
 
 // Do runs fn in a tenant-scoped transaction.
 func (u *LeaveUnitOfWork) Do(ctx context.Context, a domain.Actor, what string, fn func(ctx context.Context, tx leave.Tx) error) error {
-	return u.Store.run(ctx, a, what, func(ctx context.Context, q *db.Queries) error { return fn(ctx, &leaveTx{q: q}) })
+	return u.Store.runTx(ctx, a, what, func(ctx context.Context, tx pgx.Tx, q *db.Queries) error { return fn(ctx, &leaveTx{q: q, tx: tx}) })
 }
 
 // System runs fn in a system transaction as the SYSTEM actor.
 func (u *LeaveUnitOfWork) System(ctx context.Context, fn func(ctx context.Context, tx leave.Tx) error) error {
-	return u.Store.system(ctx, func(ctx context.Context, q *db.Queries) error { return fn(ctx, &leaveTx{q: q}) })
+	return u.Store.DB.WithSystemTx(ctx, func(ctx context.Context, tx pgx.Tx, q *db.Queries) error {
+		return fn(audit.WithMeta(ctx, audit.System("")), &leaveTx{q: q, tx: tx})
+	})
 }
 
-type leaveTx struct{ q *db.Queries }
+type leaveTx struct {
+	q  *db.Queries
+	tx pgx.Tx
+}
 
 var _ leave.Tx = (*leaveTx)(nil)
 
@@ -216,7 +223,10 @@ func (t *leaveTx) ListApplications(ctx context.Context, f leave.AppFilter) ([]le
 		a.EmpCode, a.EmployeeName, a.TypeName = r.EmpCode, r.EmployeeName, r.TypeName
 		out = append(out, a)
 	}
-	return out, err
+	if err != nil || len(out) == 0 {
+		return out, err
+	}
+	return out, t.actors(ctx, out)
 }
 
 func (t *leaveTx) FullDays(ctx context.Context, applicationID uuid.UUID) ([]time.Time, error) {

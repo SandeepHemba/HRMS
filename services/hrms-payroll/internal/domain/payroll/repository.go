@@ -16,6 +16,8 @@ type Tx interface {
 	LoaderTx
 	TaxDeclTx
 	ComputeTx
+	ManualTx
+	SettleTx
 	RunTx
 	PayslipTx
 	ExportTx

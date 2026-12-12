@@ -1,4 +1,4 @@
-import { Navigate, Route, Routes } from 'react-router-dom'
+import { Navigate, Route, Routes, useLocation } from 'react-router-dom'
 import { AppShell } from '@/components/layout/AppShell'
 import { RoleGuard } from '@/components/layout/RoleGuard'
 import { PageLoader } from '@/components/ui/Skeleton'
@@ -59,6 +59,16 @@ function Home() {
   return <Navigate to={user ? ROLE_HOME[user.role] : '/login'} replace />
 }
 
+/** The role's approvals page; signed out, the address is kept so that sign-in returns to it. */
+function Approvals({ tab }: { tab?: 'reg' }) {
+  const { user, status } = useAuth()
+  const loc = useLocation()
+  if (status === 'booting') return <PageLoader />
+  if (!user) return <Navigate to="/login" replace state={{ from: loc.pathname }} />
+  const base = user.role === 'COMPANY_ADMIN' ? '/admin/approvals' : user.role === 'SUPERVISOR' ? '/supervisor/approvals' : null
+  return <Navigate to={base ? `${base}${tab ? `?tab=${tab}` : ''}` : ROLE_HOME[user.role]} replace />
+}
+
 export function App() {
   return (
     <Routes>
@@ -71,9 +81,14 @@ export function App() {
       </Route>
 
       <Route element={<RoleGuard><AppShell /></RoleGuard>}>
+        {/* paths used in notification e-mails; the reader's role decides the page */}
+        <Route path="/leave/approvals" element={<Approvals />} />
+        <Route path="/attendance/regularizations" element={<Approvals tab="reg" />} />
+
         <Route element={<RoleGuard roles={['PLATFORM_ADMIN']} />}>
           <Route path="/platform" element={<PlatformDashboard />} />
           <Route path="/platform/companies" element={<CompaniesPage />} />
+          <Route path="/platform/companies/:id" element={<CompaniesPage />} />
         </Route>
 
         <Route element={<RoleGuard roles={['COMPANY_ADMIN']} />}>

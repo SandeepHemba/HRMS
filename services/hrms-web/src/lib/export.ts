@@ -1,7 +1,9 @@
 // Excel and PDF export for tables. Libraries load on demand so they never weigh on first paint.
+import { fmtDate } from './format'
+
 export interface ExportSheet { title: string; headers: string[]; rows: (string | number | boolean | null | undefined)[][] }
 
-const stamp = () => new Date().toISOString().slice(0, 10)
+const stamp = () => fmtDate(new Date().toISOString())
 
 function download(blob: Blob, name: string) {
   const a = document.createElement('a')

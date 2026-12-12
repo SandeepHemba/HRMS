@@ -65,7 +65,7 @@ export interface Employee {
   department_id?: string; department?: string; designation_id: string; designation?: string
   location_id?: string; location?: string; shift_id?: string; shift?: string
   supervisor_id?: string; supervisor_code?: string; supervisor_name?: string
-  doj: string; status: EmployeeStatus; exit_date?: string; exit_reason?: string; account_status: string; created_at: string
+  doj: string; doj_locked?: boolean; status: EmployeeStatus; exit_date?: string; exit_reason?: string; account_status: string; created_at: string
 }
 export interface EmployeeCreated extends Employee { temporary_password: string }
 export interface EmployeePage { items: Employee[]; total: number; page: number; page_size: number }
@@ -86,11 +86,18 @@ export interface Today {
 export interface DayRow {
   employee_id: string; emp_code?: string; employee_name?: string; business_date: string
   status: string; first_in?: string; last_out?: string; worked_min: number; late_min: number
+  /** Payable overtime: time worked inside an approved slot. */
+  approved_ot_minutes?: number
   /** Provenance of a manual / imported day; absent for punch-derived days. */
   source?: AttendanceSource; verified_by?: string; verified_at?: string; verification_note?: string; client_reference?: string
 }
 export type AttendanceSource = 'EMPLOYEE_PUNCH' | 'SUPERVISOR_ENTRY' | 'CLIENT_IMPORT' | 'ADMIN_OVERRIDE'
 export type EntryStatus = 'PRESENT' | 'HALF_DAY' | 'ABSENT' | 'WEEK_OFF'
+export interface OtSlot { id: string; employee_id: string; emp_code: string; employee_name: string; date: string; starts_at: string; ends_at: string; max_approved_minutes: number; approved_ot_minutes: number; reason: string; status: string }
+export interface OtSlotInput { employee_id: string; date: string; start_time: string; end_time: string; max_approved_minutes: number | null; reason: string }
+export interface ClosedPeriod { month: number; year: number; status: string }
+export type SettleChoice = 'NEXT_RUN' | 'OFF_CYCLE'
+export type SettleOutcome = 'QUEUED' | 'OFF_CYCLE' | 'RECOVERY_QUEUED' | 'NO_PAY_CHANGE' | 'NEEDS_REVIEW'
 export interface EntryInput { employee_id: string; business_date: string; status: EntryStatus; in_time?: string | null; out_time?: string | null; reason: string; client_reference?: string }
 export interface EntryResult { action: 'ADD' | 'UPDATE' | 'VERIFY'; day: DayRow }
 export interface ImportRow { row: number; employee_id: string; name?: string; date: string; status: string; state: 'OK' | 'ERROR'; action?: 'ADD' | 'UPDATE' | 'UNCHANGED'; applied: boolean; errors?: Record<string, string> }
@@ -120,7 +127,10 @@ export interface LeaveApplication {
   id: string; employee_id: string; emp_code?: string; employee_name?: string; leave_type_id: string; leave_type?: string
   from_date: string; to_date: string; half_day: string; days: number; reason: string; status: DecisionStatus
   decided_at?: string; remarks?: string; created_at: string
+  applied_by?: string; decided_by?: string
 }
+export interface Notice { id: string; kind: string; title: string; body: string; link: string; read_at?: string; created_at: string }
+export interface Inbox { items: Notice[]; unread: number }
 export interface LeavePreview { leave_type: string; days: number; dates: string[]; tracked: boolean; balance?: number; remaining?: number }
 export interface LeaveBalance {
   leave_type_id: string; code: string; name: string; paid: boolean; tracked: boolean

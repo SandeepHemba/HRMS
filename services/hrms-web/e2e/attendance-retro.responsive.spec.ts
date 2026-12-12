@@ -81,7 +81,8 @@ test('admin: attendance override, bulk import (with preview) and missed-salary s
 
     await go(page, '/admin/payroll/retro')
     await checkPage(page, problems, tag('/admin/payroll/retro'))
-    const row = page.locator('[data-testid=retro-row][data-status=PENDING]').first()
+    // rows that could not be priced (no payslip in the source run) have their actions disabled
+    const row = page.locator('[data-testid=retro-row][data-status=PENDING]').filter({ has: page.locator('button[aria-label^="Queue "]:not([disabled])') }).first()
     if (await row.isVisible().catch(() => false)) {
       await row.getByRole('button', { name: /^Show dates for/ }).click()
       await expect(page.getByTestId('retro-days').first()).toBeVisible()

@@ -2,6 +2,7 @@ import { useMutation, useQuery, useQueryClient } from '@tanstack/react-query'
 import type { ColumnDef } from '@tanstack/react-table'
 import { Check, X } from 'lucide-react'
 import { useMemo, useState } from 'react'
+import { useSearchParams } from 'react-router-dom'
 import { StatusBadge } from '@/components/ui/Badge'
 import { Button, IconButton } from '@/components/ui/Button'
 import { ConfirmDialog } from '@/components/ui/ConfirmDialog'
@@ -14,12 +15,14 @@ import { attendanceApi, leaveApi } from '@/lib/api/endpoints'
 import type { LeaveApplication, Regularization } from '@/lib/api/types'
 import { useAuth } from '@/lib/auth/AuthContext'
 import { fmtDate, fmtTime } from '@/lib/format'
+import { LeaveTrail, leaveTrail } from './LeaveTrail'
 
 type Target = { kind: 'leave'; row: LeaveApplication; approve: boolean } | { kind: 'reg'; row: Regularization; approve: boolean }
 
 /** Pending leave + regularization queue; identical for supervisors (their team) and admins (everyone). */
 export function ApprovalsPage() {
   const qc = useQueryClient()
+  const [query] = useSearchParams()
   const toast = useToast()
   const [status, setStatus] = useState('PENDING')
   const [target, setTarget] = useState<Target | null>(null)
@@ -40,7 +43,8 @@ export function ApprovalsPage() {
   const who = { id: 'who', header: 'Employee', accessorFn: (r: { emp_code?: string; employee_name?: string }) => `${r.employee_name ?? ''} (${r.emp_code ?? ''})`, meta: { filter: 'text' as const } }
   const leaveCols = useMemo<ColumnDef<LeaveApplication>[]>(() => [who, { accessorKey: 'leave_type', header: 'Type' },
     { accessorKey: 'from_date', header: 'From', cell: (c) => fmtDate(c.getValue<string>()) }, { accessorKey: 'to_date', header: 'To', cell: (c) => fmtDate(c.getValue<string>()) },
-    { accessorKey: 'days', header: 'Days' }, { accessorKey: 'reason', header: 'Reason' }, { accessorKey: 'status', header: 'Status', cell: (c) => <StatusBadge status={c.getValue<string>()} /> }], []) // eslint-disable-line react-hooks/exhaustive-deps
+    { accessorKey: 'days', header: 'Days' }, { accessorKey: 'reason', header: 'Reason' }, { accessorKey: 'status', header: 'Status', cell: (c) => <StatusBadge status={c.getValue<string>()} /> },
+    { id: 'trail', header: 'History', accessorFn: (r) => leaveTrail(r).join('; '), cell: (c) => <LeaveTrail row={c.row.original} /> }], []) // eslint-disable-line react-hooks/exhaustive-deps
   const regCols = useMemo<ColumnDef<Regularization>[]>(() => [who, { accessorKey: 'business_date', header: 'Date', cell: (c) => fmtDate(c.getValue<string>()) },
     { accessorKey: 'req_in', header: 'In', cell: (c) => fmtTime(c.getValue<string>()) }, { accessorKey: 'req_out', header: 'Out', cell: (c) => fmtTime(c.getValue<string>()) },
     { accessorKey: 'reason', header: 'Reason' }, { accessorKey: 'status', header: 'Status', cell: (c) => <StatusBadge status={c.getValue<string>()} /> }], []) // eslint-disable-line react-hooks/exhaustive-deps
@@ -55,7 +59,7 @@ export function ApprovalsPage() {
   return (
     <>
       <PageHeader title="Approvals" crumbs={[{ label: 'Workflow' }]} />
-      <Tabs tabs={[
+      <Tabs key={query.get('tab') ?? 'leave'} initial={query.get('tab') === 'reg' ? 'reg' : 'leave'} tabs={[
         { id: 'leave', label: 'Leave', badge: status === 'PENDING' ? leave.data?.items.length : undefined, content: <DataTable<LeaveApplication> columns={leaveCols} data={leave.data?.items ?? []} loading={leave.isLoading} getRowId={(r) => r.id} toolbar={filter} rowActions={actions('leave') as (r: LeaveApplication) => React.ReactNode} exportName="Leave requests" emptyTitle="No leave requests" /> },
         { id: 'reg', label: 'Regularization', badge: status === 'PENDING' ? regs.data?.items.length : undefined, content: <DataTable<Regularization> columns={regCols} data={regs.data?.items ?? []} loading={regs.isLoading} getRowId={(r) => r.id} toolbar={filter} rowActions={actions('reg') as (r: Regularization) => React.ReactNode} exportName="Regularizations" emptyTitle="No regularization requests" /> },
       ]} />

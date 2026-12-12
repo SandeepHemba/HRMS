@@ -9,10 +9,11 @@ import { Textarea } from '@/components/ui/Input'
 import { useToast } from '@/components/ui/Toast'
 import { attendanceApi } from '@/lib/api/endpoints'
 import { downloadFile } from '@/lib/api/reports'
-import type { ImportResult, ImportRow } from '@/lib/api/types'
+import type { ClosedPeriod, ImportResult, ImportRow, SettleChoice } from '@/lib/api/types'
 import { cn } from '@/lib/cn'
 import { fmtDate } from '@/lib/format'
 import { toCsvFile } from '@/lib/xlsx'
+import { settle, SettlementPrompt } from '@/pages/shared/SettlementPrompt'
 
 const ACTION_TONE: Record<string, Tone> = { ADD: 'success', UPDATE: 'info', UNCHANGED: 'neutral' }
 const MAX_BYTES = 2 * 1024 * 1024
@@ -72,9 +73,34 @@ export function AttendanceImportPage() {
     onSuccess: setResult,
     onError: (e) => { setResult(null); toast.error(e) },
   })
+  const [ask, setAsk] = useState<{ period: ClosedPeriod; items: { emp_code: string; date: string }[] } | null>(null)
   const commit = useMutation({
-    mutationFn: () => attendanceApi.importFile(csv!, 'commit', reason),
-    onSuccess: (r) => { setResult(r); toast.success(`Import complete: ${r.added} added, ${r.updated} updated, ${r.unchanged} unchanged`); void qc.invalidateQueries({ queryKey: ['attendance'] }) },
+    mutationFn: async (s?: { choice: SettleChoice; items: { emp_code: string; date: string }[] }) => {
+      const r = await attendanceApi.importFile(csv!, 'commit', reason)
+      if (!s) return { r }
+      try { return { r, settled: await settle(s.choice, s.items) } } catch (e) { return { r, failed: e } }
+    },
+    onSuccess: ({ r, settled, failed }) => {
+      setAsk(null); setResult(r)
+      toast.success(`Import complete: ${r.added} added, ${r.updated} updated, ${r.unchanged} unchanged${settled ? `. Closed months: ${settled}` : ''}`)
+      if (failed) toast.error(failed)
+      void qc.invalidateQueries({ queryKey: ['attendance'] })
+    },
+    onError: toast.error,
+  })
+  // rows that change a month whose payroll is closed need a settlement choice before they are committed
+  const check = useMutation({
+    mutationFn: async () => {
+      const changed = result!.rows.filter((r) => r.state === 'OK' && r.action !== 'UNCHANGED')
+      const periods = new Map<string, ClosedPeriod | null>()
+      for (const date of new Set(changed.map((r) => r.date))) {
+        const p = await attendanceApi.closedPeriod(date)
+        periods.set(date, p.closed ? (p as ClosedPeriod) : null)
+      }
+      const items = changed.filter((r) => periods.get(r.date)).map((r) => ({ emp_code: r.employee_id, date: r.date }))
+      return { items, period: items.length ? periods.get(items[0]!.date)! : null }
+    },
+    onSuccess: ({ items, period }) => { if (period) setAsk({ period, items }); else commit.mutate(undefined) },
     onError: toast.error,
   })
   const tpl = useMutation({ mutationFn: () => downloadFile('/attendance/admin/import/template', {}, 'attendance-import-template.csv'), onError: toast.error })
@@ -125,10 +151,11 @@ export function AttendanceImportPage() {
           {!committed && (
             <div className="flex flex-wrap justify-end gap-2">
               <Button variant="text" onClick={() => setResult(null)}>Cancel</Button>
-              <Button disabled={changes === 0} loading={commit.isPending} onClick={() => commit.mutate()}>{changes === 0 ? 'Nothing to commit' : `Commit ${changes} change${changes === 1 ? '' : 's'}`}</Button>
+              <Button disabled={changes === 0} loading={commit.isPending || check.isPending} onClick={() => check.mutate()}>{changes === 0 ? 'Nothing to commit' : `Commit ${changes} change${changes === 1 ? '' : 's'}`}</Button>
             </div>)}
           {committed && <div className="flex justify-end"><Button variant="outlined" onClick={reset}>Import another file</Button></div>}
         </CardBody>
       </Card>)}
+    {ask && <SettlementPrompt period={ask.period} loading={commit.isPending} onCancel={() => setAsk(null)} onConfirm={(choice) => commit.mutate({ choice, items: ask.items })} />}
   </>)
 }

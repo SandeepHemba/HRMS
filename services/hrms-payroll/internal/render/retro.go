@@ -3,11 +3,12 @@ package render
 import (
 	"bytes"
 	"fmt"
-	"time"
 
 	"github.com/go-pdf/fpdf"
 
 	"github.com/SandeepHemba/HRMS/services/hrms-payroll/internal/domain/payroll"
+
+	"github.com/SandeepHemba/HRMS/shared/timeutil"
 )
 
 // Drawing of payments and missed-attendance recovery: a section of the payslip, and the receipt of an
@@ -80,7 +81,7 @@ func (p pen) payments(pays []payroll.PaymentView) {
 	p.pdf.Ln(6)
 	p.pdf.SetFont("Helvetica", "", 8.5)
 	for _, v := range pays {
-		vals := []string{kindLabel(v.Kind), inr(v.AmountPaise), v.PaymentMode, v.PaymentReference, v.PaidOn, v.Status}
+		vals := []string{kindLabel(v.Kind), inr(v.AmountPaise), v.PaymentMode, v.PaymentReference, timeutil.DisplayISODate(v.PaidOn), v.Status}
 		for i, c := range cols {
 			p.pdf.CellFormat(c.w, 5.6, p.tr(dash(vals[i])), "", 0, c.a, false, 0, "")
 		}
@@ -123,7 +124,7 @@ func (p pen) retro(b payroll.RetroBreakdown) {
 	p.kv("Recovered gross", rupees(b.Gross), "Statutory", rupees(b.Statutory), "TDS", rupees(b.TDS), "Net", rupees(b.Net))
 	settle := map[string]string{"REGULAR_RUN": "with the regular payroll run", "OFF_CYCLE_RETRO": "as an off-cycle payment"}[b.Settlement]
 	if b.Payment != nil {
-		p.kv("Settled", settle, "Reference", dash(b.Payment.PaymentReference), "Paid on", dash(b.Payment.PaidOn))
+		p.kv("Settled", settle, "Reference", dash(b.Payment.PaymentReference), "Paid on", dash(timeutil.DisplayISODate(b.Payment.PaidOn)))
 	} else if settle != "" {
 		p.kv("Settled", settle)
 	}
@@ -147,9 +148,9 @@ func (p pen) retro(b payroll.RetroBreakdown) {
 		}
 		on := ""
 		if d.VerifiedAt != nil {
-			on = d.VerifiedAt.Format("02 Jan 2006")
+			on = timeutil.DisplayDate(*d.VerifiedAt)
 		}
-		vals := []string{d.Date, dayStatus(d.OldStatus) + " -> " + dayStatus(d.NewStatus), fmt.Sprintf("%+.1f", d.PayableDelta), d.Source, dash(d.VerifiedByName), dash(on)}
+		vals := []string{timeutil.DisplayISODate(d.Date), dayStatus(d.OldStatus) + " -> " + dayStatus(d.NewStatus), fmt.Sprintf("%+.1f", d.PayableDelta), d.Source, dash(d.VerifiedByName), dash(on)}
 		p.pdf.SetFont("Helvetica", "", 8)
 		for i, c := range cols {
 			p.pdf.CellFormat(c.w, 5, p.tr(vals[i]), "", 0, "L", false, 0, "")
@@ -207,7 +208,7 @@ func (Renderer) RetroReceipt(r payroll.RetroReceipt) ([]byte, error) {
 	pdf.CellFormat(182, 5.5, tr("Salary recovered for "+r.Adjustment.SourcePeriod+" attendance, paid off-cycle"), "", 1, "C", false, 0, "")
 	pdf.Ln(2)
 	p.kv("Employee", r.EmployeeName, "Employee ID", r.EmpCode)
-	p.kv("Receipt issued", r.IssuedAt.Format("02 Jan 2006"), "Receipt no.", r.Payment.ID.String()[:8])
+	p.kv("Receipt issued", timeutil.DisplayDate(r.IssuedAt), "Receipt no.", r.Payment.ID.String()[:8])
 	pdf.Ln(1)
 
 	p.bar("Payment")
@@ -231,7 +232,7 @@ func (Renderer) RetroReceipt(r payroll.RetroReceipt) ([]byte, error) {
 	pdf.SetY(-22)
 	pdf.SetFont("Helvetica", "I", 7.5)
 	pdf.SetTextColor(120, 120, 120)
-	pdf.CellFormat(182, 4, fmt.Sprintf("Computer-generated receipt, issued %s. It does not require a signature.", r.IssuedAt.Format(time.RFC822)), "", 1, "C", false, 0, "")
+	pdf.CellFormat(182, 4, fmt.Sprintf("Computer-generated receipt, issued %s. It does not require a signature.", timeutil.DisplayDateTime(r.IssuedAt)), "", 1, "C", false, 0, "")
 
 	var buf bytes.Buffer
 	if err := pdf.Output(&buf); err != nil {

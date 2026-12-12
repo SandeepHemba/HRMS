@@ -107,7 +107,7 @@ func TestAttendanceLeavePayrollAndAuthMails(t *testing.T) {
 	if err := au.Handle(ctx, msg(t, events.SubjectPasswordReset, events.PasswordResetEvent{To: "T@x.co", Name: "Tara", OTP: "123456", TTLMinutes: 10})); err != nil {
 		t.Fatal(err)
 	}
-	want := []string{"Marked absent automatically", "Leave approved: Casual (2026-03-10 to 2026-03-12)", "Your payslip for March 2026", "Your HRMS password reset code"}
+	want := []string{"Marked absent automatically", "Leave approved: Casual (10-03-2026 to 12-03-2026)", "Your payslip for March 2026", "Your HRMS password reset code"}
 	if len(m.out) != len(want) {
 		t.Fatalf("%d mails: %+v", len(m.out), m.out)
 	}

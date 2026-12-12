@@ -108,7 +108,7 @@ test.describe('Tier 3: admin override and bulk import', () => {
     const sum = page.getByTestId('import-summary')
     await expect(sum).toContainText('Rows2')
     await expect(sum).toContainText('Errors0')
-    await expect(page.getByRole('cell', { name: /21 Sept? 2026/ }).first()).toBeVisible()
+    await expect(page.getByRole('cell', { name: /^21-09-2026$/ }).first()).toBeVisible()
     const commit = page.getByRole('button', { name: /^(Commit \d+ changes?|Nothing to commit)$/ })
     if (await commit.isEnabled()) { await commit.click(); await expect(page.getByText(/Import complete/)).toBeVisible() }
     else await expect(sum).toContainText('Unchanged2')
@@ -167,7 +167,12 @@ test.describe('Tier 2: supervisor verify and direct entry', () => {
     await d.getByLabel('Status *').selectOption('PRESENT')
     await d.getByLabel('Reason *').fill('E2E: register was not updated')
     await d.getByLabel('Client reference').fill('SUP-E2E-2')
-    const [resp] = await Promise.all([page.waitForResponse((r) => r.url().includes('/attendance/team/entry')), d.getByRole('button', { name: 'Save' }).click()])
+    await page.waitForTimeout(600) // past the buttons' 500 ms double-click guard
+    const period = await (await api.ctx.get(`payroll/closed-period?date=${target}`, { headers: api.h })).json()
+    const saved = page.waitForResponse((r) => r.url().includes('/attendance/team/entry'))
+    await d.getByRole('button', { name: 'Save' }).click()
+    if (period.closed) await page.getByRole('dialog', { name: 'Payroll for this month is closed' }).getByRole('button', { name: 'Save and settle' }).click()
+    const resp = await saved
     expect(resp.status()).toBe(200)
     await expect(page.getByText(/Attendance (recorded|corrected)/)).toBeVisible()
     await setRange(page, target)

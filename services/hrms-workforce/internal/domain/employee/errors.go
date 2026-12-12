@@ -8,6 +8,9 @@ func ErrNoProfile() error       { return domerr.Forbidden("your account has no e
 func ErrExitedNotEditable() error {
 	return domerr.Conflict("an exited employee cannot be edited")
 }
+func ErrJoiningDateLocked() error {
+	return domerr.Validation(map[string]string{"doj": "the joining date cannot change once attendance, leave, salary or loan records exist"})
+}
 func ErrSupervisorHasReports() error {
 	return domerr.Conflict("this supervisor still has direct reports; reassign them first")
 }

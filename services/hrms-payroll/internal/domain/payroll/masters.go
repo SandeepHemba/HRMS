@@ -172,6 +172,9 @@ func validateHead(in *HeadInput, others []HeadView) error {
 
 func (s *Service) CreateHead(ctx context.Context, a domain.Actor, in HeadInput) (out HeadView, err error) {
 	in.Code = strings.ToUpper(strings.TrimSpace(in.Code))
+	if in.Name = strings.TrimSpace(in.Name); in.Name == "" {
+		return out, domerr.Validation(map[string]string{"name": "required"})
+	}
 	if !headCodeRe.MatchString(in.Code) {
 		return out, domerr.Validation(map[string]string{"code": "1-20 characters: capital letters, digits and underscore, starting with a letter"})
 	}
@@ -198,6 +201,9 @@ func (s *Service) CreateHead(ctx context.Context, a domain.Actor, in HeadInput) 
 }
 
 func (s *Service) UpdateHead(ctx context.Context, a domain.Actor, id uuid.UUID, in HeadInput) (out HeadView, err error) {
+	if in.Name = strings.TrimSpace(in.Name); in.Name == "" {
+		return out, domerr.Validation(map[string]string{"name": "required"})
+	}
 	err = s.do(ctx, a, "salary head", func(ctx context.Context, tx Tx, cid uuid.UUID) error {
 		prev, err := tx.HeadForUpdate(ctx, id)
 		if err != nil {

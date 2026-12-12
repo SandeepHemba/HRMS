@@ -34,7 +34,34 @@ type fakeTx struct {
 	apps      int
 	events    []string
 	audits    []string
+	approvers []uuid.UUID
+	notices   map[uuid.UUID][]Notice
+	app       Application
 }
+
+func (f *fakeTx) Approvers(context.Context, Employee) ([]uuid.UUID, error) { return f.approvers, nil }
+func (f *fakeTx) Notify(_ context.Context, _ uuid.UUID, users []uuid.UUID, n Notice) error {
+	if f.notices == nil {
+		f.notices = map[uuid.UUID][]Notice{}
+	}
+	for _, u := range users {
+		f.notices[u] = append(f.notices[u], n)
+	}
+	return nil
+}
+func (f *fakeTx) ApplicationForUpdate(context.Context, uuid.UUID) (Application, error) {
+	return f.app, nil
+}
+func (f *fakeTx) Cancel(context.Context, uuid.UUID, uuid.UUID, string) (Application, error) {
+	f.app.Status = StatusCancelled
+	return f.app, nil
+}
+func (f *fakeTx) Decide(_ context.Context, _ uuid.UUID, status string, _ uuid.UUID, _ string) (Application, error) {
+	f.app.Status = status
+	return f.app, nil
+}
+func (f *fakeTx) DeactivateDays(context.Context, uuid.UUID) ([]time.Time, error) { return nil, nil }
+func (f *fakeTx) FullDays(context.Context, uuid.UUID) ([]time.Time, error)       { return nil, nil }
 
 func (f *fakeTx) EmployeeByUser(context.Context, uuid.UUID) (Employee, error) { return f.emp, nil }
 func (f *fakeTx) EmployeeForUpdate(context.Context, uuid.UUID) (Employee, error) {
@@ -268,5 +295,38 @@ func TestTypeInputRules(t *testing.T) {
 		if _, err := (TypeInput{Code: "X", Name: long}).resolve(nil); err == nil {
 			t.Error("over-long name accepted")
 		}
+	}
+}
+
+// ---- in-app notifications ---------------------------------------------------------
+
+func TestNotificationsFollowTheRequest(t *testing.T) {
+	svc, tx, owner := fixture()
+	sup, admin := uuid.New(), domain.Actor{UserID: uuid.New(), CompanyID: owner.CompanyID, Role: RoleCompanyAdmin}
+	tx.approvers = []uuid.UUID{sup}
+	if _, err := svc.Apply(context.Background(), owner, apply(tx.typ, "2026-03-03", "2026-03-04", "")); err != nil {
+		t.Fatal(err)
+	}
+	if len(tx.notices[sup]) != 1 || tx.notices[sup][0].Link != LinkApprovals || len(tx.notices[owner.UserID]) != 0 {
+		t.Fatalf("applying tells the approver only: %+v", tx.notices)
+	}
+	pending := Application{ID: uuid.New(), EmployeeID: tx.emp.ID, LeaveTypeID: tx.typ.ID, Days: 2, Status: StatusPending,
+		From: time.Date(2026, 3, 3, 0, 0, 0, 0, time.UTC), To: time.Date(2026, 3, 4, 0, 0, 0, 0, time.UTC)}
+
+	tx.notices, tx.app = nil, pending
+	if _, err := svc.Decide(context.Background(), admin, pending.ID, false, "short staffed"); err != nil {
+		t.Fatal(err)
+	}
+	got := tx.notices[owner.UserID]
+	if len(got) != 1 || got[0].Kind != "LEAVE_REJECTED" || !strings.Contains(got[0].Body, "short staffed") {
+		t.Fatalf("rejecting tells the employee why: %+v", tx.notices)
+	}
+
+	tx.notices, tx.app = nil, pending
+	if _, err := svc.Cancel(context.Background(), admin, pending.ID, "office closed"); err != nil {
+		t.Fatal(err)
+	}
+	if len(tx.notices[owner.UserID]) != 1 || len(tx.notices[sup]) != 1 || len(tx.notices[admin.UserID]) != 0 {
+		t.Fatalf("an admin cancellation tells the employee and the supervisor: %+v", tx.notices)
 	}
 }

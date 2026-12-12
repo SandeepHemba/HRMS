@@ -25,6 +25,9 @@ export interface FieldDef<T extends FieldValues> {
   placeholder?: string
   required?: boolean
   disabled?: boolean
+  /** Earliest and latest choice of a date field. */
+  min?: string
+  max?: string
   /** Grid span on 2-column layouts. */
   full?: boolean
   maxLength?: number
@@ -33,7 +36,7 @@ export interface FieldDef<T extends FieldValues> {
 }
 
 /** One field bound to the surrounding <Form>; resolves its own error text. Use it directly for custom layouts. */
-export function FormField<T extends FieldValues>({ name, label, kind = 'text', options, hint, placeholder, required, disabled, maxLength, autoComplete, rows, full }: FieldDef<T>) {
+export function FormField<T extends FieldValues>({ name, label, kind = 'text', options, hint, placeholder, required, disabled, maxLength, autoComplete, rows, full, min, max }: FieldDef<T>) {
   const { register, control, formState: { errors } } = useFormContext<T>()
   const err = (errors as Record<string, { message?: string } | undefined>)[name]?.message as string | undefined
   const wrap = cn(full && 'sm:col-span-2')
@@ -41,7 +44,9 @@ export function FormField<T extends FieldValues>({ name, label, kind = 'text', o
     case 'select':
       return <Select wrapperClassName={wrap} label={label} options={options ?? []} {...(placeholder !== undefined && { placeholder })} error={err} hint={hint} required={required} disabled={disabled} {...register(name)} />
     case 'date': case 'time': case 'datetime-local':
-      return <DatePicker wrapperClassName={wrap} kind={kind} label={label} error={err} hint={hint} required={required} disabled={disabled} {...register(name)} />
+      return <Controller control={control} name={name} render={({ field }) => (
+        <DatePicker wrapperClassName={wrap} kind={kind} label={label} error={err} hint={hint} required={required} disabled={disabled} min={min} max={max}
+          name={field.name} value={field.value ?? ''} onChange={(e) => field.onChange(e.target.value)} onBlur={field.onBlur} ref={field.ref} />)} />
     case 'textarea':
       return <Textarea wrapperClassName={wrap} label={label} error={err} hint={hint} required={required} disabled={disabled} rows={rows} maxLength={maxLength} {...register(name)} />
     case 'checkbox': case 'switch':

@@ -21,6 +21,8 @@ type RetroTx interface {
 	StaleRetroIDs(ctx context.Context, limit int) ([]uuid.UUID, error)
 	// RetroSource loads the source run, its frozen settings and the employee's payslip in it.
 	RetroSource(ctx context.Context, runID, employeeID uuid.UUID) (RetroSource, error)
+	// RetroRecovered reports whether another adjustment of the same payslip already recovers days.
+	RetroRecovered(ctx context.Context, runID, employeeID, except uuid.UUID) (bool, error)
 	// RetroEmployee returns the employee row regardless of the pay window.
 	RetroEmployee(ctx context.Context, id uuid.UUID) (EmpRow, error)
 	// SaveRetroPricing stores the pricing of an OPEN adjustment; it reports false when the
@@ -225,7 +227,7 @@ func (s *Service) retroPricing(ctx context.Context, tx Tx, rec RetroRecord) (Ret
 	fixed := map[string]engine.Paise{}
 	for _, c := range st.Comps {
 		h, ok := headBy[c.Code]
-		if !ok || !h.IsActive {
+		if !ok {
 			continue
 		}
 		d := ToDef(h)
@@ -290,13 +292,35 @@ func (s *Service) retroPricing(ctx context.Context, tx Tx, rec RetroRecord) (Ret
 	if g, st := li["MISSED_ATT_PAY"]-li["MISSED_ATT_REC"], li["MISSED_ATT_STAT"]-li["MISSED_ATT_STAT_REF"]; g != 0 || st != 0 {
 		retro = []engine.RetroPay{{Label: "earlier", Gross: g, Statutory: st}}
 	}
+	manualRows, err := tx.ManualLines(ctx, src.Month, src.Year)
+	if err != nil {
+		return RetroPricing{}, err
+	}
+	var manual []ManualRecord
+	for _, r := range manualRows {
+		if r.Emp == rec.EmployeeID {
+			manual = append(manual, r)
+		}
+	}
 	paid := engine.EmployeeInput{Year: src.Year, Month: time.Month(src.Month), Gender: gender, Heads: defs, Fixed: fixed,
 		LOPHalfDays: int(math.Round(src.Item.LOPDays * 2)), OTMinutes: src.Item.OTMinutes,
-		ArrearsPaise: li["ARREARS"], ArrearsRecovery: li["ARREARS_REC"], Loan: li["LOAN_DED"], Advance: li["ADVANCE_DED"], Uniform: li["UNIFORM_DED"], Insurance: li["INSURANCE_DED"], Retro: retro,
+		ArrearsPaise: li["ARREARS"], ArrearsRecovery: li["ARREARS_REC"], Loan: li["LOAN_DED"], Advance: li["ADVANCE_DED"], Uniform: li["UNIFORM_DED"], Insurance: li["INSURANCE_DED"], Retro: retro, Manual: manualInputs(manual, headBy),
 		Settings: es, Statutory: sc, Regime: regime, RegimeCfg: rc, Declaration: decl,
 		YTDGross: snapNum(snap, "ytd_gross_paise"), YTDTDS: snapNum(snap, "ytd_tds_paise")}
 
-	res, err := engine.PriceRetro(engine.RetroInput{Paid: paid, DeltaHalfDays: int(math.Round(rec.DaysDelta * 2))})
+	delta := int(math.Round(rec.DaysDelta * 2))
+	// Someone paid nothing for never being at work lost the weekly offs and holidays too; the first days
+	// recovered for that month bring those back with them.
+	if rest := int(snapNum(snap, "unworked_rest_half")); rest > 0 && delta > 0 {
+		done, err := tx.RetroRecovered(ctx, rec.RunID, rec.EmployeeID, rec.ID)
+		if err != nil {
+			return RetroPricing{}, err
+		}
+		if !done {
+			delta += rest
+		}
+	}
+	res, err := engine.PriceRetro(engine.RetroInput{Paid: paid, DeltaHalfDays: delta})
 	if err != nil {
 		return failed("calculation failed: " + err.Error()), nil
 	}

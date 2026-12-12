@@ -7,6 +7,8 @@ import (
 	"log/slog"
 
 	"github.com/SandeepHemba/HRMS/shared/events"
+
+	"github.com/SandeepHemba/HRMS/shared/timeutil"
 )
 
 // AttendanceNotifier turns hrms.attendance.* events into e-mails. Recipients were
@@ -27,33 +29,33 @@ func (n *AttendanceNotifier) Handle(ctx context.Context, m Message) error {
 	switch m.Subject {
 	case events.SubjectAttLate:
 		subject = "Late check-in: " + who
-		body = fmt.Sprintf("%s checked in %d minute(s) after the allowed start on %s.", who, ev.LateMin, ev.BusinessDate)
+		body = fmt.Sprintf("%s checked in %d minute(s) after the allowed start on %s.", who, ev.LateMin, timeutil.DisplayISODate(ev.BusinessDate))
 	case events.SubjectAttReminder:
 		subject = "Reminder: please check out"
 		body = fmt.Sprintf("You checked in at %s and have not checked out yet. If you do not check out by %s the day will be marked absent automatically.",
-			ev.CheckInAt, ev.DeadlineAt)
+			timeutil.DisplayInstant(ev.CheckInAt), ev.DeadlineAt)
 	case events.SubjectAttAutoAbsent:
 		subject = "Marked absent automatically: " + who
 		body = fmt.Sprintf("%s checked in at %s on %s but did not check out by %s, so the day was marked absent.\n\nIf this is wrong, request a regularization from the attendance page.",
-			who, ev.CheckInAt, ev.BusinessDate, ev.DeadlineAt)
+			who, timeutil.DisplayInstant(ev.CheckInAt), timeutil.DisplayISODate(ev.BusinessDate), ev.DeadlineAt)
 	case events.SubjectAttRegRequested:
 		subject = "Regularization request from " + who
-		body = fmt.Sprintf("%s asked to regularize attendance for %s.\n\nReason: %s\n\nReview: %s/attendance/regularizations", who, ev.BusinessDate, ev.Reason, n.PublicURL)
+		body = fmt.Sprintf("%s asked to regularize attendance for %s.\n\nReason: %s\n\nReview: %s/attendance/regularizations", who, timeutil.DisplayISODate(ev.BusinessDate), ev.Reason, n.PublicURL)
 	case events.SubjectAttRegDecided:
 		subject = "Your regularization request was " + lower(ev.Decision)
-		body = fmt.Sprintf("Your regularization request for %s was %s.", ev.BusinessDate, lower(ev.Decision))
+		body = fmt.Sprintf("Your regularization request for %s was %s.", timeutil.DisplayISODate(ev.BusinessDate), lower(ev.Decision))
 		if ev.Remarks != "" {
 			body += "\n\nRemarks: " + ev.Remarks
 		}
 	case events.SubjectAttVerified:
-		subject = "Your attendance for " + ev.BusinessDate + " was verified"
+		subject = "Your attendance for " + timeutil.DisplayISODate(ev.BusinessDate) + " was verified"
 		body = fmt.Sprintf("Your supervisor verified your attendance (%s) for %s.", lower(ev.Decision), ev.BusinessDate)
 		if ev.Reason != "" {
 			body += "\n\nNote: " + ev.Reason
 		}
 	case events.SubjectAttOverridden:
-		subject = "Your attendance for " + ev.BusinessDate + " was updated"
-		body = fmt.Sprintf("Your attendance for %s was recorded as %s by your supervisor.\n\nReason: %s", ev.BusinessDate, lower(ev.Decision), ev.Reason)
+		subject = "Your attendance for " + timeutil.DisplayISODate(ev.BusinessDate) + " was updated"
+		body = fmt.Sprintf("Your attendance for %s was recorded as %s by your supervisor.\n\nReason: %s", timeutil.DisplayISODate(ev.BusinessDate), lower(ev.Decision), ev.Reason)
 	default:
 		return &PermanentError{Err: fmt.Errorf("unexpected subject %s", m.Subject)}
 	}

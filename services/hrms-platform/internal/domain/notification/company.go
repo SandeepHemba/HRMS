@@ -29,7 +29,7 @@ func (n *CompanyNotifier) Handle(ctx context.Context, m Message) error {
 	case events.SubjectCompanyApproved:
 		return n.Mailer.Send(ctx, recipients(ev.AdminEmail, ev.ContactEmail),
 			"Your HRMS company account is approved",
-			fmt.Sprintf("Hello %s,\n\n%s has been approved. You can now sign in with company code %s and your e-mail or mobile number.\n\nSign in: %s\n\n-- HRMS",
+			fmt.Sprintf("Hello %s,\n\n%s has been approved. You can now sign in with company code %s and your e-mail or mobile number.\n\nSign in: %s/login\n\n-- HRMS",
 				ev.AdminName, ev.LegalName, ev.CompanyCode, n.PublicURL))
 	case events.SubjectCompanyRejected:
 		return n.Mailer.Send(ctx, recipients(ev.AdminEmail, ev.ContactEmail),

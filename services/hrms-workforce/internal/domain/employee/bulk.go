@@ -25,7 +25,7 @@ var BulkColumns = []string{"first_name", "last_name", "gender", "dob", "email", 
 	"location_code", "shift_code", "supervisor_emp_code", "doj", "role"}
 
 // BulkTemplateRow is the example row of the downloadable template.
-var BulkTemplateRow = []string{"Asha", "Verma", "FEMALE", "1995-04-12", "asha@example.com", "9876543210", "OPR", "", "", "", "", "2026-12-01", "EMPLOYEE"}
+var BulkTemplateRow = []string{"Asha", "Verma", "FEMALE", "12-04-1995", "asha@example.com", "9876543210", "OPR", "", "", "", "", "01-12-2026", "EMPLOYEE"}
 
 // BulkRow is the outcome for one CSV row.
 type BulkRow struct {

@@ -97,8 +97,14 @@ func (t *payrollTx) PublicHolidays(ctx context.Context, start, end time.Time) ([
 }
 
 func (t *payrollTx) YearToDate(ctx context.Context, fromKey, toKey int) ([]payroll.YTDRecord, error) {
-	rows, err := t.tx.Query(ctx, `SELECT i.employee_id, COALESCE(sum(i.taxable_gross_paise),0)::bigint, COALESCE(sum(i.tds_paise),0)::bigint FROM payroll_items i JOIN payroll_runs r ON r.id=i.run_id
-		WHERE i.company_id=$1 AND r.status IN ('LOCKED','PAID') AND (r.pay_year*12 + r.pay_month) >= $2 AND (r.pay_year*12 + r.pay_month) < $3 GROUP BY i.employee_id`,
+	// off-cycle payouts are income of the month they were paid in, with their own tax already withheld
+	rows, err := t.tx.Query(ctx, `SELECT employee_id, COALESCE(sum(gross),0)::bigint, COALESCE(sum(tds),0)::bigint FROM (
+			SELECT i.employee_id, i.taxable_gross_paise AS gross, i.tds_paise AS tds FROM payroll_items i JOIN payroll_runs r ON r.id=i.run_id
+			WHERE i.company_id=$1 AND r.status IN ('LOCKED','PAID') AND (r.pay_year*12 + r.pay_month) >= $2 AND (r.pay_year*12 + r.pay_month) < $3
+			UNION ALL
+			SELECT employee_id, COALESCE(taxable_paise,0), COALESCE(tds_paise,0) FROM payroll_retro_adjustments
+			WHERE company_id=$1 AND status='PAID' AND disbursement='OFF_CYCLE' AND (EXTRACT(year FROM paid_at)::int*12 + EXTRACT(month FROM paid_at)::int) BETWEEN $2 AND $3
+		) x GROUP BY employee_id`,
 		t.cid, fromKey, toKey)
 	return collect(rows, err, func(r pgx.Row) (x payroll.YTDRecord, err error) {
 		err = r.Scan(&x.Emp, &x.Gross, &x.TDS)
@@ -115,9 +121,9 @@ func (t *payrollTx) DeclarationDocs(ctx context.Context, fy string) ([]payroll.D
 }
 
 func (t *payrollTx) PendingArrears(ctx context.Context, reserve *uuid.UUID) ([]payroll.ArrearRecord, error) {
-	rows, err := t.tx.Query(ctx, `SELECT id, employee_id, kind, lop_delta::float8, delta_paise FROM payroll_arrears WHERE company_id=$1 AND status='PENDING' AND (applied_run_id IS NULL OR applied_run_id IS NOT DISTINCT FROM $2) ORDER BY created_at`, t.cid, reserve)
+	rows, err := t.tx.Query(ctx, `SELECT id, employee_id, kind, lop_delta::float8, delta_paise, source_month, source_year FROM payroll_arrears WHERE company_id=$1 AND status='PENDING' AND (applied_run_id IS NULL OR applied_run_id IS NOT DISTINCT FROM $2) ORDER BY created_at`, t.cid, reserve)
 	return collect(rows, err, func(r pgx.Row) (x payroll.ArrearRecord, err error) {
-		err = r.Scan(&x.ID, &x.Emp, &x.Kind, &x.LOP, &x.Delta)
+		err = r.Scan(&x.ID, &x.Emp, &x.Kind, &x.LOP, &x.Delta, &x.SourceMonth, &x.SourceYear)
 		return
 	})
 }
@@ -191,4 +197,23 @@ func (t *payrollTx) ReserveInstalment(ctx context.Context, kind string, id uuid.
 	}
 	_, err := t.tx.Exec(ctx, `UPDATE `+table+` SET reserved_paise=$2::bigint, payroll_run_id=CASE WHEN $2::bigint > 0 THEN $3::uuid ELSE NULL END WHERE id=$1`, id, take, run)
 	return err
+}
+
+func (t *payrollTx) ApprovedOT(ctx context.Context, start, end time.Time) (map[uuid.UUID]int, error) {
+	rows, err := t.tx.Query(ctx, `SELECT s.employee_id, sum(att_ot_minutes(s.employee_id, s.business_date))::int
+		FROM att_ot_slots s JOIN employees e ON e.id = s.employee_id
+		WHERE s.company_id = $1 AND s.status = 'APPROVED' AND s.business_date BETWEEN $2 AND $3
+		  AND s.business_date >= e.doj AND (e.exit_date IS NULL OR s.business_date <= e.exit_date)
+		GROUP BY s.employee_id`, t.cid, start, end)
+	if err != nil {
+		return nil, err
+	}
+	out := map[uuid.UUID]int{}
+	var emp uuid.UUID
+	var mins int
+	_, err = pgx.ForEachRow(rows, []any{&emp, &mins}, func() error {
+		out[emp] = mins
+		return nil
+	})
+	return out, err
 }

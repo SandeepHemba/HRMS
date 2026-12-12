@@ -54,18 +54,19 @@ func (e exItem) sub(k, f string) int64 {
 	return int64(v)
 }
 func (e exItem) line(code string) int64 {
+	var total int64 // a code can repeat: missed-attendance pay of two months is two lines
 	for _, l := range e.Lines {
 		if l.Code == code {
-			return l.AmountPaise
+			total += l.AmountPaise
 		}
 	}
-	return 0
+	return total
 }
 
 // BuildExport assembles the report tables for a run: register, statutory or tds-24q.
 func (s *Service) BuildExport(ctx context.Context, a domain.Actor, runID uuid.UUID, typ, format string) (tables []Table, base string, err error) {
 	switch typ {
-	case "register", "statutory", "tds-24q", "epf-ecr", "esic", "pt-lwf":
+	case "register", "bank-advice", "statutory", "tds-24q", "epf-ecr", "esic", "pt-lwf":
 	default:
 		return nil, "", domerr.NotFound("unknown export type")
 	}
@@ -102,6 +103,8 @@ func (s *Service) BuildExport(ctx context.Context, a domain.Actor, runID uuid.UU
 		switch typ {
 		case "register":
 			tables = []Table{registerTable(items)}
+		case "bank-advice":
+			tables = []Table{bankAdviceTable(items, run)}
 		case "statutory":
 			tables = statutoryTables(items, run)
 		case "epf-ecr":
@@ -185,6 +188,23 @@ func parseRupees(s string) int64 {
 		return -v
 	}
 	return v
+}
+
+// bankAdviceTable is the transfer list a bank needs: one row per payslip with money to pay. Employees
+// without bank details stay on it, so that the total matches the run.
+func bankAdviceTable(items []exItem, run RunView) Table {
+	t := Table{Name: "Bank Transfer Advice", Header: []string{"Emp Code", "Beneficiary Name", "Bank", "IFSC", "Account No", "Amount", "Narration"}}
+	narration := fmt.Sprintf("SALARY %s %d", strings.ToUpper(time.Month(run.PayMonth).String()[:3]), run.PayYear)
+	var total int64
+	for _, it := range items {
+		if it.Net <= 0 {
+			continue
+		}
+		t.Rows = append(t.Rows, []Cell{T(it.Code), T(it.Name), T(it.s("bank_name")), T(it.s("ifsc")), T(it.Account), NR(it.Net), T(narration)})
+		total += it.Net
+	}
+	t.Rows = append(t.Rows, []Cell{T(""), T("TOTAL"), {}, {}, {}, NR(total), {}})
+	return t
 }
 
 func statutoryTables(items []exItem, run RunView) []Table {

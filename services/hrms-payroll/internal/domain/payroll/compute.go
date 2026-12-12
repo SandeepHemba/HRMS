@@ -27,6 +27,11 @@ type ComputeTx interface {
 	YearToDate(ctx context.Context, fromKey, toKey int) ([]YTDRecord, error)
 	DeclarationDocs(ctx context.Context, fy string) ([]DeclRecord, error)
 	PendingArrears(ctx context.Context, reserve *uuid.UUID) ([]ArrearRecord, error)
+	// ManualLines are the one-off lines added to the draft run of a period.
+	ManualLines(ctx context.Context, month, year int) ([]ManualRecord, error)
+	// ApprovedOT is each employee's payable overtime minutes in the window: only time worked inside a
+	// pre-approved slot, on days they were in service.
+	ApprovedOT(ctx context.Context, start, end time.Time) (map[uuid.UUID]int, error)
 	PendingUniform(ctx context.Context, reserve *uuid.UUID) ([]Balance, error)
 	InsurancePremiums(ctx context.Context, start, end time.Time) ([]Premium, error)
 	DueInstalments(ctx context.Context, reserve *uuid.UUID, year, month int) ([]Instalment, error)
@@ -237,6 +242,20 @@ func (s *Service) compute(ctx context.Context, tx Tx, month, year int, reserve *
 		loanBy[r.Emp] = append(loanBy[r.Emp], r)
 	}
 
+	manualBy := map[uuid.UUID][]ManualRecord{}
+	manualRows, err := tx.ManualLines(ctx, month, year)
+	if err != nil {
+		return nil, err
+	}
+	for _, r := range manualRows {
+		manualBy[r.Emp] = append(manualBy[r.Emp], r)
+	}
+
+	otBy, err := tx.ApprovedOT(ctx, start, end)
+	if err != nil {
+		return nil, err
+	}
+
 	statCache := map[string]engine.Statutory{}
 	regimeCache := map[string]engine.RegimeConfig{}
 
@@ -262,7 +281,8 @@ func (s *Service) compute(ctx context.Context, tx Tx, month, year int, reserve *
 		}
 
 		// loss of pay in half-days, over the attendance window
-		lopHalf, otMin := 0, 0
+		lopHalf, otMin := 0, otBy[e.ID]
+		present, lostWorkingDay := false, false
 		isOff := func(d time.Time) bool {
 			for _, w := range e.WeeklyOff {
 				if int(w) == int(d.Weekday()) {
@@ -278,39 +298,29 @@ func (s *Service) compute(ctx context.Context, tx Tx, month, year int, reserve *
 				continue
 			}
 			a, hasAtt := attBy[e.ID][ds]
-			lv := leaveBy[e.ID][ds]
-			unpaidLeave := 0
-			if lv != nil {
-				unpaidLeave = lv.unpaid
+			in := dayInput{Rest: isOff(d) || holAll[ds] || (e.LocationID != nil && holLoc[*e.LocationID][ds]), Future: d.After(today)}
+			if hasAtt {
+				in.Status = a.status
 			}
-			switch {
-			case hasAtt && (a.status == "ABSENT" || a.status == "AUTO_ABSENT"):
-				lopHalf += 2
-			case hasAtt && a.status == "HALF_DAY":
-				lopHalf++
-				lopHalf += min(unpaidLeave, 1)
-			case hasAtt && a.status == "LEAVE":
-				lopHalf += min(unpaidLeave, 2)
-			case hasAtt: // PRESENT
-				if a.worked > e.FullDayMin {
-					otMin += a.worked - e.FullDayMin
-				}
-			case lv != nil:
-				lopHalf += min(unpaidLeave, 2)
-			case isOff(d) || holAll[ds] || (e.LocationID != nil && holLoc[*e.LocationID][ds]):
-			case d.After(today):
-			default:
-				lopHalf += 2 // working day with no record
+			if lv := leaveBy[e.ID][ds]; lv != nil {
+				in.Paid, in.Unpaid = lv.paid, lv.unpaid
 			}
+			lop, here := dayLOP(in)
+			lopHalf += lop
+			present = present || here
+			lostWorkingDay = lostWorkingDay || (lop > 0 && !in.Rest)
 		}
-		lopHalf = min(lopHalf, basis*2)
+		ownLOP := min(lopHalf, basis*2)
+		lopHalf = monthLOP(lopHalf, basis, present, lostWorkingDay)
+		unworkedRest := lopHalf - ownLOP // weekly offs and holidays forfeited because no day was worked
 
 		// structure -> heads
 		var defs []engine.HeadDef
 		fixed := map[string]engine.Paise{}
 		for _, c := range st.Comps {
+			// a head deactivated after the structure was fixed still pays: deactivation only stops new use
 			h, ok := headBy[c.Code]
-			if !ok || !h.IsActive {
+			if !ok {
 				continue
 			}
 			d := ToDef(h)
@@ -329,8 +339,9 @@ func (s *Service) compute(ctx context.Context, tx Tx, month, year int, reserve *
 		for _, a := range arrBy[e.ID] {
 			amt := a.Delta
 			if a.Kind == "ATTENDANCE" {
+				// per day of the month the attendance belongs to, not of the month that settles it
 				half := int(math.Round(a.LOP * 2))
-				amt = -engine.Pct(st.Gross, int64(half), int64(basis*2), engine.Rounding(set.RoundingMode))
+				amt = -engine.Pct(st.Gross, int64(half), int64(engine.BasisDays(es.DaysBasis, a.SourceYear, time.Month(a.SourceMonth))*2), engine.Rounding(set.RoundingMode))
 			}
 			ids = append(ids, a.ID)
 			if amt >= 0 {
@@ -348,6 +359,7 @@ func (s *Service) compute(ctx context.Context, tx Tx, month, year int, reserve *
 		in := engine.EmployeeInput{Year: year, Month: time.Month(month), Gender: e.Gender, Heads: defs, Fixed: fixed, LOPHalfDays: lopHalf, OTMinutes: otMin,
 			Settings: es, Statutory: sc}
 		in.Insurance = insBy[e.ID]
+		in.Manual = manualInputs(manualBy[e.ID], headBy)
 		for _, r := range recBy[e.ID] {
 			in.Uniform += r.Amount
 		}
@@ -457,6 +469,24 @@ func (s *Service) compute(ctx context.Context, tx Tx, month, year int, reserve *
 		if res.Net <= 0 {
 			it.Warnings = append(it.Warnings, "net pay is zero")
 		}
+		var unrecovered int64 // over-payments still owed: carried to the next run as arrears when this run is locked
+		for _, l := range res.Shortfall {
+			name := l.Name
+			if h, ok := headBy[l.Code]; ok {
+				name = h.Name
+			} else if name == "" {
+				name = systemNames[l.Code]
+			}
+			outcome := "it has not been deducted"
+			switch l.Code {
+			case "ARREARS_REC", "MISSED_ATT_REC":
+				unrecovered += l.Amount
+				outcome = "it is carried to the next payroll run"
+			case "LOAN_DED", "ADVANCE_DED", "UNIFORM_DED":
+				outcome = "it stays outstanding"
+			}
+			it.Warnings = append(it.Warnings, fmt.Sprintf("Rs %d.%02d of %s is more than the pay covers: %s", l.Amount/100, l.Amount%100, name, outcome))
+		}
 		if e.PAN == "" && it.TDS > 0 {
 			it.Warnings = append(it.Warnings, "TDS deducted but PAN is missing")
 		}
@@ -471,6 +501,15 @@ func (s *Service) compute(ctx context.Context, tx Tx, month, year int, reserve *
 			"epf":       map[string]int64{"ee": res.EPF.EE, "er": res.EPF.ER, "eps": res.EPF.EPS, "epf_er": res.EPF.EPFER, "admin": res.EPF.Admin, "edli": res.EPF.EDLI, "wage": res.EPF.Wage},
 			"tds":       map[string]int64{"projected_gross_paise": res.TDS.ProjectedGross, "taxable_paise": res.TDS.Taxable, "annual_tax_paise": res.TDS.AnnualTax},
 			"pay_month": month, "pay_year": year, "email": e.Email,
+		}
+		if len(it.Warnings) > 0 {
+			it.Snapshot["warnings"] = it.Warnings
+		}
+		if unrecovered > 0 {
+			it.Snapshot["unrecovered_paise"] = unrecovered
+		}
+		if unworkedRest > 0 {
+			it.Snapshot["unworked_rest_half"] = unworkedRest
 		}
 		if len(retroBy[e.ID]) > 0 {
 			ids := make([]uuid.UUID, 0, len(retroBy[e.ID]))

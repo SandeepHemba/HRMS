@@ -154,6 +154,8 @@ type DailyRecord struct {
 	VerifiedAt       *time.Time
 	VerificationNote string
 	ClientReference  string
+
+	ApprovedOTMin int // worked inside an approved overtime slot
 }
 
 // ManualDay is a day written by someone other than the employee's own punches.

@@ -17,6 +17,7 @@ import { useToast } from '@/components/ui/Toast'
 import { payrollApi, type FormulaCheck, type Head, type HeadInput, type Settings, type Slab, type Statutory, type TaxParams } from '@/lib/api/payroll'
 import { fmtDate } from '@/lib/format'
 import { fmtPaise, paiseToRupees, rupeesToPaise } from '@/lib/money'
+import { describeRules, StatutoryRulesModal } from './StatutoryRulesModal'
 
 const opts = (a: string[]) => a.map((v) => ({ value: v, label: v.replace(/_/g, ' ').toLowerCase().replace(/^\w/, (c) => c.toUpperCase()) }))
 
@@ -120,26 +121,18 @@ function HeadsTab() {
 }
 
 function StatutoryTab() {
-  const qc = useQueryClient(); const toast = useToast()
   const q = useQuery({ queryKey: ['payroll', 'statutory'], queryFn: payrollApi.statutory })
   const [edit, setEdit] = useState<Statutory | null>(null)
-  const [json, setJson] = useState('')
-  const [bad, setBad] = useState('')
-  const save = useMutation({ mutationFn: () => payrollApi.updateStatutory(edit!.id, { rules_json: JSON.parse(json) }),
-    onSuccess: () => { toast.success('Statutory rule saved'); setEdit(null); void qc.invalidateQueries({ queryKey: ['payroll', 'statutory'] }) }, onError: toast.error })
   const cols: ColumnDef<Statutory, any>[] = [
     { accessorKey: 'config_type', header: 'Type', meta: { filter: 'text' } }, { accessorKey: 'state_code', header: 'State' },
     { accessorKey: 'effective_from', header: 'Effective from', cell: (c) => fmtDate(c.getValue<string>()), meta: { exportValue: (r: Statutory) => r.effective_from } },
-    { id: 'rules', header: 'Rules', enableSorting: false, cell: (c) => <code className="line-clamp-1 max-w-xs text-caption">{JSON.stringify(c.row.original.rules_json)}</code>, meta: { exportValue: (r: Statutory) => JSON.stringify(r.rules_json) } },
+    { id: 'rules', header: 'Rules', enableSorting: false, cell: (c) => <span className="line-clamp-2 max-w-md whitespace-normal text-caption">{describeRules(c.row.original)}</span>, meta: { exportValue: (r: Statutory) => describeRules(r) } },
   ]
   return (<>
     <p className="mb-3 text-small text-ink-muted">PF, ESIC, professional tax and labour welfare fund rules are effective-dated masters. Verify the seeded values with your CA before the first live run.</p>
     <DataTable<Statutory> columns={cols} data={q.data?.items ?? []} loading={q.isLoading} getRowId={(r) => r.id} exportName="Statutory rules"
-      rowActions={(r) => <IconButton label={`Edit ${r.config_type} ${r.state_code}`} onClick={() => { setEdit(r); setJson(JSON.stringify(r.rules_json, null, 2)); setBad('') }}><Pencil className="size-4" /></IconButton>} />
-    <Modal open={!!edit} onClose={() => setEdit(null)} title={edit ? `${edit.config_type} · ${edit.state_code}` : ''} size="lg"
-      footer={<><Button variant="text" onClick={() => setEdit(null)}>Cancel</Button><Button loading={save.isPending} onClick={() => { try { JSON.parse(json); setBad(''); save.mutate() } catch { setBad('Rules must be valid JSON') } }}>Save</Button></>}>
-      <Textarea label="Rules (JSON, amounts in paise)" rows={14} value={json} onChange={(e) => setJson(e.target.value)} error={bad || undefined} className="font-mono text-caption" />
-    </Modal>
+      rowActions={(r) => <IconButton label={`Edit ${r.config_type} ${r.state_code}`} onClick={() => setEdit(r)}><Pencil className="size-4" /></IconButton>} />
+    {edit && <StatutoryRulesModal row={edit} onClose={() => setEdit(null)} />}
   </>)
 }
 
