@@ -21,6 +21,8 @@ import (
 type ComputeTx interface {
 	Employees(ctx context.Context, start, end time.Time) ([]EmpRow, error)
 	StructuresInForce(ctx context.Context, on time.Time) ([]StructRow, error)
+	// StructuresOverlapping are the structures in force on any day of the window, oldest first.
+	StructuresOverlapping(ctx context.Context, start, end time.Time) ([]StructRow, error)
 	Attendance(ctx context.Context, start, end time.Time) ([]AttRecord, error)
 	LeaveDays(ctx context.Context, start, end time.Time) ([]LeaveRecord, error)
 	PublicHolidays(ctx context.Context, start, end time.Time) ([]HolidayRecord, error)
@@ -111,6 +113,15 @@ func (s *Service) compute(ctx context.Context, tx Tx, month, year int, reserve *
 	}
 	for i := range srows {
 		structs[srows[i].EmployeeID] = &srows[i]
+	}
+
+	windowRows, err := tx.StructuresOverlapping(ctx, start, end)
+	if err != nil {
+		return nil, err
+	}
+	windowBy := map[uuid.UUID][]StructRow{}
+	for _, r := range windowRows {
+		windowBy[r.EmployeeID] = append(windowBy[r.EmployeeID], r)
 	}
 
 	// ---- attendance, leave, holidays -------------------------------------
@@ -300,10 +311,16 @@ func (s *Service) compute(ctx context.Context, tx Tx, month, year int, reserve *
 			}
 			return false
 		}
+		split := revisedStructures(windowBy[e.ID], start, end)
+		starts := segmentStarts(split, start)
+		segLOP := make([]int, len(split))
 		for d := start; !d.After(end); d = d.AddDate(0, 0, 1) {
 			ds := d.Format("2006-01-02")
 			if d.Before(e.DOJ) || (e.ExitDate != nil && d.After(*e.ExitDate)) {
 				lopHalf += 2
+				if split != nil {
+					segLOP[segmentOf(starts, d)] += 2
+				}
 				continue
 			}
 			a, hasAtt := attBy[e.ID][ds]
@@ -316,6 +333,9 @@ func (s *Service) compute(ctx context.Context, tx Tx, month, year int, reserve *
 			}
 			lop, here := dayLOP(in)
 			lopHalf += lop
+			if split != nil {
+				segLOP[segmentOf(starts, d)] += lop
+			}
 			present = present || here
 			lostWorkingDay = lostWorkingDay || (lop > 0 && !in.Rest)
 		}
@@ -324,23 +344,7 @@ func (s *Service) compute(ctx context.Context, tx Tx, month, year int, reserve *
 		unworkedRest := lopHalf - ownLOP // weekly offs and holidays forfeited because no day was worked
 
 		// structure -> heads
-		var defs []engine.HeadDef
-		fixed := map[string]engine.Paise{}
-		for _, c := range st.Comps {
-			// a head deactivated after the structure was fixed still pays: deactivation only stops new use
-			h, ok := headBy[c.Code]
-			if !ok {
-				continue
-			}
-			d := ToDef(h)
-			if c.Override != nil && *c.Override != "" {
-				d.Calc, d.Formula = engine.CalcFormula, *c.Override
-			}
-			defs = append(defs, d)
-			if d.Calc == engine.CalcFixed {
-				fixed[c.Code] = c.Amount
-			}
-		}
+		defs, fixed := structureHeads(*st, headBy)
 
 		// arrears
 		var posArrears, negArrears int64
@@ -368,6 +372,16 @@ func (s *Service) compute(ctx context.Context, tx Tx, month, year int, reserve *
 		in := engine.EmployeeInput{Year: year, Month: time.Month(month), Gender: e.Gender, Heads: defs, Fixed: fixed, LOPHalfDays: lopHalf, OTMinutes: otMin,
 			Settings: es, Statutory: sc}
 		in.Insurance = insBy[e.ID]
+		var base []int
+		if split != nil {
+			base = segmentBase(es.DaysBasis, engine.BasisDays(es.DaysBasis, year, time.Month(month)), starts, start, end)
+			last := split[len(split)-1]
+			in.Heads, in.Fixed = structureHeads(last, headBy)
+			for i, s := range split[:len(split)-1] {
+				d, f := structureHeads(s, headBy)
+				in.Earlier = append(in.Earlier, engine.Segment{Heads: d, Fixed: f, BaseHalf: base[i], LOPHalf: segLOP[i]})
+			}
+		}
 		in.Manual = manualInputs(manualBy[e.ID], headBy)
 		for i, h := range releasedBy[e.ID] {
 			code := releasedHoldCode
@@ -467,6 +481,15 @@ func (s *Service) compute(ctx context.Context, tx Tx, month, year int, reserve *
 		}
 		it := CalcItem{Emp: e, LOPDays: float64(lopHalf) / 2, PaidDays: float64(res.PayableHalfDays) / 2, OTMinutes: otMin, Basis: res.BasisDays,
 			Gross: res.Gross, Taxable: res.TaxableGross, Deduct: res.Deductions, Net: res.Net, EmployerCost: res.EmployerCost, ArrearsIDs: ids, ArrearsNet: net}
+		for i, half := range res.SegmentHalfDays {
+			to := end
+			if i+1 < len(starts) {
+				to = starts[i+1].AddDate(0, 0, -1)
+			}
+			it.Segments = append(it.Segments, PaySegment{StructureID: split[i].ID, EffectiveFrom: split[i].From.Format("2006-01-02"),
+				From: starts[i].Format("2006-01-02"), To: to.Format("2006-01-02"), PaidDays: float64(half) / 2,
+				LOPDays: float64(min(segLOP[i], base[i])) / 2, MonthlyGross: split[i].Gross})
+		}
 		order := map[string]int{}
 		for _, h := range heads {
 			order[h.Code] = h.DisplayOrder
@@ -518,6 +541,7 @@ func (s *Service) compute(ctx context.Context, tx Tx, month, year int, reserve *
 			"emp_code": e.Code, "employee_name": e.Name, "designation": e.Designation, "department": e.Department, "doj": e.DOJ.Format("2006-01-02"),
 			"pan": e.PAN, "uan": e.UAN, "esic_no": e.ESIC, "bank_name": e.BankName, "bank_last4": e.Last4, "ifsc": e.IFSC, "state_code": state, "gender": e.Gender,
 			"regime": string(regime), "financial_year": fy, "ytd_gross_paise": y.Gross, "ytd_tds_paise": y.TDS,
+			"segments":      it.Segments,
 			"pf_wage_paise": res.PFWage, "esi_wage_paise": res.ESIWage, "taxable_gross_paise": res.TaxableGross,
 			"epf":       map[string]int64{"ee": res.EPF.EE, "er": res.EPF.ER, "eps": res.EPF.EPS, "epf_er": res.EPF.EPFER, "admin": res.EPF.Admin, "edli": res.EPF.EDLI, "wage": res.EPF.Wage},
 			"tds":       map[string]int64{"projected_gross_paise": res.TDS.ProjectedGross, "taxable_paise": res.TDS.Taxable, "annual_tax_paise": res.TDS.AnnualTax},
@@ -549,3 +573,24 @@ func (s *Service) compute(ctx context.Context, tx Tx, month, year int, reserve *
 
 // IsNoEmployees reports whether err means the pay period had nobody on the roll.
 func IsNoEmployees(err error) bool { return errors.Is(err, errNoEmployees) }
+
+// structureHeads turns a stored structure into the engine's head definitions and fixed amounts. A head
+// deactivated after the structure was fixed still pays: deactivation only stops new use.
+func structureHeads(st StructRow, headBy map[string]HeadView) (defs []engine.HeadDef, fixed map[string]engine.Paise) {
+	fixed = map[string]engine.Paise{}
+	for _, c := range st.Comps {
+		h, ok := headBy[c.Code]
+		if !ok {
+			continue
+		}
+		d := ToDef(h)
+		if c.Override != nil && *c.Override != "" {
+			d.Calc, d.Formula = engine.CalcFormula, *c.Override
+		}
+		defs = append(defs, d)
+		if d.Calc == engine.CalcFixed {
+			fixed[c.Code] = c.Amount
+		}
+	}
+	return
+}

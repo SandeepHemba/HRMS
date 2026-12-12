@@ -23,6 +23,7 @@ import { holdAction, HoldDialog, PayoutBadge } from './HoldSalary'
 import { ManualLines } from './ManualLines'
 import { PaymentDialog } from './PaymentDialog'
 import { PayslipExtras } from './PayslipExtras'
+import { SalaryRevision } from './SalaryRevision'
 
 const Stat = ({ l, v }: { l: string; v: string }) => (<div><div className="text-caption text-ink-muted">{l}</div><div className="text-h6 tabular-nums">{v}</div></div>)
 
@@ -133,7 +134,7 @@ export function RunDetailPage() {
         {holdAction(run, r) && <IconButton label={`${holdAction(run, r)} for ${r.employee_name}`} onClick={() => setHolding(r)}>{holdAction(run, r) === 'Hold Salary' ? <PauseCircle className="size-4" /> : <PlayCircle className="size-4" />}</IconButton>}</span>} />
     <Modal open={!!item} onClose={() => setItem(null)} size="lg" title={item ? `${item.employee_name} · ${item.emp_code}` : ''}>
       {item && <><p className="mb-2 text-small text-ink-muted">Paid {item.paid_days} of {item.basis_days} days · LOP {item.lop_days}{item.overtime_minutes > 0 && ` · OT ${Math.floor(item.overtime_minutes / 60)}h ${item.overtime_minutes % 60}m`}</p>
-        {item.warnings.map((w) => <p key={w} role="alert" className="text-small text-warning">{w}</p>)}<LinesTable lines={item.lines ?? []} />
+        {item.warnings.map((w) => <p key={w} role="alert" className="text-small text-warning">{w}</p>)}<SalaryRevision segments={item.segments} /><LinesTable lines={item.lines ?? []} />
         <p className="mt-3 text-right text-h6">Net pay {fmtPaise(item.net_paise)}</p>
         {(item.payout_status !== 'PAYABLE' || holdAction(run, item)) && <section aria-label="Payout" className="mt-3 flex flex-wrap items-center justify-between gap-2 border-t border-line-soft pt-3 text-small">
           <span className="min-w-0 break-words"><PayoutBadge item={item} />{item.hold_reason ? <span className="ml-2 text-ink-muted">Reason: {item.hold_reason}</span> : <span className="text-ink-muted">This salary will be paid with the run.</span>}</span>

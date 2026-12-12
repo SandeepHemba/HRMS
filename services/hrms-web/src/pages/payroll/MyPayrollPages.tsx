@@ -16,6 +16,7 @@ import { payrollApi, type DeclDoc, type Payslip } from '@/lib/api/payroll'
 import { fmtDate } from '@/lib/format'
 import { fmtPaise, monthLabel, paiseToRupees, rupeesToPaise } from '@/lib/money'
 import { LinesTable } from './SalaryFixationPage'
+import { SalaryRevision } from './SalaryRevision'
 import { AnnualStatementPanel } from './AnnualStatement'
 import { PayslipExtras } from './PayslipExtras'
 import { Tabs } from '@/components/ui/Tabs'
@@ -49,7 +50,7 @@ function MonthlyPayslips() {
                 <Button size="sm" icon={<FileText className="size-4" />} disabled={!p.has_pdf} loading={pdf.isPending && pdf.variables === p.id} onClick={() => pdf.mutate(p.id)}>PDF</Button></div></CardBody></Card>))}
       </div>)}
     <Modal open={!!id} onClose={() => setId(null)} size="lg" title={d.data ? `Payslip · ${monthLabel(d.data.pay_month, d.data.pay_year)}` : 'Payslip'}>
-      {d.data ? <><p className="mb-2 text-small text-ink-muted">Paid days {d.data.paid_days} · Loss of pay {d.data.lop_days}</p><LinesTable lines={d.data.lines ?? []} /><p className="mt-3 text-right text-h6">Net pay {fmtPaise(d.data.net_paise)}</p><PayslipExtras own payments={d.data.payments} retro={d.data.retro_adjustments} /></> : <PageLoader />}
+      {d.data ? <><p className="mb-2 text-small text-ink-muted">Paid days {d.data.paid_days} · Loss of pay {d.data.lop_days}</p><SalaryRevision segments={d.data.segments} /><LinesTable lines={d.data.lines ?? []} /><p className="mt-3 text-right text-h6">Net pay {fmtPaise(d.data.net_paise)}</p><PayslipExtras own payments={d.data.payments} retro={d.data.retro_adjustments} /></> : <PageLoader />}
     </Modal>
   </>)
 }

@@ -66,7 +66,7 @@ func (c *Computed) detail(withLines bool) RunDetail {
 	}
 	for _, it := range c.Items {
 		v := ItemView{EmployeeID: it.Emp.ID, EmpCode: it.Emp.Code, EmployeeName: it.Emp.Name, PaidDays: it.PaidDays, LOPDays: it.LOPDays, OTMinutes: it.OTMinutes, BasisDays: it.Basis,
-			Gross: it.Gross, Deductions: it.Deduct, Net: it.Net, TDS: it.TDS, EmployerCost: it.EmployerCost, ArrearsNet: it.ArrearsNet, Status: "CALCULATED", PayoutStatus: PayoutPayable, Warnings: it.Warnings}
+			Gross: it.Gross, Deductions: it.Deduct, Net: it.Net, TDS: it.TDS, EmployerCost: it.EmployerCost, ArrearsNet: it.ArrearsNet, Status: "CALCULATED", PayoutStatus: PayoutPayable, Warnings: it.Warnings, Segments: it.Segments}
 		if v.Warnings == nil {
 			v.Warnings = []string{}
 		}

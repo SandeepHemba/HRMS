@@ -117,17 +117,18 @@ func (t *payrollTx) Runs(ctx context.Context) ([]payroll.RunView, error) {
 func (t *payrollTx) RunItems(ctx context.Context, runID uuid.UUID) ([]payroll.ItemView, error) {
 	rows, err := t.tx.Query(ctx, `SELECT i.id, i.employee_id, e.emp_code, trim(e.first_name || ' ' || e.last_name), i.paid_days::float8, i.lop_days::float8, i.overtime_minutes, i.basis_days,
 			i.gross_paise, i.total_deductions_paise, i.net_paise, i.tds_paise, i.employer_cost_paise, i.status, i.payslip_minio_key IS NOT NULL,
-			COALESCE(i.snapshot->'warnings', '[]'::jsonb), i.payout_status, COALESCE(i.hold_reason,''), COALESCE(h.release_method,''), h.released_at, h.paid_at IS NOT NULL
+			COALESCE(i.snapshot->'warnings', '[]'::jsonb), i.payout_status, COALESCE(i.hold_reason,''), COALESCE(h.release_method,''), h.released_at, h.paid_at IS NOT NULL, COALESCE(i.snapshot->'segments', 'null'::jsonb)
 		FROM payroll_items i JOIN employees e ON e.id=i.employee_id
 		LEFT JOIN payroll_salary_holds h ON h.run_id=i.run_id AND h.employee_id=i.employee_id WHERE i.company_id=$1 AND i.run_id=$2 ORDER BY e.emp_code`, t.cid, runID)
 	return collect(rows, err, func(r pgx.Row) (v payroll.ItemView, err error) {
 		var id uuid.UUID
-		var warnings []byte
-		if err = r.Scan(&id, &v.EmployeeID, &v.EmpCode, &v.EmployeeName, &v.PaidDays, &v.LOPDays, &v.OTMinutes, &v.BasisDays, &v.Gross, &v.Deductions, &v.Net, &v.TDS, &v.EmployerCost, &v.Status, &v.HasPayslip, &warnings, &v.PayoutStatus, &v.HoldReason, &v.ReleaseMethod, &v.ReleasedAt, &v.ReleasePaid); err != nil {
+		var warnings, segments []byte
+		if err = r.Scan(&id, &v.EmployeeID, &v.EmpCode, &v.EmployeeName, &v.PaidDays, &v.LOPDays, &v.OTMinutes, &v.BasisDays, &v.Gross, &v.Deductions, &v.Net, &v.TDS, &v.EmployerCost, &v.Status, &v.HasPayslip, &warnings, &v.PayoutStatus, &v.HoldReason, &v.ReleaseMethod, &v.ReleasedAt, &v.ReleasePaid, &segments); err != nil {
 			return
 		}
 		v.ID, v.Warnings = &id, []string{}
 		_ = json.Unmarshal(warnings, &v.Warnings)
+		_ = json.Unmarshal(segments, &v.Segments)
 		return
 	})
 }
@@ -225,7 +226,13 @@ func (t *payrollTx) MyPayslips(ctx context.Context, emp uuid.UUID) ([]payroll.Pa
 func (t *payrollTx) MyPayslip(ctx context.Context, itemID, emp uuid.UUID) (payroll.PayslipSummary, error) {
 	v, err := scanSlip(t.tx.QueryRow(ctx, `SELECT `+slipCols+`
 		FROM payroll_items i JOIN payroll_runs r ON r.id=i.run_id WHERE i.id=$1 AND i.company_id=$2 AND i.employee_id=$3 AND r.status IN ('LOCKED','PAID')`, itemID, t.cid, emp))
-	return v, nr(err)
+	if err != nil {
+		return v, nr(err)
+	}
+	var segments []byte
+	err = t.tx.QueryRow(ctx, `SELECT COALESCE(snapshot->'segments', 'null'::jsonb) FROM payroll_items WHERE id=$1 AND company_id=$2`, itemID, t.cid).Scan(&segments)
+	_ = json.Unmarshal(segments, &v.Segments)
+	return v, err
 }
 
 func (t *payrollTx) PayslipFile(ctx context.Context, itemID, emp uuid.UUID) (key, code string, month, year int, err error) {

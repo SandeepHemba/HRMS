@@ -9,6 +9,9 @@ import "sort"
 type RetroInput struct {
 	Paid          EmployeeInput
 	DeltaHalfDays int
+	// EarlierDelta is how many of those half-days fall in each Paid.Earlier segment (same sign); the rest
+	// belong to the salary in force at the end of the month.
+	EarlierDelta []int
 }
 
 // RetroResult is the exact difference between the month as paid and the month as it should have been.
@@ -70,6 +73,12 @@ func PriceRetro(in RetroInput) (RetroResult, error) {
 	}
 	next := in.Paid
 	next.LOPHalfDays = lop
+	next.Earlier = append([]Segment(nil), in.Paid.Earlier...)
+	for i := range next.Earlier {
+		if i < len(in.EarlierDelta) {
+			next.Earlier[i].LOPHalf = max(next.Earlier[i].LOPHalf-in.EarlierDelta[i], 0)
+		}
+	}
 	b, err := Compute(next)
 	if err != nil {
 		return RetroResult{}, err

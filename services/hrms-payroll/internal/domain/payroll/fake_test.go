@@ -190,3 +190,6 @@ func (f *fakeTx) ReleasedHolds(context.Context, int, int) ([]ReleasedHold, error
 func (f *fakeTx) ReserveHold(context.Context, uuid.UUID, uuid.UUID) error         { return nil }
 func (f *fakeTx) ApplyHolds(context.Context, uuid.UUID) error                     { return nil }
 func (f *fakeTx) SettleHolds(context.Context, uuid.UUID) error                    { return nil }
+func (f *fakeTx) StructuresOverlapping(context.Context, time.Time, time.Time) ([]StructRow, error) {
+	return f.structs, nil
+}

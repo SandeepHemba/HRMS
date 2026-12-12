@@ -308,6 +308,15 @@ func queueRevisionArrears(ctx context.Context, tx Tx, empID uuid.UUID, from time
 	}
 	for _, x := range pers {
 		amt := engine.Prorate(deltaMonthly, x.Basis, int(x.Paid*2+0.5), engine.RoundNearestRupee)
+		// the month the revision starts in only owes the days from that date, shared as a regular run does
+		if from.After(x.Start) && !from.After(x.End) {
+			kind := engine.CalendarDays
+			if x.Basis == 26 {
+				kind = engine.Fixed26
+			}
+			share := segmentBase(kind, x.Basis, []time.Time{x.Start, from}, x.Start, x.End)[1]
+			amt = engine.Pct(amt, int64(share), int64(x.Basis*2), engine.RoundNearestRupee)
+		}
 		if amt == 0 {
 			continue
 		}

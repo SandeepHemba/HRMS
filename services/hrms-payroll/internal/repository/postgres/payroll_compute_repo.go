@@ -35,11 +35,21 @@ func (t *payrollTx) Employees(ctx context.Context, start, end time.Time) ([]payr
 
 // StructuresInForce returns the active structures in force on a date with their components.
 func (t *payrollTx) StructuresInForce(ctx context.Context, on time.Time) ([]payroll.StructRow, error) {
-	rows_structs, qerr_structs := t.tx.Query(ctx, `SELECT s.employee_id, s.id, s.monthly_gross_paise FROM employee_salary_structures s
-		WHERE s.company_id=$1 AND s.is_active AND s.effective_from <= $2 AND (s.effective_to IS NULL OR s.effective_to >= $2)`, t.cid, on)
+	return t.structures(ctx, on, on)
+}
+
+// StructuresOverlapping returns the active structures in force on any day of the window, oldest first.
+func (t *payrollTx) StructuresOverlapping(ctx context.Context, start, end time.Time) ([]payroll.StructRow, error) {
+	return t.structures(ctx, start, end)
+}
+
+func (t *payrollTx) structures(ctx context.Context, start, end time.Time) ([]payroll.StructRow, error) {
+	rows_structs, qerr_structs := t.tx.Query(ctx, `SELECT s.employee_id, s.id, s.monthly_gross_paise, s.effective_from FROM employee_salary_structures s
+		WHERE s.company_id=$1 AND s.is_active AND s.effective_from <= $2 AND (s.effective_to IS NULL OR s.effective_to >= $3)
+		ORDER BY s.employee_id, s.effective_from`, t.cid, end, start)
 	structs, err := collect(rows_structs, qerr_structs,
 		func(r pgx.Row) (x payroll.StructRow, err error) {
-			err = r.Scan(&x.EmployeeID, &x.ID, &x.Gross)
+			err = r.Scan(&x.EmployeeID, &x.ID, &x.Gross, &x.From)
 			return
 		})
 	if err != nil {
@@ -54,7 +64,7 @@ func (t *payrollTx) StructuresInForce(ctx context.Context, on time.Time) ([]payr
 		c   payroll.StructComp
 	}
 	rows_comps, qerr_comps := t.tx.Query(ctx, `SELECT c.structure_id, h.code, c.amount_paise, c.formula_override FROM employee_salary_components c JOIN salary_heads h ON h.id=c.salary_head_id
-		JOIN employee_salary_structures s ON s.id=c.structure_id WHERE c.company_id=$1 AND s.is_active AND s.effective_from <= $2 AND (s.effective_to IS NULL OR s.effective_to >= $2)`, t.cid, on)
+		JOIN employee_salary_structures s ON s.id=c.structure_id WHERE c.company_id=$1 AND s.is_active AND s.effective_from <= $2 AND (s.effective_to IS NULL OR s.effective_to >= $3)`, t.cid, end, start)
 	comps, err := collect(rows_comps, qerr_comps,
 		func(r pgx.Row) (x comp, err error) {
 			err = r.Scan(&x.sid, &x.c.Code, &x.c.Amount, &x.c.Override)
