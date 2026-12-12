@@ -37,8 +37,11 @@ type RetroTx interface {
 	RetroIncluded(ctx context.Context, run uuid.UUID) ([]RetroApply, error)
 	// SetRetroQueued moves a PENDING adjustment to QUEUED_NEXT_RUN; false when it is not PENDING any more.
 	SetRetroQueued(ctx context.Context, id, by uuid.UUID) (bool, error)
-	// SetRetroUnqueued returns a queued adjustment that no run has consumed to PENDING.
-	SetRetroUnqueued(ctx context.Context, id uuid.UUID) (bool, error)
+	// SetRetroUnqueued returns a queued adjustment to PENDING unless a run past DRAFT holds it. holder is
+	// the DRAFT run that had reserved it (nil when none had); ok is false when nothing was changed.
+	SetRetroUnqueued(ctx context.Context, id uuid.UUID) (holder *uuid.UUID, ok bool, err error)
+	// SetRetroDismissed cancels a PENDING adjustment; false when it is not PENDING any more.
+	SetRetroDismissed(ctx context.Context, id uuid.UUID, reason string) (bool, error)
 	// PayRetroOffCycle writes the permanent payment record and moves the adjustment PENDING -> PAID atomically.
 	PayRetroOffCycle(ctx context.Context, p RetroPayout) (payment uuid.UUID, err error)
 	// RecordRunPayments writes one PAID REGULAR_RUN record per payslip with a positive net.
@@ -289,7 +292,7 @@ func (s *Service) retroPricing(ctx context.Context, tx Tx, rec RetroRecord) (Ret
 	}
 	paid := engine.EmployeeInput{Year: src.Year, Month: time.Month(src.Month), Gender: gender, Heads: defs, Fixed: fixed,
 		LOPHalfDays: int(math.Round(src.Item.LOPDays * 2)), OTMinutes: src.Item.OTMinutes,
-		ArrearsPaise: li["ARREARS"], ArrearsRecovery: li["ARREARS_REC"], Loan: li["LOAN_DED"], Uniform: li["UNIFORM_DED"], Insurance: li["INSURANCE_DED"], Retro: retro,
+		ArrearsPaise: li["ARREARS"], ArrearsRecovery: li["ARREARS_REC"], Loan: li["LOAN_DED"], Advance: li["ADVANCE_DED"], Uniform: li["UNIFORM_DED"], Insurance: li["INSURANCE_DED"], Retro: retro,
 		Settings: es, Statutory: sc, Regime: regime, RegimeCfg: rc, Declaration: decl,
 		YTDGross: snapNum(snap, "ytd_gross_paise"), YTDTDS: snapNum(snap, "ytd_tds_paise")}
 

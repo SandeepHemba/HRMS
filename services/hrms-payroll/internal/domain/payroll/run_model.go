@@ -200,7 +200,7 @@ type Premium struct {
 	Amount int64
 }
 
-// Reservation kinds: where a LOAN_DED reservation lives.
+// Reservation kinds: where a LOAN_DED or ADVANCE_DED reservation lives.
 const (
 	ReserveLoanSchedule    = "loan_repayment_schedule"
 	ReserveFinanceRecovery = "finance_recoveries"
@@ -211,6 +211,7 @@ type Instalment struct {
 	Kind    string // ReserveLoanSchedule | ReserveFinanceRecovery
 	ID, Emp uuid.UUID
 	Balance int64
+	Advance bool // a salary or programme advance (ADVANCE_DED), not a loan (LOAN_DED)
 }
 
 // LockItem is a payroll item read back for payslip generation.

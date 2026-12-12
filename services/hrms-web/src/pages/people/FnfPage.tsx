@@ -45,12 +45,12 @@ function Statement({ f }: { f: Fnf }) {
       <dl className="grid grid-cols-2 gap-3">
         <KV k="Employee">{f.employee_name} ({f.emp_code})</KV><KV k="Designation">{f.designation || '—'}</KV>
         <KV k="Joined">{fmtDate(f.doj)}</KV><KV k="Last working day">{fmtDate(f.last_working_day)}</KV>
-        <KV k="Service">{f.completed_years} completed year(s)</KV><KV k="Status"><StatusBadge status={f.status} /></KV>
+        <KV k="Gratuity service">{f.completed_years} year(s)</KV><KV k="Status"><StatusBadge status={f.status} /></KV>
         <KV k="Reason for exit">{f.exit_reason}</KV><KV k="Monthly gross">{fmtPaise(f.monthly_gross_paise)}</KV>
       </dl>
       <section aria-label="Payable">
         <h3 className="mb-1 text-small font-medium text-success">Payable to the employee</h3>
-        <Line k="Gratuity" v={fmtPaise(f.gratuity_paise)} sub={f.gratuity_eligible ? `${f.completed_years} years × 15/26 × (Basic + DA ${fmtPaise(f.monthly_basic_da_paise)})` : 'Not eligible — fewer than 5 completed years'} />
+        <Line k="Gratuity" v={fmtPaise(f.gratuity_paise)} sub={f.gratuity_eligible ? `${f.completed_years} years (a final part year over 6 months counts) × 15/26 × (Basic + DA ${fmtPaise(f.monthly_basic_da_paise)})` : 'Not eligible — fewer than 5 completed years'} />
         <Line k="Leave encashment" v={fmtPaise(f.leave_encashment_paise)} sub={`${f.leave_encashment_days} day(s) · ${f.encashment_basis === 'GROSS_30' ? 'Gross ÷ 30' : 'Basic ÷ 26'}`} />
         {b.leave.map((l) => <p key={l.code} className="pl-3 text-caption text-ink-muted">{l.name}: balance {l.balance_days} · cap {l.max_encashable_days} · encashed {l.encashed_days}</p>)}
         {f.manual_adjustment_paise > 0 && <Line k="Manual adjustment" v={fmtPaise(f.manual_adjustment_paise)} sub={f.manual_adjustment_reason} />}
@@ -59,7 +59,7 @@ function Statement({ f }: { f: Fnf }) {
       <section aria-label="Recoveries">
         <h3 className="mb-1 text-small font-medium text-danger">Recovered from the employee</h3>
         <Line k="Notice shortfall" v={fmtPaise(f.notice_recovery_paise)} sub={`${f.notice_served_days} of ${f.required_notice_days} notice days served (${f.notice_shortfall_days} short)`} />
-        <Line k="Loans" v={fmtPaise(f.loan_recovery_paise)} />{b.loans.map((l) => <p key={l.id} className="pl-3 text-caption text-ink-muted">{l.head}: {fmtPaise(l.outstanding_paise)}</p>)}
+        <Line k="Loans & salary advances" v={fmtPaise(f.loan_recovery_paise)} />{b.loans.map((l) => <p key={l.id} className="pl-3 text-caption text-ink-muted">{l.salary_advance ? 'Advance Recovery' : 'Loan Recovery'} · {l.head}: {fmtPaise(l.outstanding_paise)} (principal + interest to date{l.interest_waived_paise ? `; ${fmtPaise(l.interest_waived_paise)} unaccrued interest waived` : ''})</p>)}
         <Line k="Advances" v={fmtPaise(f.advance_recovery_paise)} />{b.advances.map((l, i) => <p key={i} className="pl-3 text-caption text-ink-muted">{l.label}: {fmtPaise(l.amount_paise)}</p>)}
         <Line k="Uniform" v={fmtPaise(f.uniform_recovery_paise)} />{b.uniform.map((l, i) => <p key={i} className="pl-3 text-caption text-ink-muted">{l.label}: {fmtPaise(l.amount_paise)}</p>)}
         {f.manual_adjustment_paise < 0 && <Line k="Manual adjustment" v={fmtPaise(-f.manual_adjustment_paise)} sub={f.manual_adjustment_reason} />}

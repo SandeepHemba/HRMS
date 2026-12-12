@@ -134,7 +134,7 @@ func (s *Service) DisableTOTP(ctx context.Context, a domain.Actor, password, cod
 		}
 		match, _, verr := crypto.VerifyPassword(password, u.PasswordHash, s.PasswordParams)
 		if verr != nil || !match {
-			return domerr.Unauthorized("invalid credentials")
+			return domerr.BadRequest("current password is incorrect") // not 401: the session itself is fine
 		}
 		ok, err := s.checkTOTP(ctx, &u, code)
 		if err != nil {

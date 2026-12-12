@@ -243,7 +243,8 @@ Admin (`/api/v1/admin/payroll`). Pricing and queueing need `payroll.runs.process
 | `GET /retro-adjustments?status=` | process | `{items:[…]}`, status `PENDING \| QUEUED_NEXT_RUN \| PAID \| VOID`. Stale prices are refreshed on read. |
 | `GET /retro-adjustments/:id` | process | One adjustment with `days[]`. |
 | `POST /retro-adjustments/:id/reprice` - `POST /retro-adjustments/reprice` | process | Re-price one, or every stale one. |
-| `POST /retro-adjustments/queue` `{ids}` - `POST /retro-adjustments/:id/unqueue` | process | Include in the employee's next regular run, or take it back (until that run is processed). |
+| `POST /retro-adjustments/queue` `{ids}` - `POST /retro-adjustments/:id/unqueue` | process | Include in the employee's next regular run, or take it back (until that run is processed; a DRAFT run is recalculated without it). |
+| `POST /retro-adjustments/:id/dismiss` `{reason}` | process | Cancel a pending adjustment that cannot be priced. |
 | `POST /retro-adjustments/:id/pay-off-cycle` `{payment_mode, payment_reference, paid_on, note?}` | lock | Pay now, outside a run. |
 | `POST /retro-adjustments/pay-off-cycle` `{ids (max 200), …same}` | lock | Batch payout with one mode, reference and date. |
 | `GET /retro-adjustments/:id/pdf` | process | Off-cycle receipt (PDF bytes, only when paid off-cycle). |
@@ -272,3 +273,4 @@ Shapes
 | `/admin/payroll/runs/:id` | Admin | Mark paid dialog with optional payment details; breakup shows payment history and recovery |
 | `/employee/payslips` | Employee | Breakup shows payment details and the recovery breakdown, with the off-cycle receipt download |
 
+**Own payroll identifiers:** `GET /api/v1/payroll/my-profile` (`payroll.self.view`) returns the signed-in employee's PAN, UAN, ESIC number and bank account masked, with the bank name and IFSC.

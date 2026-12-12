@@ -135,6 +135,19 @@ func (h *Handlers) runRoutes(rg *gin.RouterGroup, mw *middleware.Auth) {
 			respond(c, 200, v, err)
 		}
 	})
+	a.POST("/retro-adjustments/:id/dismiss", process, func(c *gin.Context) {
+		id, ok := pid(c, "id")
+		if !ok {
+			return
+		}
+		var in struct {
+			Reason string `json:"reason"`
+		}
+		if bind(c, &in) {
+			v, err := h.Payroll.DismissRetro(c.Request.Context(), actorOf(c), id, in.Reason)
+			respond(c, 200, v, err)
+		}
+	})
 	a.POST("/retro-adjustments/:id/pay-off-cycle", lock, func(c *gin.Context) {
 		id, ok := pid(c, "id")
 		if !ok {

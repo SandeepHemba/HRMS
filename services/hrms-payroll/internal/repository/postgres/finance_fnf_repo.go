@@ -47,11 +47,11 @@ func (t *financeTx) EncashableLeave(ctx context.Context, emp uuid.UUID, year int
 }
 
 func (t *financeTx) RunningLoans(ctx context.Context, emp uuid.UUID) ([]finance.LoanBalance, error) {
-	rows, err := t.tx.Query(ctx, `SELECT l.id, h.name, l.outstanding_paise, EXISTS (SELECT 1 FROM loan_repayment_schedule x WHERE x.loan_id=l.id AND x.reserved_paise>0)
+	rows, err := t.tx.Query(ctx, `SELECT l.id, h.name, h.category = 'SALARY_ADVANCE', l.outstanding_paise, EXISTS (SELECT 1 FROM loan_repayment_schedule x WHERE x.loan_id=l.id AND x.reserved_paise>0)
 		FROM employee_loans l JOIN loan_advance_heads h ON h.company_id=l.company_id AND h.id=l.head_id
 		WHERE l.company_id=$1 AND l.employee_id=$2 AND l.status='DISBURSED' AND l.outstanding_paise>0 ORDER BY l.created_at`, t.cid, emp)
 	return collect(rows, err, func(r pgx.Row) (l finance.LoanBalance, err error) {
-		err = r.Scan(&l.ID, &l.Head, &l.OutstandPaise, &l.Held)
+		err = r.Scan(&l.ID, &l.Head, &l.Advance, &l.OutstandPaise, &l.Held)
 		return
 	})
 }
@@ -63,7 +63,7 @@ func scanRecovery(r pgx.Row) (l finance.RecoveryLine, err error) {
 
 func (t *financeTx) AdvanceRecoveries(ctx context.Context, emp uuid.UUID) ([]finance.RecoveryLine, error) {
 	rows, err := t.tx.Query(ctx, `SELECT program_name, balance_paise, false FROM program_advances WHERE company_id=$1 AND employee_id=$2 AND status IN ('DISBURSED','PARTIALLY_ADJUSTED') AND balance_paise>0
-		UNION ALL SELECT 'Advance recovery', amount_paise - recovered_paise, reserved_paise>0 FROM finance_recoveries WHERE company_id=$1 AND employee_id=$2 AND status='PENDING' AND amount_paise > recovered_paise`, t.cid, emp)
+		UNION ALL SELECT 'Advance Recovery', amount_paise - recovered_paise, reserved_paise>0 FROM finance_recoveries WHERE company_id=$1 AND employee_id=$2 AND status='PENDING' AND amount_paise > recovered_paise`, t.cid, emp)
 	return collect(rows, err, scanRecovery)
 }
 
@@ -148,9 +148,6 @@ func (t *financeTx) ActiveReports(ctx context.Context, emp uuid.UUID) (n int, er
 // instalments), unadjusted program advances, and pending finance and uniform recoveries.
 func (t *financeTx) CloseRecoveries(ctx context.Context, emp uuid.UUID) error {
 	for _, q := range []string{
-		`UPDATE loan_repayment_schedule SET paid_paise=emi_paise, status='PREPAID' WHERE company_id=$1 AND employee_id=$2 AND status='PENDING'
-			AND loan_id IN (SELECT id FROM employee_loans WHERE company_id=$1 AND employee_id=$2 AND status='DISBURSED' AND outstanding_paise>0)`,
-		`UPDATE employee_loans SET outstanding_paise=0, status='CLOSED', closed_at=now() WHERE company_id=$1 AND employee_id=$2 AND status='DISBURSED' AND outstanding_paise>0`,
 		`UPDATE program_advances SET adjusted_paise=adjusted_paise+balance_paise, balance_paise=0, status='SETTLED', settlement_mode='PAYROLL', settled_at=now()
 			WHERE company_id=$1 AND employee_id=$2 AND status IN ('DISBURSED','PARTIALLY_ADJUSTED') AND balance_paise>0`,
 		`UPDATE finance_recoveries SET recovered_paise=amount_paise, status='DEDUCTED' WHERE company_id=$1 AND employee_id=$2 AND status='PENDING' AND amount_paise>recovered_paise`,

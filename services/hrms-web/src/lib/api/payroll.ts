@@ -42,18 +42,21 @@ export interface RetroDay {
   business_date: string; old_status: string; new_status: string; settled_lop_days: number; current_lop_days: number; payable_days_delta: number; source: string
   verified_by?: string; verified_by_name?: string; verified_at?: string; verification_note?: string; client_reference?: string
 }
-export type RetroStatus = 'PENDING' | 'QUEUED_NEXT_RUN' | 'PAID' | 'VOID'
+export type RetroStatus = 'PENDING' | 'QUEUED_NEXT_RUN' | 'PAID' | 'VOID' | 'CANCELLED'
 export interface RetroBreakdown {
   adjustment_id: string; role: 'INCLUDED_IN_THIS_PAYSLIP' | 'SOURCE_OF_THIS_PAYSLIP'; source_month: number; source_year: number; source_period: string; status: string
   settlement?: 'REGULAR_RUN' | 'OFF_CYCLE_RETRO'; payable_days_delta: number; original_net_paise: number | null; gross_paise: number | null; statutory_paise: number | null
-  tds_paise: number | null; net_paise: number | null; taxable_paise: number | null; applied_run_id?: string; payment?: PaymentView; paid_at?: string; days: RetroDay[]
+  tds_paise: number | null; net_paise: number | null; taxable_paise: number | null; applied_run_id?: string; applied_period?: string; payment?: PaymentView; paid_at?: string; days: RetroDay[]
 }
 export interface RetroAdjustment {
   id: string; employee_id: string; emp_code: string; employee_name: string; run_id: string; source_month: number; source_year: number; status: RetroStatus
   payable_days_delta: number; dates_count: number; original_net_paise: number | null; gross_paise: number | null; statutory_paise: number | null; tds_paise: number | null
   net_paise: number | null; taxable_paise: number | null; employer_cost_paise: number | null; priced_at: string | null; stale: boolean
   last_verified_by?: string; last_verified_at?: string; disbursement?: 'NEXT_RUN' | 'OFF_CYCLE'; applied_run_id?: string; payment_record_id?: string; paid_at?: string; days?: RetroDay[]
+  held_run_status?: string; cancel_reason?: string; pricing?: { error?: string }
 }
+/** The employee's own statutory and bank identifiers, masked by the server. */
+export interface MyPayrollProfile { pan: string | null; uan: string | null; esic_no: string | null; bank_name: string | null; bank_account_last4: string | null; ifsc: string | null }
 export interface PaidInput { payment_mode?: string; payment_reference?: string; paid_on?: string; note?: string }
 
 const A = '/admin/payroll'
@@ -90,9 +93,11 @@ export const payrollApi = {
   reprice: (id: string) => http.post<RetroAdjustment>(`${A}/retro-adjustments/${id}/reprice`, {}),
   queueRetro: (ids: string[]) => http.post<{ items: RetroAdjustment[] }>(`${A}/retro-adjustments/queue`, { ids }),
   unqueueRetro: (id: string) => http.post<RetroAdjustment>(`${A}/retro-adjustments/${id}/unqueue`, {}),
+  dismissRetro: (id: string, reason: string) => http.post<RetroAdjustment>(`${A}/retro-adjustments/${id}/dismiss`, { reason }),
   payRetro: (id: string, b: PaidInput) => http.post<RetroAdjustment>(`${A}/retro-adjustments/${id}/pay-off-cycle`, b),
   payRetroBatch: (ids: string[], b: PaidInput) => http.post<{ items: RetroAdjustment[] }>(`${A}/retro-adjustments/pay-off-cycle`, { ids, ...b }),
   arrears: (status?: string) => http.get<{ items: Arrear[] }>(`${A}/arrears`, { status }),
+  myProfile: () => http.get<MyPayrollProfile>('/payroll/my-profile'),
   myStructure: () => http.get<StructureDoc>('/payroll/my-structure'),
   myPayslips: () => http.get<{ items: Payslip[] }>('/payroll/my-payslips'),
   myPayslip: (id: string) => http.get<Payslip>(`/payroll/my-payslips/${id}`),

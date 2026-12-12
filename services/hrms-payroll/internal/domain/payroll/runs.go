@@ -143,48 +143,54 @@ func (s *Service) CreateRun(ctx context.Context, a domain.Actor, in RunInput) (o
 		} else {
 			rid = uuid.New()
 		}
-		if err := tx.ReleaseReservations(ctx, rid); err != nil {
-			return err
-		}
-		if !existing {
-			// the run row must exist before arrears can reference it
-			if err := tx.InsertDraftRun(ctx, rid, in.Month, in.Year); err != nil {
-				return err
-			}
-		}
-		c, err := s.compute(ctx, tx, in.Month, in.Year, &rid)
-		if err != nil {
-			return mapNoEmployees(err)
-		}
-		if err := tx.ClearItems(ctx, rid); err != nil {
-			return err
-		}
-		det := c.detail(false)
-		if err := tx.SetRunTotals(ctx, rid, c.Start, c.End, det.Totals.Employees, det.Totals.Gross, det.Totals.Deductions, det.Totals.Net, c.Settings); err != nil {
-			return err
-		}
-		for _, it := range c.Items {
-			if err := tx.SaveItem(ctx, rid, it); err != nil {
-				return err
-			}
-		}
-		run, err := tx.Run(ctx, rid)
-		if err != nil {
-			return err
-		}
-		action := "PAYROLL_RUN_CREATED"
-		if existing {
-			action = "PAYROLL_RUN_REGENERATED"
-		}
-		if err := audit(ctx, tx, cid, action, "payroll_runs", rid.String(), nil, map[string]any{"month": in.Month, "year": in.Year, "employees": det.Totals.Employees,
-			"gross_paise": det.Totals.Gross, "net_paise": det.Totals.Net, "skipped": len(c.Skipped)}, ""); err != nil {
-			return err
-		}
-		out = det
-		out.Run = &run
-		return nil
+		out, err = s.buildDraft(ctx, tx, cid, rid, in.Month, in.Year, existing)
+		return err
 	})
 	return
+}
+
+// buildDraft (re)computes a DRAFT run inside the caller's transaction: it frees what the run had
+// reserved, computes every payslip again and stores the result.
+func (s *Service) buildDraft(ctx context.Context, tx Tx, cid, rid uuid.UUID, month, year int, existing bool) (out RunDetail, err error) {
+	if err := tx.ReleaseReservations(ctx, rid); err != nil {
+		return out, err
+	}
+	if !existing {
+		// the run row must exist before arrears can reference it
+		if err := tx.InsertDraftRun(ctx, rid, month, year); err != nil {
+			return out, err
+		}
+	}
+	c, err := s.compute(ctx, tx, month, year, &rid)
+	if err != nil {
+		return out, mapNoEmployees(err)
+	}
+	if err := tx.ClearItems(ctx, rid); err != nil {
+		return out, err
+	}
+	det := c.detail(false)
+	if err := tx.SetRunTotals(ctx, rid, c.Start, c.End, det.Totals.Employees, det.Totals.Gross, det.Totals.Deductions, det.Totals.Net, c.Settings); err != nil {
+		return out, err
+	}
+	for _, it := range c.Items {
+		if err := tx.SaveItem(ctx, rid, it); err != nil {
+			return out, err
+		}
+	}
+	run, err := tx.Run(ctx, rid)
+	if err != nil {
+		return out, err
+	}
+	action := "PAYROLL_RUN_CREATED"
+	if existing {
+		action = "PAYROLL_RUN_REGENERATED"
+	}
+	if err := audit(ctx, tx, cid, action, "payroll_runs", rid.String(), nil, map[string]any{"month": month, "year": year, "employees": det.Totals.Employees,
+		"gross_paise": det.Totals.Gross, "net_paise": det.Totals.Net, "skipped": len(c.Skipped)}, ""); err != nil {
+		return out, err
+	}
+	det.Run = &run
+	return det, nil
 }
 
 func (s *Service) ListRuns(ctx context.Context, a domain.Actor) (out []RunView, err error) {

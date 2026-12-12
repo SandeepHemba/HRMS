@@ -111,6 +111,10 @@ export interface LeaveType {
   annual_days: number; carry_forward_max: number; half_day_allowed: boolean; gender?: string
   max_consecutive_days?: number; count_weekly_offs: boolean; active: boolean
 }
+export interface LeaveTypeInput {
+  code: string; name: string; paid: boolean; tracked: boolean; accrual: LeaveType['accrual']; annual_days: number; carry_forward_max: number
+  half_day_allowed: boolean; gender?: string; max_consecutive_days?: number; count_weekly_offs: boolean; active: boolean
+}
 export interface Holiday { id: string; date: string; name: string; kind: 'PUBLIC' | 'OPTIONAL'; location_id?: string; location?: string }
 export interface LeaveApplication {
   id: string; employee_id: string; emp_code?: string; employee_name?: string; leave_type_id: string; leave_type?: string

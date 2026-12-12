@@ -17,10 +17,13 @@ import { fmtPaise } from '@/lib/money'
 import { PaymentDialog } from './PaymentDialog'
 import { PayBadge, RetroDaysTable } from './PayslipExtras'
 
-const FILTERS = [{ value: '', label: 'All' }, { value: 'PENDING', label: 'Pending' }, { value: 'QUEUED_NEXT_RUN', label: 'Queued for next run' }, { value: 'PAID', label: 'Paid' }, { value: 'VOID', label: 'Void' }]
+const FILTERS = [{ value: '', label: 'All' }, { value: 'PENDING', label: 'Pending' }, { value: 'QUEUED_NEXT_RUN', label: 'Queued for next run' }, { value: 'PAID', label: 'Paid' }, { value: 'VOID', label: 'Void' }, { value: 'CANCELLED', label: 'Dismissed' }]
 const TH = 'px-3 py-2 font-medium whitespace-nowrap'
 const period = (r: RetroAdjustment) => `${['Jan', 'Feb', 'Mar', 'Apr', 'May', 'Jun', 'Jul', 'Aug', 'Sep', 'Oct', 'Nov', 'Dec'][r.source_month - 1]} ${r.source_year}`
 const priced = (r: RetroAdjustment) => r.net_paise !== null
+const payable = (r: RetroAdjustment) => (r.net_paise ?? 0) > 0
+const RECOVERY_HINT = 'Nothing to pay out: a recovery has to be queued into a regular payroll run.'
+const whyUnpriced = (e: string) => (e.includes('no payslip') ? 'No payslip in source run' : e.includes('no salary structure') ? 'No salary structure for the month' : 'Cannot be priced')
 
 function Details({ r }: { r: RetroAdjustment }) {
   const d = useQuery({ queryKey: ['payroll', 'retro', r.id], queryFn: () => payrollApi.retroOne(r.id) })
@@ -39,6 +42,7 @@ export function RetroAdjustmentsPage() {
   const [status, setStatus] = useState('')
   const [open, setOpen] = useState<Set<string>>(new Set())
   const [sel, setSel] = useState<Set<string>>(new Set())
+  const [dismissing, setDismissing] = useState<RetroAdjustment | null>(null)
   const [dialog, setDialog] = useState<null | { kind: 'queue' | 'pay'; ids: string[] }>(null)
   const q = useQuery({ queryKey: ['payroll', 'retro', 'list', status], queryFn: () => payrollApi.retro(status || undefined) })
   const items = q.data?.items ?? []
@@ -52,12 +56,14 @@ export function RetroAdjustmentsPage() {
     mutationFn: ({ ids, b }: { ids: string[]; b: PaidInput }) => (ids.length === 1 ? payrollApi.payRetro(ids[0]!, b) : payrollApi.payRetroBatch(ids, b)) as Promise<unknown>,
     onSuccess: (_r, v) => { toast.success(`${v.ids.length} off-cycle payout(s) recorded`); done() },
   })
+  const dismiss = useMutation({ mutationFn: ({ id, reason }: { id: string; reason: string }) => payrollApi.dismissRetro(id, reason), onSuccess: () => { toast.success('Adjustment dismissed'); setDismissing(null); void qc.invalidateQueries({ queryKey: ['payroll'] }) }, onError: toast.error })
   const receipt = useMutation({ mutationFn: (id: string) => downloadRetroReceipt(id, false), onError: toast.error })
 
   const toggle = (set: Set<string>, id: string, on: boolean) => { const n = new Set(set); if (on) n.add(id); else n.delete(id); return n }
   const selectable = items.filter((i) => i.status === 'PENDING' && priced(i))
   const chosen = [...sel].filter((id) => byId.get(id)?.status === 'PENDING')
   const total = chosen.reduce((s, id) => s + (byId.get(id)?.net_paise ?? 0), 0)
+  const recoveries = chosen.filter((id) => !payable(byId.get(id)!)).length
   const staleCount = items.filter((i) => i.stale && i.status === 'PENDING').length
 
   return (<>
@@ -70,8 +76,9 @@ export function RetroAdjustmentsPage() {
         <span className="text-small"><strong>{chosen.length}</strong> selected · net {fmtPaise(total)}</span>
         <span className="flex flex-wrap gap-2">
           <Button size="sm" variant="outlined" icon={<ListPlus className="size-4" />} onClick={() => setDialog({ kind: 'queue', ids: chosen })}>Queue for next run</Button>
-          <Button size="sm" icon={<HandCoins className="size-4" />} onClick={() => setDialog({ kind: 'pay', ids: chosen })}>Pay off-cycle</Button>
+          <Button size="sm" icon={<HandCoins className="size-4" />} disabled={recoveries > 0} title={recoveries > 0 ? RECOVERY_HINT : undefined} onClick={() => setDialog({ kind: 'pay', ids: chosen })}>Pay off-cycle</Button>
         </span>
+        {recoveries > 0 && <p className="w-full text-caption text-ink-muted">{recoveries} selected item(s) have nothing to pay out. Recoveries are queued into a regular payroll run; unselect them to pay the rest off-cycle.</p>}
       </div>)}
     <Card>
       {q.isLoading ? <PageLoader /> : items.length === 0 ? <EmptyState title="No missed-salary adjustments" description="They appear here when attendance is corrected for a month whose payroll was already processed." /> : (
@@ -99,13 +106,17 @@ export function RetroAdjustmentsPage() {
                         <td className="px-3 py-2 text-right tabular-nums">{fmtPaise(r.statutory_paise)}</td>
                         <td className="px-3 py-2 text-right tabular-nums">{fmtPaise(r.tds_paise)}</td>
                         <td className="px-3 py-2 text-right font-medium tabular-nums">{fmtPaise(r.net_paise)}</td>
-                        <td className="px-3 py-2"><div className="flex flex-wrap items-center gap-1"><PayBadge status={r.status} />{r.stale && r.status === 'PENDING' && <Badge tone="warning">Needs re-price</Badge>}{r.disbursement && r.status === 'PAID' && <Badge tone="neutral">{r.disbursement === 'OFF_CYCLE' ? 'Off-cycle' : 'Regular run'}</Badge>}</div></td>
+                        <td className="px-3 py-2"><div className="flex flex-wrap items-center gap-1"><PayBadge status={r.status} />{r.stale && r.status === 'PENDING' && <Badge tone="warning">Needs re-price</Badge>}{r.disbursement && r.status === 'PAID' && <Badge tone="neutral">{r.disbursement === 'OFF_CYCLE' ? 'Off-cycle' : 'Regular run'}</Badge>}{r.held_run_status === 'DRAFT' && r.status === 'QUEUED_NEXT_RUN' && <Badge tone="neutral">In draft run</Badge>}{r.status === 'PENDING' && r.pricing?.error && <Badge tone="danger">{whyUnpriced(r.pricing.error)}</Badge>}</div>
+                          {r.status === 'PENDING' && r.pricing?.error && <p className="mt-1 max-w-56 text-caption text-ink-muted">{r.pricing.error}</p>}
+                          {r.cancel_reason && <p className="mt-1 max-w-56 text-caption text-ink-muted">{r.cancel_reason}</p>}</td>
                         <td className="px-3 py-2"><div className="flex flex-wrap gap-1">
                           {r.status === 'PENDING' && <>
                             <Button size="sm" variant="text" icon={<RefreshCcw className="size-4" />} loading={reprice.isPending && reprice.variables === r.id} onClick={() => reprice.mutate(r.id)} aria-label={`Re-price ${r.employee_name} ${period(r)}`}>Re-price</Button>
                             <Button size="sm" variant="outlined" disabled={!priced(r) || r.stale} onClick={() => setDialog({ kind: 'queue', ids: [r.id] })} aria-label={`Queue ${r.employee_name} ${period(r)} for the next run`}>Queue</Button>
-                            <Button size="sm" disabled={!priced(r) || r.stale} onClick={() => setDialog({ kind: 'pay', ids: [r.id] })} aria-label={`Pay ${r.employee_name} ${period(r)} off-cycle`}>Pay off-cycle</Button></>}
-                          {r.status === 'QUEUED_NEXT_RUN' && <Button size="sm" variant="outlined" icon={<Undo2 className="size-4" />} loading={unqueue.isPending && unqueue.variables === r.id} onClick={() => unqueue.mutate(r.id)} aria-label={`Unqueue ${r.employee_name} ${period(r)}`}>Unqueue</Button>}
+                            <Button size="sm" disabled={!payable(r) || r.stale} title={priced(r) && !payable(r) ? RECOVERY_HINT : undefined} onClick={() => setDialog({ kind: 'pay', ids: [r.id] })} aria-label={`Pay ${r.employee_name} ${period(r)} off-cycle`}>Pay off-cycle</Button>
+                            {priced(r) && !payable(r) && <span className="w-full text-caption text-ink-muted">Recovery: queue it into a payroll run.</span>}
+                            {r.pricing?.error && <Button size="sm" variant="text" onClick={() => setDismissing(r)} aria-label={`Dismiss ${r.employee_name} ${period(r)}`}>Dismiss</Button>}</>}
+                          {r.status === 'QUEUED_NEXT_RUN' && <Button size="sm" variant="outlined" icon={<Undo2 className="size-4" />} loading={unqueue.isPending && unqueue.variables === r.id} disabled={!!r.held_run_status && r.held_run_status !== 'DRAFT'} title={r.held_run_status && r.held_run_status !== 'DRAFT' ? 'A processed payroll run already includes it' : undefined} onClick={() => unqueue.mutate(r.id)} aria-label={`Unqueue ${r.employee_name} ${period(r)}`}>Unqueue</Button>}
                           {r.status === 'PAID' && r.disbursement === 'OFF_CYCLE' && <Button size="sm" variant="outlined" icon={<Download className="size-4" />} loading={receipt.isPending && receipt.variables === r.id} onClick={() => receipt.mutate(r.id)} aria-label={`Download receipt for ${r.employee_name} ${period(r)}`}>Receipt PDF</Button>}
                         </div></td>
                       </tr>
@@ -118,6 +129,8 @@ export function RetroAdjustmentsPage() {
         </CardBody>)}
     </Card>
 
+    {dismissing && <ConfirmDialog open title="Dismiss this adjustment?" confirmLabel="Dismiss" reasonLabel="Reason" reasonMin={3} loading={dismiss.isPending} onCancel={() => setDismissing(null)}
+      onConfirm={(reason) => dismiss.mutate({ id: dismissing.id, reason })} message={`${dismissing.employee_name}, ${period(dismissing)}: it will not be paid or recovered. The record is kept.`} />}
     {dialog?.kind === 'queue' && <ConfirmDialog open title={`Queue ${dialog.ids.length} adjustment(s) for the next run?`} confirmLabel="Queue" loading={queue.isPending} onCancel={() => setDialog(null)} onConfirm={() => queue.mutate(dialog.ids)}
       message="They are paid as a taxable “Missed Attendance Pay” line in the next regular payroll run for the employee. You can unqueue them until that run is processed." />}
     {dialog?.kind === 'pay' && <PaymentDialog required title={`Pay ${dialog.ids.length} adjustment(s) off-cycle`} submitLabel="Record payout" loading={pay.isPending} onClose={() => setDialog(null)}

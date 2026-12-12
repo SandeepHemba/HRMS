@@ -70,7 +70,7 @@ export function LoanQueuePage() {
     </>
   )
   return (<>
-    <PageHeader title="Loans & Advances" crumbs={[{ label: 'Finance' }]} subtitle="Approve, disburse and manage EMI recovery. Instalments are deducted in payroll as Loan Deduction." />
+    <PageHeader title="Loans & Advances" crumbs={[{ label: 'Finance' }]} subtitle="Approve, disburse and manage EMI recovery. Payroll deducts loan instalments as Loan Recovery and salary advances as Advance Recovery." />
     <DataTable<Loan> columns={cols} data={list.data?.items ?? []} loading={list.isLoading} getRowId={(r) => r.id} exportName="Loans" emptyTitle="No loans or advances"
       toolbar={<Select label="Status" placeholder="All" wrapperClassName="w-full sm:w-52" value={status} onChange={(e) => setStatus(e.target.value)} options={FIN_STATUSES.map((s) => ({ value: s, label: label(s) }))} />}
       rowActions={(r) => <ViewButton name={r.employee_name} onClick={() => setSel(r.id)} />} />
@@ -87,8 +87,9 @@ export function LoanQueuePage() {
     </Modal>
     <Modal open={dlg === 'prepay'} onClose={() => setDlg(null)} title="Prepay or foreclose" size="sm"
       footer={<ModalActions onCancel={() => setDlg(null)} submitLabel={pp.foreclose ? 'Foreclose' : 'Prepay'} loading={prepay.isPending} disabled={!pp.foreclose && !(Number(pp.amount) > 0)} onSubmit={() => prepay.mutate()} />}>
-      <div className="space-y-4"><p className="text-small text-ink-muted">Outstanding: {l ? fmtPaise(l.outstanding_paise) : ''}. Prepayments clear the latest instalments first; no interest rebate is applied.</p>
-        <Checkbox label="Foreclose (settle the full outstanding amount)" checked={pp.foreclose} onChange={(e) => setPp({ ...pp, foreclose: e.target.checked })} />
+      <div className="space-y-4"><p className="text-small text-ink-muted">Outstanding: {l ? fmtPaise(l.outstanding_paise) : ''}. A part prepayment clears the latest instalments first.</p>
+        {l?.payoff_paise !== undefined && <p className="rounded bg-surface-alt p-2 text-small" data-testid="payoff">Foreclosing today takes <strong>{fmtPaise(l.payoff_paise)}</strong>: principal owed plus interest to date{l.outstanding_paise > l.payoff_paise ? `. Interest not yet accrued (${fmtPaise(l.outstanding_paise - l.payoff_paise)}) is waived` : ''}.</p>}
+        <Checkbox label="Foreclose (close the loan today)" checked={pp.foreclose} onChange={(e) => setPp({ ...pp, foreclose: e.target.checked })} />
         {!pp.foreclose && <RupeeInput label="Prepayment amount (₹)" value={pp.amount} onChange={(v) => setPp({ ...pp, amount: v })} />}</div>
     </Modal>
     <TextPrompt open={dlg === 'skip'} title={`Skip instalment ${skipNo}`} field="Reason" hint="The tenure is extended by one month." submitLabel="Skip" loading={skip.isPending} onClose={() => setDlg(null)} onSubmit={(v) => skip.mutate(v)} />

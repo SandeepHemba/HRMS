@@ -66,7 +66,7 @@ export interface EmployeeDocument {
 // ---- full and final ----
 export interface FnfBreakdown {
   leave: { code: string; name: string; balance_days: number; max_encashable_days: number; encashed_days: number; amount_paise: number }[]
-  loans: { id: string; head: string; outstanding_paise: number }[]
+  loans: { id: string; head: string; outstanding_paise: number; salary_advance?: boolean; interest_waived_paise?: number }[]
   advances: { label: string; amount_paise: number }[]
   uniform: { label: string; amount_paise: number }[]
 }

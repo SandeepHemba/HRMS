@@ -7,6 +7,7 @@ import { Badge, StatusBadge } from '@/components/ui/Badge'
 import { Button } from '@/components/ui/Button'
 import { Card, CardBody, CardHeader } from '@/components/ui/Card'
 import { ConfirmDialog } from '@/components/ui/ConfirmDialog'
+import { EmptyState } from '@/components/ui/EmptyState'
 import { Modal } from '@/components/ui/Modal'
 import { PageLoader } from '@/components/ui/Skeleton'
 import { useToast } from '@/components/ui/Toast'
@@ -16,8 +17,11 @@ import { PageHeader } from '@/components/layout/PageHeader'
 import { employeeApi, leaveApi } from '@/lib/api/endpoints'
 import type { EmployeeCreated, EmployeeStatus } from '@/lib/api/types'
 import { fmtDate, fullName, todayIso } from '@/lib/format'
+import { useAuth } from '@/lib/auth/AuthContext'
+import { BalanceAdjustModal } from '../admin/BalanceAdjustModal'
 import { TempPasswordModal } from '../admin/EmployeeFormPage'
 import { BalanceCards } from '../employee/BalanceCards'
+import { StatutoryBankCard, TwoFactorCard } from './SelfSecurityCards'
 
 const statusSchema = z.object({ status: z.enum(['ACTIVE', 'ON_NOTICE', 'SUSPENDED', 'EXITED']), exit_date: z.string().optional(), reason: z.string().trim().max(500).optional() })
   .refine((v) => v.status === 'ACTIVE' || (v.reason?.length ?? 0) >= 5, { path: ['reason'], message: 'Give a reason (at least 5 characters)' })
@@ -35,6 +39,8 @@ export function ProfilePage({ self, base = '/admin/employees' }: { self?: boolea
   const [statusOpen, setStatusOpen] = useState(false)
   const [resetOpen, setResetOpen] = useState(false)
   const [temp, setTemp] = useState<EmployeeCreated | null>(null)
+  const [adjusting, setAdjusting] = useState(false)
+  const isAdmin = useAuth().user?.role === 'COMPANY_ADMIN'
   const q = useQuery({ queryKey: ['employees', self ? 'me' : id], queryFn: () => (self ? employeeApi.me() : employeeApi.get(id!)) })
   const e = q.data
   const bal = useQuery({ queryKey: ['leave', 'balances', e?.id], queryFn: () => leaveApi.balances(self ? undefined : e!.id), enabled: !!e })
@@ -43,7 +49,16 @@ export function ProfilePage({ self, base = '/admin/employees' }: { self?: boolea
     onSuccess: () => { toast.success('Status updated'); setStatusOpen(false); void qc.invalidateQueries({ queryKey: ['employees'] }) },
   })
   const reset = useMutation({ mutationFn: () => employeeApi.resetPassword(e!.id), onSuccess: (r) => { setResetOpen(false); setTemp(r) }, onError: toast.error })
-  if (q.isLoading || !e) return <PageLoader />
+  if (q.isLoading) return <PageLoader />
+  if (!e) {
+    return (
+      <>
+        <PageHeader title={self ? 'My Profile' : 'Employee'} crumbs={self ? [] : [{ label: 'Employees', to: base }]} />
+        <Card><EmptyState title="Employee not found or access denied" description="The record does not exist, or your role cannot open it."
+          action={self ? undefined : <Button variant="outlined" onClick={() => nav(base)}>Back to the list</Button>} /></Card>
+      </>
+    )
+  }
   return (
     <>
       <PageHeader title={self ? 'My Profile' : fullName(e)} crumbs={self ? [] : [{ label: 'Employees', to: base }]} subtitle={e.emp_code}
@@ -66,7 +81,9 @@ export function ProfilePage({ self, base = '/admin/employees' }: { self?: boolea
             <div className="mt-4"><Badge tone={e.account_status === 'ACTIVE' ? 'success' : 'warning'}>Account {e.account_status.toLowerCase()}</Badge></div>
           </CardBody>
         </Card>
-        <Card><CardHeader title="Leave balances" /><CardBody><BalanceCards items={bal.data?.items} loading={bal.isLoading} compact /></CardBody></Card>
+        <Card><CardHeader title="Leave balances" action={isAdmin && !self ? <Button size="sm" variant="text" onClick={() => setAdjusting(true)}>Adjust</Button> : undefined} />
+          <CardBody><BalanceCards items={bal.data?.items} loading={bal.isLoading} compact /></CardBody></Card>
+        {self && <><StatutoryBankCard /><TwoFactorCard /></>}
       </div>
       <Modal open={statusOpen} onClose={() => setStatusOpen(false)} title="Change status"
         footer={<><Button variant="text" onClick={() => setStatusOpen(false)}>Cancel</Button><Button type="submit" form="status-form" loading={setStatus.isPending}>Update</Button></>}>
@@ -76,6 +93,7 @@ export function ProfilePage({ self, base = '/admin/employees' }: { self?: boolea
       </Modal>
       <ConfirmDialog open={resetOpen} title="Reset password?" message="A new temporary password is generated and every active session of this employee is signed out." confirmLabel="Reset"
         loading={reset.isPending} onCancel={() => setResetOpen(false)} onConfirm={() => reset.mutate()} />
+      {adjusting && <BalanceAdjustModal employeeId={e.id} onClose={() => setAdjusting(false)} />}
       <TempPasswordModal result={temp} onClose={() => setTemp(null)} />
     </>
   )

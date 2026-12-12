@@ -14,6 +14,7 @@ import { PageHeader } from '@/components/layout/PageHeader'
 import { attendanceApi } from '@/lib/api/endpoints'
 import type { DayRow, Regularization } from '@/lib/api/types'
 import { fmtDate, fmtMinutes, fmtTime, isoDate } from '@/lib/format'
+import { SOURCE_LABEL, SourceBadge, sourceOf } from '../shared/AttendanceEntry'
 import { CheckInCard } from './CheckInCard'
 
 const schema = z.object({ business_date: z.string().min(1, 'Pick the date'), req_in: z.string().min(1, 'Required'), req_out: z.string().min(1, 'Required'), reason: z.string().trim().min(5, 'Explain briefly (5+ characters)').max(500) })
@@ -27,6 +28,7 @@ const dayCols: ColumnDef<DayRow>[] = [
   { accessorKey: 'last_out', header: 'Out', cell: (c) => fmtTime(c.getValue<string>()), meta: { exportValue: (r) => fmtTime(r.last_out) } },
   { accessorKey: 'worked_min', header: 'Worked', cell: (c) => fmtMinutes(c.getValue<number>()), meta: { exportValue: (r) => fmtMinutes(r.worked_min) } },
   { accessorKey: 'late_min', header: 'Late (min)' },
+  { id: 'source', header: 'Source', accessorFn: (r) => { const s = sourceOf(r); return s ? SOURCE_LABEL[s] : '' }, cell: (c) => <SourceBadge row={c.row.original} /> },
 ]
 
 export function MyAttendancePage() {

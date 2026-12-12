@@ -123,10 +123,10 @@ func TestInsurancePayrollDeductionAndFnf(t *testing.T) {
 	f := p.must("POST", fnf, p.admin, in, 201)
 	fid := str(f, "id")
 	// gross 50,000.00: basic 30,000 + HRA 40% 12,000 + special 8,000. Notice 60d, served 45 -> 15d x gross/30.
-	// Gratuity 30,000 x 15/26 x 7 yrs = 121,153.85; leave 8 of 10 days x 30,000/26 = 9,230.77.
-	want := map[string]int64{"required_notice_days": 60, "notice_shortfall_days": 15, "notice_recovery_paise": 2500000, "completed_years": 7, "gratuity_paise": 12115385,
+	// Gratuity 30,000 x 15/26 x 8 yrs (7y 11m rounds up) = 138,461.54; leave 8 of 10 days x 30,000/26 = 9,230.77.
+	want := map[string]int64{"required_notice_days": 60, "notice_shortfall_days": 15, "notice_recovery_paise": 2500000, "completed_years": 8, "gratuity_paise": 13846154,
 		"leave_encashment_paise": 923077, "loan_recovery_paise": 500000, "advance_recovery_paise": 100000, "uniform_recovery_paise": 30000, "manual_adjustment_paise": 50000,
-		"total_earnings_paise": 13088462, "total_recoveries_paise": 3130000, "net_payable_paise": 9958462}
+		"total_earnings_paise": 14819231, "total_recoveries_paise": 3130000, "net_payable_paise": 11689231}
 	for k, v := range want {
 		if num(f, k) != v {
 			t.Errorf("%s = %d, want %d", k, num(f, k), v)
@@ -149,7 +149,7 @@ func TestInsurancePayrollDeductionAndFnf(t *testing.T) {
 	p.sql(`INSERT INTO inv_salary_recoveries (company_id, employee_id, source_type, source_id, amount_paise, note) VALUES ($1,$2,'SCRAP_RETURN',gen_random_uuid(),10000,'Lost belt')`, p.co, empID)
 	p.must("POST", fnf+"/"+fid+"/settle", p.admin, nil, 409)
 	r := p.must("PUT", fnf+"/"+fid, p.admin, in, 200)
-	if r["status"] != "DRAFT" || num(r, "uniform_recovery_paise") != 40000 || num(r, "net_payable_paise") != 9948462 {
+	if r["status"] != "DRAFT" || num(r, "uniform_recovery_paise") != 40000 || num(r, "net_payable_paise") != 11679231 {
 		t.Fatalf("recalculation must pick up the new recovery and reopen the draft: %v", r)
 	}
 	p.must("POST", fnf+"/"+fid+"/approve", p.admin, nil, 200)

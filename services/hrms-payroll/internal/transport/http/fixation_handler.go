@@ -68,6 +68,10 @@ func (h *Handlers) fixationRoutes(rg *gin.RouterGroup, mw *middleware.Auth) {
 // selfServiceRoutes mounts the employee's own structure, payslips and tax declaration.
 func (h *Handlers) selfServiceRoutes(rg *gin.RouterGroup, mw *middleware.Auth) {
 	e := rg.Group("/payroll", mw.Authenticate(false), mw.Require("payroll.self.view"))
+	e.GET("/my-profile", func(c *gin.Context) {
+		v, err := h.Payroll.MyProfile(c.Request.Context(), actorOf(c))
+		respond(c, 200, v, err)
+	})
 	e.GET("/my-structure", func(c *gin.Context) {
 		v, err := h.Payroll.MyStructure(c.Request.Context(), actorOf(c))
 		respond(c, 200, v, err)

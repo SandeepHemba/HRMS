@@ -38,6 +38,7 @@ type RetroApply struct {
 // RetroSettled is an adjustment a regular run paid.
 type RetroSettled struct {
 	ID, Emp                 uuid.UUID
+	SourceRun               uuid.UUID
 	SourceMonth, SourceYear int
 	Gross, Net              int64
 }
@@ -122,6 +123,8 @@ type RetroView struct {
 	LastVerifiedAt   *time.Time      `json:"last_verified_at,omitempty"`
 	Disbursement     string          `json:"disbursement,omitempty"` // NEXT_RUN | OFF_CYCLE
 	AppliedRunID     *uuid.UUID      `json:"applied_run_id,omitempty"`
+	HeldRunStatus    string          `json:"held_run_status,omitempty"` // status of the applied run
+	CancelReason     string          `json:"cancel_reason,omitempty"`
 	PaymentRecordID  *uuid.UUID      `json:"payment_record_id,omitempty"`
 	PaidAt           *time.Time      `json:"paid_at,omitempty"`
 	Days             []RetroDayView  `json:"days,omitempty"`

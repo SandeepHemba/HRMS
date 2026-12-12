@@ -25,6 +25,7 @@ var DefaultHeads = []DefaultHead{
 	{"TDS", "Income Tax (TDS)", "DEDUCTION", "STATUTORY", "", false, false, false, false, true, 140},
 	{"INSURANCE_DED", "Insurance Premium", "DEDUCTION", "STATUTORY", "", false, false, false, false, true, 145},
 	{"LOAN_DED", "Loan Recovery", "DEDUCTION", "STATUTORY", "", false, false, false, false, true, 150},
+	{"ADVANCE_DED", "Advance Recovery", "DEDUCTION", "STATUTORY", "", false, false, false, false, true, 155},
 	{"UNIFORM_DED", "Uniform Recovery", "DEDUCTION", "STATUTORY", "", false, false, false, false, true, 160},
 	{"ARREARS_REC", "Arrears Recovery", "DEDUCTION", "STATUTORY", "", false, false, false, false, true, 170},
 	{"PF_ER", "Provident Fund (Employer)", "EMPLOYER_CONTRIBUTION", "STATUTORY", "", false, false, false, false, true, 200},

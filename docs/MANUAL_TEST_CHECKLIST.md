@@ -110,7 +110,7 @@ Two docs are stale: `USER_GUIDE.md` says to ask an admin for a forgotten passwor
 | ☐ C-04 | Day shift | 09:00–18:00, grace, half and full-day minutes, weekly offs | Saved and applied |
 | ☐ C-05 | Night shift | 22:00–06:00 | Treated as overnight |
 | ☐ C-06 | Holidays | Add company-wide and location holidays; delete one | Calendar, leave counts and payroll respect them |
-| ☐ C-07 | Attendance policy | Set auto-absent and reminder hours; set reminder ≥ auto-absent | Valid saves; invalid refused |
+| ☐ C-07 | Attendance policy | Open Attendance Policy | Auto-absent and reminder hours are shown read-only; there is no edit control (by design) |
 | ☐ C-08 | Roles view | Users & Roles → Roles & permissions | Lists permissions per role, read-only |
 | ☐ C-09 | Role change | Change an employee to Supervisor | Their sessions end; new menu at next sign-in |
 | ☐ C-10 | Audit log | Filter by date, actor, entity, action; page through | Actions appear; no edit or delete |
@@ -251,14 +251,14 @@ Precondition: `M-1` is processed, locked or paid.
 | ☐ H-08 | Hand check | Recompute gross, PF, ESIC, PT, TDS and net for one employee | Matches |
 | ☐ H-09 | Queue / unqueue | Queue one and in bulk; unqueue | Status moves between Pending and Queued |
 | ☐ H-10 | Next run | Create the `M` draft | Line `Missed Attendance Pay (MMM YYYY)` plus its statutory line |
-| ☐ H-11 | Regeneration | Regenerate twice; unqueue and regenerate | Appears once; then disappears |
+| ☐ H-11 | Regeneration | Regenerate twice; unqueue while the run is DRAFT; try again after Process | Appears once; unqueue recalculates the draft without it; refused once processed |
 | ☐ H-12 | Paid via run | Lock and mark paid | Adjustment PAID; no unqueue or second payment |
-| ☐ H-13 | Negative change | PRESENT → ABSENT on a paid month | Negative amount; off-cycle refused; recovered only via a run |
+| ☐ H-13 | Negative change | PRESENT → ABSENT on a paid month | Negative amount; Pay off-cycle disabled with an explanation; recovered only via a run |
 | ☐ H-14 | Off-cycle | Pay off-cycle with mode, UTR, date | PAID; ledger entry |
 | ☐ H-15 | Off-cycle validation | Blank mode, UTR or date; future date; pay a queued one | Refused |
 | ☐ H-16 | Duplicate and batch | Pay the same one from two tabs; batch pay several | Second refused; batch paid once each |
 | ☐ H-17 | Receipt PDF | Download as admin and employee | Correct amounts, dates, UTR |
-| ☐ H-18 | Payslip with recovery | E1 views the `M` payslip and `M-1` source | Recovery section with recovered dates and verifier |
+| ☐ H-18 | Payslip with recovery | E1 views the `M` payslip and `M-1` source | Recovery section with dates, source and verifier; the source payslip names the run that settled it |
 | ☐ H-19 | Off-cycle on payslip | E2 views `M-1` | Original net, recovery, payment, receipt button |
 | ☐ H-20 | Ledger | Payment history for both | Regular-run and off-cycle entries, correct references |
 | ☐ H-21 | PDF conditional | Compare an unaffected payslip PDF with an affected one | Only the affected one has recovery and payment sections |
@@ -276,7 +276,7 @@ Also known: manual PRESENT days carry no retro overtime, and off-cycle tax is no
 | ☐ I-03 | Approval | S1 then admin | Recommend; approve with changed amount or tenure; reject with reason | Correct stage only |
 | ☐ I-04 | Disburse | Admin | Date and first deduction month | Schedule created |
 | ☐ I-05 | EMI | Run payroll | Regenerate, then lock | "Loan Recovery" once; balance drops |
-| ☐ I-06 | Skip / prepay | Admin | Skip an instalment; part-prepay; foreclose | Schedule updates; blocked while a run holds it |
+| ☐ I-06 | Skip / prepay | Admin | Skip an instalment; part-prepay; foreclose | Schedule updates; blocked while a run holds it; foreclosure takes principal plus interest to date and waives the rest |
 | ☐ I-07 | Claim | Employee | Draft, lines, receipt, submit | Per-km = distance × rate; missing required receipt blocks |
 | ☐ I-08 | Receipt limits | Employee | Over 5 MB; wrong type | Refused |
 | ☐ I-09 | Claim approval | S1 then admin | Review; approve partial; over-approve | Over-approval refused |
@@ -284,7 +284,7 @@ Also known: manual PRESENT days carry no retro overtime, and off-cycle tax is no
 | ☐ I-11 | Program advance | All three | Request, review, disburse, adjust in a claim | Balance correct |
 | ☐ I-12 | Settle balance | Admin | Refund; separately, recover in payroll | Deducted in next run for the latter |
 | ☐ I-13 | F&F policies | Admin | Set notice days and encashment caps | Saved |
-| ☐ I-14 | F&F calculate | Exiting employee | Last day, notice served, reason, basis, manual adjustment | Gratuity (from 5 years), encashment, notice shortfall, loans, recoveries |
+| ☐ I-14 | F&F calculate | Exiting employee | Last day, notice served, reason, basis, manual adjustment | Gratuity (from 5 years; a part year over 6 months rounds up), encashment, notice shortfall, loans at principal plus interest to date, recoveries |
 | ☐ I-15 | Settle | Admin | Approve → Settle & exit; download PDF | Employee exited; record immutable |
 | ☐ I-16 | F&F guards | Admin | Has reports; no structure; balances changed after approval | Refused with reason |
 

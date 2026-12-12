@@ -73,10 +73,14 @@ func (Renderer) Fnf(company string, v finance.FnfView, bd finance.FnfBreakdown, 
 	head("Recovered from the employee")
 	line("Notice period shortfall", fmt.Sprintf("%d of %d day(s) served", v.NoticeServedDays, v.RequiredNoticeDays), v.NoticeRecoveryPaise, false)
 	for _, l := range bd.Loans {
-		line("Loan - "+l.Head, "outstanding", l.OutstandPaise, false)
+		kind := "Loan Recovery - "
+		if l.Advance {
+			kind = "Advance Recovery - "
+		}
+		line(kind+l.Head, "principal + interest to date", l.OutstandPaise, false)
 	}
 	for _, l := range bd.Advances {
-		line("Advance - "+l.Label, "", l.AmountPaise, false)
+		line("Advance Recovery - "+l.Label, "", l.AmountPaise, false)
 	}
 	for _, l := range bd.Uniform {
 		line("Uniform - "+l.Label, "", l.AmountPaise, false)

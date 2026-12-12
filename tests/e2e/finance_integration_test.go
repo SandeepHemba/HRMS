@@ -263,7 +263,7 @@ func TestFinanceLoansExpensesAndPayroll(t *testing.T) {
 	p.must("POST", fa+"/program-advances/"+str(ad2, "id")+"/settle", p.admin, map[string]any{"mode": "PAYROLL", "note": "event cancelled"}, 200)
 	p.must("POST", fa+"/program-advances/"+str(ad2, "id")+"/settle", p.admin, map[string]any{"mode": "PAYROLL"}, 409)
 
-	// ---- payroll: instalment 1 + the one-month advance + the recovery land in LOAN_DED ----
+	// ---- payroll: instalment 1 lands in LOAN_DED; the salary advance and the recovery in ADVANCE_DED ----
 	const pb = "/api/v1/admin/payroll"
 	p.must("POST", pb+"/employees/"+empID+"/structure", p.admin, map[string]any{"effective_from": "2026-01-05", "components": []any{
 		map[string]any{"head_code": "BASIC", "amount_paise": 3000000}, map[string]any{"head_code": "HRA"}, map[string]any{"head_code": "SPL_ALLOW", "amount_paise": 800000}}}, 201)
@@ -271,18 +271,18 @@ func TestFinanceLoansExpensesAndPayroll(t *testing.T) {
 		SELECT $1, $2, d::date, 'PRESENT'::att_day_status, 480 FROM generate_series('2026-11-01'::date, '2026-11-30'::date, '1 day') d`, p.co, empID); err != nil {
 		t.Fatal(err)
 	}
-	want := emi1 + 500000 + 100000
+	want, wantAdvance := emi1, int64(500000+100000)
 	run := p.must("POST", pb+"/runs", p.admin, map[string]any{"month": 11, "year": 2026}, 201)
 	rid := str(run["run"].(map[string]any), "id")
 	it := items(t, p.must("GET", pb+"/runs/"+rid+"?lines=true", p.admin, nil, 200), "items")
-	if len(it) != 1 || lineAmt(it[0], "LOAN_DED") != want {
-		t.Fatalf("LOAN_DED want %d: %v", want, it)
+	if len(it) != 1 || lineAmt(it[0], "LOAN_DED") != want || lineAmt(it[0], "ADVANCE_DED") != wantAdvance {
+		t.Fatalf("LOAN_DED want %d, ADVANCE_DED want %d: %v", want, wantAdvance, it)
 	}
 	p.must("POST", fa+"/loans/"+lid+"/prepay", p.admin, map[string]any{"amount_paise": 1000}, 409)                  // held by the open run
 	p.must("POST", fa+"/loans/"+lid+"/installments/1/skip", p.admin, map[string]any{"reason": "late request"}, 409) // reserved
 	p.must("POST", pb+"/runs", p.admin, map[string]any{"month": 11, "year": 2026}, 201)                             // regenerating must not double deduct
 	it = items(t, p.must("GET", pb+"/runs/"+rid+"?lines=true", p.admin, nil, 200), "items")
-	if lineAmt(it[0], "LOAN_DED") != want {
+	if lineAmt(it[0], "LOAN_DED") != want || lineAmt(it[0], "ADVANCE_DED") != wantAdvance {
 		t.Fatalf("regenerated run changed the deduction: %v", it)
 	}
 	p.must("POST", pb+"/runs/"+rid+"/process", p.admin, nil, 200)

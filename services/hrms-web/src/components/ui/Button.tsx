@@ -1,5 +1,5 @@
 import { Loader2 } from 'lucide-react'
-import { forwardRef, type ButtonHTMLAttributes, type ReactNode } from 'react'
+import { forwardRef, useRef, type ButtonHTMLAttributes, type MouseEvent, type ReactNode } from 'react'
 import { cn } from '@/lib/cn'
 
 export type ButtonVariant = 'contained' | 'outlined' | 'text' | 'danger' | 'grid'
@@ -21,8 +21,17 @@ const variants: Record<ButtonVariant, string> = {
 }
 
 export const Button = forwardRef<HTMLButtonElement, Props>(function Button(
-  { variant = 'contained', size = 'md', loading, icon, fullWidth, className, children, disabled, type = 'button', ...rest }, ref,
+  { variant = 'contained', size = 'md', loading, icon, fullWidth, className, children, disabled, type = 'button', onClick, ...rest }, ref,
 ) {
+  // A button with a `loading` state drives a request, and a fast double-click lands before that state
+  // disables it: the repeat is swallowed here (preventDefault also stops a second form submit).
+  const last = useRef(0)
+  const click = loading === undefined ? onClick : (e: MouseEvent<HTMLButtonElement>) => {
+    const now = Date.now()
+    if (now - last.current < 500) { e.preventDefault(); return }
+    last.current = now
+    onClick?.(e)
+  }
   return (
     <button
       ref={ref}
@@ -37,6 +46,7 @@ export const Button = forwardRef<HTMLButtonElement, Props>(function Button(
         className,
       )}
       {...rest}
+      onClick={click}
     >
       {loading ? <Loader2 className="size-4 animate-spin" aria-hidden /> : icon}
       {children}

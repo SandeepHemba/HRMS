@@ -37,7 +37,8 @@ func (t *payrollTx) EmployeePayments(ctx context.Context, emp uuid.UUID) ([]payr
 
 const breakdownSelect = `SELECT a.id, a.source_month, a.source_year, a.status,
 		CASE WHEN a.disbursement = 'OFF_CYCLE' THEN 'OFF_CYCLE_RETRO' WHEN a.applied_run_id IS NOT NULL THEN 'REGULAR_RUN' ELSE '' END,
-		a.payable_days_delta::float8, a.original_net_paise, a.gross_paise, a.statutory_paise, a.tds_paise, a.net_paise, a.taxable_paise, a.applied_run_id, a.paid_at,
+		a.payable_days_delta::float8, a.original_net_paise, a.gross_paise, a.statutory_paise, a.tds_paise, a.net_paise, a.taxable_paise, a.applied_run_id,
+		COALESCE((SELECT to_char(make_date(r.pay_year, r.pay_month, 1), 'Mon YYYY') FROM payroll_runs r WHERE r.id = a.applied_run_id), ''), a.paid_at,
 		a.payment_record_id, a.employee_id`
 
 var monthShort = [...]string{"", "Jan", "Feb", "Mar", "Apr", "May", "Jun", "Jul", "Aug", "Sep", "Oct", "Nov", "Dec"}
@@ -50,7 +51,7 @@ type breakdownRow struct {
 
 func scanBreakdown(r pgx.Row) (x breakdownRow, err error) {
 	err = r.Scan(&x.b.AdjustmentID, &x.b.SourceMonth, &x.b.SourceYear, &x.b.Status, &x.b.Settlement, &x.b.PayableDaysDelta, &x.b.OriginalNet, &x.b.Gross, &x.b.Statutory,
-		&x.b.TDS, &x.b.Net, &x.b.Taxable, &x.b.AppliedRunID, &x.b.PaidAt, &x.payment, &x.emp)
+		&x.b.TDS, &x.b.Net, &x.b.Taxable, &x.b.AppliedRunID, &x.b.AppliedPeriod, &x.b.PaidAt, &x.payment, &x.emp)
 	return
 }
 
@@ -81,7 +82,7 @@ func (t *payrollTx) PayslipRetro(ctx context.Context, itemID uuid.UUID) ([]payro
 	rows, err := t.tx.Query(ctx, breakdownSelect+`, CASE WHEN a.applied_run_id = it.run_id THEN 'INCLUDED_IN_THIS_PAYSLIP' ELSE 'SOURCE_OF_THIS_PAYSLIP' END
 		FROM payroll_retro_adjustments a, (SELECT run_id, employee_id FROM payroll_items WHERE id=$1 AND company_id=$2) it
 		WHERE a.company_id=$2 AND a.employee_id = it.employee_id
-		  AND ((a.applied_run_id = it.run_id AND a.status IN ('QUEUED_NEXT_RUN','PAID')) OR (a.run_id = it.run_id AND a.status = 'PAID' AND a.disbursement = 'OFF_CYCLE'))
+		  AND ((a.applied_run_id = it.run_id AND a.status IN ('QUEUED_NEXT_RUN','PAID')) OR (a.run_id = it.run_id AND a.status = 'PAID'))
 		ORDER BY a.source_year, a.source_month, a.created_at`, itemID, t.cid)
 	scanned, err := collect(rows, err, func(r pgx.Row) (x breakdownRow, err error) {
 		var role string
@@ -97,7 +98,7 @@ func (t *payrollTx) PayslipRetro(ctx context.Context, itemID uuid.UUID) ([]payro
 
 func scanBreakdownRole(r pgx.Row, role *string) (x breakdownRow, err error) {
 	err = r.Scan(&x.b.AdjustmentID, &x.b.SourceMonth, &x.b.SourceYear, &x.b.Status, &x.b.Settlement, &x.b.PayableDaysDelta, &x.b.OriginalNet, &x.b.Gross, &x.b.Statutory,
-		&x.b.TDS, &x.b.Net, &x.b.Taxable, &x.b.AppliedRunID, &x.b.PaidAt, &x.payment, &x.emp, role)
+		&x.b.TDS, &x.b.Net, &x.b.Taxable, &x.b.AppliedRunID, &x.b.AppliedPeriod, &x.b.PaidAt, &x.payment, &x.emp, role)
 	return
 }
 

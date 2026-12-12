@@ -111,7 +111,11 @@ func (p pen) retro(b payroll.RetroBreakdown) {
 	case payroll.RetroIncludedHere:
 		head += " - paid with this payslip"
 	case payroll.RetroSourceOfThis:
-		head += " - paid off-cycle (this payslip's month)"
+		if b.Settlement == "REGULAR_RUN" {
+			head += " - paid with the " + b.AppliedPeriod + " payroll run (this payslip's month)"
+		} else {
+			head += " - paid off-cycle (this payslip's month)"
+		}
 	}
 	p.pdf.SetFont("Helvetica", "B", 9)
 	p.pdf.CellFormat(182, 6, p.tr(head), "", 1, "L", false, 0, "")

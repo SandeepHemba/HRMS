@@ -37,7 +37,7 @@ Approve or reject under **Approvals** (a rejection needs a reason). Balances upd
 - **Full & Final**: *Calculate* with the last working day and reason; the draft shows gratuity, leave encashment, notice shortfall and recoveries (open loans, advances, uniforms). It is a draft until you **Approve** and then **Settle**, which exits the employee. Review the draft carefully before approving.
 
 ### 1.6 Loans, advances and expenses
-- Employee applies -> supervisor reviews and forwards -> you **Approve**, then **Disburse** (choose the first deduction month; an EMI schedule is generated and deducted automatically in payroll as *Loan Recovery*).
+- Employee applies -> supervisor reviews and forwards -> you **Approve**, then **Disburse** (choose the first deduction month; an EMI schedule is generated and deducted automatically in payroll as *Loan Recovery*, or *Advance Recovery* for a salary advance). Foreclosing takes the principal owed plus interest to date.
 - Expense claims: open the **receipt preview** on each line, approve, then **Reimburse** (enter the payment reference). Program advances: **Approve & Disburse**; the employee later adjusts them against a claim.
 
 ### 1.7 Uniforms and GST vouchers

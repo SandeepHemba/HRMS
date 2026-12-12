@@ -2,6 +2,7 @@ package finance
 
 import (
 	"context"
+	"fmt"
 	"time"
 
 	"github.com/google/uuid"
@@ -38,6 +39,8 @@ type LoanTx interface {
 	HeldByPayroll(ctx context.Context, loan uuid.UUID) (int64, error)
 	PendingInstalments(ctx context.Context, loan uuid.UUID) ([]PendingInstalment, error)
 	ApplyPrepayment(ctx context.Context, loan uuid.UUID, no int, take int64) error
+	// ClosePendingInstalments marks every still-pending instalment of a settled loan as prepaid.
+	ClosePendingInstalments(ctx context.Context, loan uuid.UUID) error
 	SetLoanOutstanding(ctx context.Context, id uuid.UUID, left int64, status string) error
 }
 
@@ -169,6 +172,10 @@ func (s *Service) GetLoan(ctx context.Context, a domain.Actor, id uuid.UUID) (ou
 			return domerr.NotFound("loan not found")
 		}
 		out.Schedule, err = tx.Schedule(ctx, id)
+		if err == nil && out.Status == "DISBURSED" {
+			payoff, _ := payoffOn(out.Schedule, s.now())
+			out.Payoff = &payoff
+		}
 		return err
 	})
 	return
@@ -350,7 +357,8 @@ func (s *Service) SkipInstallment(ctx context.Context, a domain.Actor, id uuid.U
 }
 
 // Prepay applies money received outside payroll to the next instalments in order, or closes
-// the loan when Foreclose is set (the whole outstanding amount is taken; interest is not rebated).
+// the loan when Foreclose is set: the principal still owed plus interest accrued to today is
+// taken (see payoffOn) and interest for later periods is waived.
 func (s *Service) Prepay(ctx context.Context, a domain.Actor, id uuid.UUID, in PrepayInput) (out LoanView, err error) {
 	err = s.do(ctx, a, "loan", func(ctx context.Context, tx Tx, cid uuid.UUID) error {
 		l, err := lockLoan(ctx, tx, id)
@@ -367,12 +375,27 @@ func (s *Service) Prepay(ctx context.Context, a domain.Actor, id uuid.UUID, in P
 		if held > 0 {
 			return domerr.Conflict("an open payroll run holds an instalment of this loan; lock or regenerate it first")
 		}
-		amt := in.AmountPaise
-		if in.Foreclose {
-			amt = l.Outstanding
+		sched, err := tx.Schedule(ctx, id)
+		if err != nil {
+			return err
 		}
-		if amt <= 0 || amt > l.Outstanding {
-			return domerr.Validation(map[string]string{"amount_paise": "must be between 1 and the outstanding balance"})
+		payoff, take := payoffOn(sched, s.now())
+		if in.Foreclose {
+			if err := closeLoan(ctx, tx, id, take); err != nil {
+				return err
+			}
+			if out, err = tx.Loan(ctx, id); err != nil {
+				return err
+			}
+			if out.Schedule, err = tx.Schedule(ctx, id); err != nil {
+				return err
+			}
+			return audit(ctx, tx, cid, "LOAN_FORECLOSED", "employee_loans", id.String(), map[string]any{"outstanding_paise": l.Outstanding},
+				map[string]any{"outstanding_paise": 0, "paid_paise": payoff, "interest_waived_paise": max(l.Outstanding-payoff, 0)}, in.Note)
+		}
+		amt := in.AmountPaise
+		if amt <= 0 || amt >= payoff {
+			return domerr.Validation(map[string]string{"amount_paise": fmt.Sprintf("must be between 1 and less than the payoff amount of Rs %d.%02d; foreclose to settle the loan", payoff/100, payoff%100)})
 		}
 		ps, err := tx.PendingInstalments(ctx, id)
 		if err != nil {
@@ -393,11 +416,7 @@ func (s *Service) Prepay(ctx context.Context, a domain.Actor, id uuid.UUID, in P
 			}
 		}
 		left := l.Outstanding - amt
-		status := "DISBURSED"
-		if left == 0 {
-			status = "CLOSED"
-		}
-		if err := tx.SetLoanOutstanding(ctx, id, left, status); err != nil {
+		if err := tx.SetLoanOutstanding(ctx, id, left, "DISBURSED"); err != nil {
 			return err
 		}
 		if out, err = tx.Loan(ctx, id); err != nil {
@@ -406,11 +425,20 @@ func (s *Service) Prepay(ctx context.Context, a domain.Actor, id uuid.UUID, in P
 		if out.Schedule, err = tx.Schedule(ctx, id); err != nil {
 			return err
 		}
-		action := "LOAN_PREPAID"
-		if in.Foreclose {
-			action = "LOAN_FORECLOSED"
-		}
-		return audit(ctx, tx, cid, action, "employee_loans", id.String(), map[string]any{"outstanding_paise": l.Outstanding}, map[string]any{"outstanding_paise": left, "paid_paise": amt}, in.Note)
+		return audit(ctx, tx, cid, "LOAN_PREPAID", "employee_loans", id.String(), map[string]any{"outstanding_paise": l.Outstanding}, map[string]any{"outstanding_paise": left, "paid_paise": amt}, in.Note)
 	})
 	return
+}
+
+// closeLoan collects the payoff amounts against their instalments and closes the loan.
+func closeLoan(ctx context.Context, tx Tx, id uuid.UUID, take map[int]int64) error {
+	for no, amt := range take {
+		if err := tx.ApplyPrepayment(ctx, id, no, amt); err != nil {
+			return err
+		}
+	}
+	if err := tx.ClosePendingInstalments(ctx, id); err != nil {
+		return err
+	}
+	return tx.SetLoanOutstanding(ctx, id, 0, "CLOSED")
 }

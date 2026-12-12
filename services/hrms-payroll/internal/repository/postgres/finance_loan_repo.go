@@ -198,6 +198,11 @@ func (t *financeTx) ApplyPrepayment(ctx context.Context, loan uuid.UUID, no int,
 	return err
 }
 
+func (t *financeTx) ClosePendingInstalments(ctx context.Context, loan uuid.UUID) error {
+	_, err := t.tx.Exec(ctx, `UPDATE loan_repayment_schedule SET status='PREPAID' WHERE company_id=$1 AND loan_id=$2 AND status='PENDING'`, t.cid, loan)
+	return err
+}
+
 func (t *financeTx) SetLoanOutstanding(ctx context.Context, id uuid.UUID, left int64, status string) error {
 	_, err := t.tx.Exec(ctx, `UPDATE employee_loans SET outstanding_paise=$3, status=$4, closed_at = CASE WHEN $4='CLOSED' THEN now() END WHERE id=$1 AND company_id=$2`, id, t.cid, left, status)
 	return err

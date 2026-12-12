@@ -47,22 +47,24 @@ type InstallmentView struct {
 }
 
 type LoanView struct {
-	ID             uuid.UUID         `json:"id"`
-	EmployeeID     uuid.UUID         `json:"employee_id"`
-	EmpCode        string            `json:"emp_code"`
-	EmployeeName   string            `json:"employee_name"`
-	HeadID         uuid.UUID         `json:"head_id"`
-	HeadCode       string            `json:"head_code"`
-	HeadName       string            `json:"head_name"`
-	Category       string            `json:"category"`
-	Requested      int64             `json:"requested_paise"`
-	Principal      int64             `json:"principal_paise"`
-	InterestBP     int               `json:"interest_rate_bps"`
-	InterestMeth   string            `json:"interest_method"`
-	Tenure         int               `json:"tenure_months"`
-	EMI            int64             `json:"emi_amount_paise"`
-	TotalPayable   int64             `json:"total_payable_paise"`
-	Outstanding    int64             `json:"outstanding_paise"`
+	ID           uuid.UUID `json:"id"`
+	EmployeeID   uuid.UUID `json:"employee_id"`
+	EmpCode      string    `json:"emp_code"`
+	EmployeeName string    `json:"employee_name"`
+	HeadID       uuid.UUID `json:"head_id"`
+	HeadCode     string    `json:"head_code"`
+	HeadName     string    `json:"head_name"`
+	Category     string    `json:"category"`
+	Requested    int64     `json:"requested_paise"`
+	Principal    int64     `json:"principal_paise"`
+	InterestBP   int       `json:"interest_rate_bps"`
+	InterestMeth string    `json:"interest_method"`
+	Tenure       int       `json:"tenure_months"`
+	EMI          int64     `json:"emi_amount_paise"`
+	TotalPayable int64     `json:"total_payable_paise"`
+	Outstanding  int64     `json:"outstanding_paise"`
+	// Payoff is what foreclosing today would take (running loans, detail view only).
+	Payoff         *int64            `json:"payoff_paise,omitempty"`
 	Disbursed      *string           `json:"disbursement_date"`
 	StartMonth     *int              `json:"start_deduction_month"`
 	StartYear      *int              `json:"start_deduction_year"`
@@ -297,9 +299,13 @@ type FnfLeaveLine struct {
 }
 
 type FnfLoanLine struct {
-	ID            uuid.UUID `json:"id"`
-	Head          string    `json:"head"`
-	OutstandPaise int64     `json:"outstanding_paise"`
+	ID   uuid.UUID `json:"id"`
+	Head string    `json:"head"`
+	// Advance marks a salary advance, labelled "Advance Recovery" rather than a loan.
+	Advance bool `json:"salary_advance,omitempty"`
+	// OutstandPaise is what the settlement recovers: principal owed plus interest to the last working day.
+	OutstandPaise int64 `json:"outstanding_paise"`
+	WaivedPaise   int64 `json:"interest_waived_paise,omitempty"`
 }
 
 type FnfAdvanceLine struct {
