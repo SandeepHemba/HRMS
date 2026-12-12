@@ -36,7 +36,7 @@ Formal user-acceptance checklist for the HRMS release. Work through each module 
 |---|---|---|---|:-:|:-:|---|
 | 2.1 | Departments, designations, locations | Create, edit and deactivate one of each | Saved; duplicates refused; inactive items hidden from pickers | ☐ | ☐ | |
 | 2.2 | Shifts incl. overnight | Create a day shift 09:00-18:00 and a night shift 22:00-06:00 | Night shift flagged overnight; grace and half/full-day minutes saved | ☐ | ☐ | |
-| 2.3 | Holidays and attendance policy | Add holidays; set auto-absent and reminder hours | Saved; reminder hours must be below auto-absent hours | ☐ | ☐ | |
+| 2.3 | Holidays and attendance policy | Add holidays; open Attendance Policy | Holidays saved; auto-absent and reminder hours are shown read-only | ☐ | ☐ | |
 | 2.4 | Add employee manually | Create an employee with e-mail, designation, shift, supervisor | Employee code generated; temporary password shown once | ☐ | ☐ | |
 | 2.5 | Bulk CSV import - valid file | Upload the template with 20 valid rows | 20 created; credentials CSV downloadable | ☐ | ☐ | |
 | 2.6 | Bulk CSV import - bad rows | Upload a file with a duplicate e-mail, bad date and missing designation | Row-level errors listed with line numbers; no partial corruption | ☐ | ☐ | |
@@ -111,7 +111,7 @@ Formal user-acceptance checklist for the HRMS release. Work through each module 
 | 8.2 | Issue uniform | Issue to an employee; record sizes | Stock reduces; employee sees the issue | ☐ | ☐ | |
 | 8.3 | Replacement request | Employee requests a replacement; admin approves | Stock and request status update | ☐ | ☐ | |
 | 8.4 | Vouchers and statements | Open vouchers and stock statements | Totals reconcile with movements | ☐ | ☐ | |
-| 8.5 | GST registers | Export purchase and issue registers | Taxable value and GST by rate match the entries | ☐ | ☐ | |
+| 8.5 | GST registers | Export the GST Purchase Register and Sales Register | Taxable value and GST by rate match the entries | ☐ | ☐ | |
 | 8.6 | Amount limits | Enter very large quantities or prices | Refused above the cap; no overflow | ☐ | ☐ | |
 
 ## 9. Performance, Insurance and Full-and-Final Settlement (W13-W14)

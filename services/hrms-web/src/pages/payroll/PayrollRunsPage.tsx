@@ -10,6 +10,7 @@ import { Button, IconButton } from '@/components/ui/Button'
 import { Card, CardBody } from '@/components/ui/Card'
 import { ConfirmDialog } from '@/components/ui/ConfirmDialog'
 import { DropdownMenu } from '@/components/ui/DropdownMenu'
+import { EmptyState } from '@/components/ui/EmptyState'
 import { Modal } from '@/components/ui/Modal'
 import { Select } from '@/components/ui/Select'
 import { PageLoader } from '@/components/ui/Skeleton'
@@ -82,7 +83,7 @@ export function PayrollRunsPage() {
 
 export function RunDetailPage() {
   const { id = '' } = useParams()
-  const qc = useQueryClient(); const toast = useToast()
+  const nav = useNavigate(); const qc = useQueryClient(); const toast = useToast()
   const q = useQuery({ queryKey: ['payroll', 'run', id], queryFn: () => payrollApi.run(id) })
   const [confirm, setConfirm] = useState<'process' | 'lock' | null>(null)
   const [paying, setPaying] = useState(false)
@@ -94,7 +95,12 @@ export function RunDetailPage() {
   const markPaid = useMutation({ mutationFn: (b: PaidInput) => payrollApi.markPaid(id, b),
     onSuccess: () => { toast.success('Run marked as paid'); setPaying(false); void qc.invalidateQueries({ queryKey: ['payroll'] }) } })
   const dl = (t: 'register' | 'statutory' | 'tds-24q', f: 'csv' | 'xlsx') => downloadExport(id, t, f).catch(toast.error)
-  if (q.isLoading || !q.data?.run) return <PageLoader />
+  if (q.isLoading) return <PageLoader />
+  if (!q.data?.run) return (<>
+    <PageHeader title="Payroll run" crumbs={[{ label: 'Payroll' }, { label: 'Runs', to: '/admin/payroll/runs' }]} />
+    <Card><EmptyState title="Payroll run not found or access denied" description="The run does not exist, or your role cannot open it."
+      action={<Button variant="outlined" onClick={() => nav('/admin/payroll/runs')}>Back to the list</Button>} /></Card>
+  </>)
   const { run, items, totals } = q.data
   const label = monthLabel(run.pay_month, run.pay_year)
   const text = { process: ['Process this run?', 'Recalculates everyone and freezes attendance for the period.', 'Process'], lock: ['Lock this run?', 'Payslips are generated and emailed, and the figures can no longer change.', 'Lock'] } as const
