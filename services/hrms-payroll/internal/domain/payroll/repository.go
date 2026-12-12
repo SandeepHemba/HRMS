@@ -18,6 +18,7 @@ type Tx interface {
 	ComputeTx
 	ManualTx
 	HoldTx
+	ProofTx
 	SettleTx
 	RunTx
 	PayslipTx

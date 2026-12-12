@@ -16,6 +16,7 @@ import { payrollApi, type DeclDoc, type Payslip } from '@/lib/api/payroll'
 import { fmtDate } from '@/lib/format'
 import { fmtPaise, monthLabel, paiseToRupees, rupeesToPaise } from '@/lib/money'
 import { LinesTable } from './SalaryFixationPage'
+import { MyTaxProofs } from './MyTaxProofs'
 import { SalaryRevision } from './SalaryRevision'
 import { AnnualStatementPanel } from './AnnualStatement'
 import { PayslipExtras } from './PayslipExtras'
@@ -61,17 +62,18 @@ const FIELDS: [keyof DeclDoc, string][] = [['sec_80c_paise', 'Section 80C (₹)'
 export function MySalaryPage() {
   const qc = useQueryClient(); const toast = useToast()
   const st = useQuery({ queryKey: ['payroll', 'my-structure'], queryFn: payrollApi.myStructure })
-  const dc = useQuery({ queryKey: ['payroll', 'my-decl'], queryFn: payrollApi.myDecl })
+  const dc = useQuery({ queryKey: ['payroll', 'my-decl'], queryFn: payrollApi.myDecl, refetchInterval: 15_000 })
   const [regime, setRegime] = useState('NEW')
   const [txt, setTxt] = useState<Record<string, string>>({})
   const [metro, setMetro] = useState(false)
+  const [pan, setPan] = useState('')
   useEffect(() => {
     const d = dc.data?.declaration
-    if (d) { setRegime(d.regime); setMetro(d.declarations.hra_metro); setTxt(Object.fromEntries(FIELDS.map(([k]) => [k, paiseToRupees(Number(d.declarations[k]))]))) }
-  }, [dc.data?.declaration?.id, dc.data?.declaration?.updated_at]) // eslint-disable-line react-hooks/exhaustive-deps
+    if (d) { setRegime(d.regime); setMetro(d.declarations.hra_metro); setPan(d.declarations.landlord_pan ?? ''); setTxt(Object.fromEntries(FIELDS.map(([k]) => [k, paiseToRupees(Number(d.declarations[k]))]))) }
+  }, [dc.data?.declaration?.id, dc.data?.declaration?.regime, JSON.stringify(dc.data?.declaration?.declarations)]) // eslint-disable-line react-hooks/exhaustive-deps
   const bad = FIELDS.some(([k]) => txt[k] && Number.isNaN(rupeesToPaise(txt[k]!)))
   const save = useMutation({ mutationFn: () => {
-    const declarations = { ...empty, hra_metro: metro } as Record<string, number | boolean>
+    const declarations = { ...empty, hra_metro: metro, landlord_pan: pan || undefined } as Record<string, number | boolean | string | undefined>
     FIELDS.forEach(([k]) => { declarations[k] = txt[k] ? rupeesToPaise(txt[k]!) : 0 })
     return payrollApi.submitDecl({ regime, declarations: declarations as unknown as DeclDoc }) },
     onSuccess: () => { toast.success('Declaration submitted for verification'); void qc.invalidateQueries({ queryKey: ['payroll', 'my-decl'] }) }, onError: toast.error })
@@ -89,13 +91,15 @@ export function MySalaryPage() {
           {d?.verification_status === 'REJECTED' && d.remarks && <p role="alert" className="text-small text-danger">Rejected: {d.remarks}</p>}
           <Select label="Tax regime" placeholder={null} value={regime} onChange={(e) => setRegime(e.target.value)} options={[{ value: 'NEW', label: 'New regime' }, { value: 'OLD', label: 'Old regime' }]} />
           <div className="grid gap-3 sm:grid-cols-2">{FIELDS.map(([k, l]) => (<Input key={k} label={l} inputMode="decimal" value={txt[k] ?? ''} onChange={(e) => setTxt({ ...txt, [k]: e.target.value })} error={txt[k] && Number.isNaN(rupeesToPaise(txt[k]!)) ? 'Enter a valid amount' : undefined} />))}</div>
+          <Input label="Landlord PAN (for rent)" value={pan} maxLength={10} onChange={(e) => setPan(e.target.value.toUpperCase())} error={pan && !/^[A-Z]{5}[0-9]{4}[A-Z]$/.test(pan) ? 'Use the format ABCDE1234F' : undefined} />
           <Checkbox label="Metro city (50% HRA exemption)" hint="Delhi, Mumbai, Kolkata or Chennai" aria-label="Metro city (50% HRA exemption)" checked={metro} onChange={(e) => setMetro(e.target.checked)} />
-          <p className="text-caption text-ink-muted">Deductions apply only under the old regime. Your admin verifies the figures; until then they are used provisionally.</p>
-          <div className="flex justify-end"><Button disabled={bad} loading={save.isPending} onClick={() => save.mutate()}>Submit declaration</Button></div>
+          <p className="text-caption text-ink-muted">Deductions apply only under the old regime. Upload a proof for each section below; HR approves the amounts used for tax.</p>
+          <div className="flex justify-end"><Button disabled={bad || (!!pan && !/^[A-Z]{5}[0-9]{4}[A-Z]$/.test(pan))} loading={save.isPending} onClick={() => save.mutate()}>Submit declaration</Button></div>
           {(dc.data?.projection.length ?? 0) > 0 && (<div><h3 className="mb-1 text-small font-medium">Estimated tax by regime</h3><table className="w-full text-small"><caption className="sr-only">Regime comparison</caption>
             <thead><tr className="text-left text-ink-muted"><th className="font-medium">Regime</th><th className="text-right font-medium">Annual tax</th><th className="text-right font-medium">Monthly TDS</th></tr></thead>
             <tbody>{dc.data!.projection.map((p) => <tr key={p.regime}><td>{p.regime}</td><td className="text-right tabular-nums">{fmtPaise(p.annual_tax_paise)}</td><td className="text-right tabular-nums">{fmtPaise(p.monthly_tds_paise)}</td></tr>)}</tbody></table></div>)}
         </CardBody></Card>
+      {dc.data && <div className="lg:col-span-2"><MyTaxProofs data={dc.data} /></div>}
     </div>
   </>)
 }

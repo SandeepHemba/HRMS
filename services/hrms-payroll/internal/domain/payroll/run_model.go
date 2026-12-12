@@ -191,6 +191,7 @@ type YTDRecord struct {
 // DeclRecord is an employee's tax declaration documents.
 type DeclRecord struct {
 	Emp              uuid.UUID
+	Lines            []DeclLine
 	Regime, Status   string
 	Declared, Proven []byte
 }

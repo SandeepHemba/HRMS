@@ -193,3 +193,4 @@ func (f *fakeTx) SettleHolds(context.Context, uuid.UUID) error                  
 func (f *fakeTx) StructuresOverlapping(context.Context, time.Time, time.Time) ([]StructRow, error) {
 	return f.structs, nil
 }
+func (f *fakeTx) ProofMode(context.Context, string) (string, error) { return ProofModeOff, nil }

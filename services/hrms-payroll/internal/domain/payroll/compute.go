@@ -2,7 +2,6 @@ package payroll
 
 import (
 	"context"
-	"encoding/json"
 	"errors"
 	"fmt"
 	"math"
@@ -186,19 +185,16 @@ func (s *Service) compute(ctx context.Context, tx Tx, month, year int, reserve *
 		ytdBy[y.Emp] = y
 	}
 	declBy := map[uuid.UUID]declRow{}
+	proofMode, err := tx.ProofMode(ctx, fy)
+	if err != nil {
+		return nil, err
+	}
 	declRows, err := tx.DeclarationDocs(ctx, fy)
 	if err != nil {
 		return nil, err
 	}
 	for _, r := range declRows {
-		d := declRow{Regime: r.Regime, Status: r.Status}
-		switch d.Status {
-		case "VERIFIED":
-			_ = json.Unmarshal(r.Proven, &d.Doc)
-		case "PENDING":
-			_ = json.Unmarshal(r.Declared, &d.Doc)
-		}
-		declBy[r.Emp] = d
+		declBy[r.Emp] = declRow{Regime: r.Regime, Status: r.Status, Doc: r.taxDoc(ProofRequired(proofMode, month))}
 	}
 	arrBy := map[uuid.UUID][]ArrearRecord{}
 	arrRows, err := tx.PendingArrears(ctx, reserve)

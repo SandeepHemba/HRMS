@@ -2,6 +2,9 @@ package httptransport
 
 import (
 	"github.com/gin-gonic/gin"
+	"mime"
+
+	"github.com/SandeepHemba/HRMS/shared/domerr"
 
 	"github.com/SandeepHemba/HRMS/services/hrms-payroll/internal/domain/payroll"
 	"github.com/SandeepHemba/HRMS/shared/middleware"
@@ -55,6 +58,32 @@ func (h *Handlers) fixationRoutes(rg *gin.RouterGroup, mw *middleware.Auth) {
 		v, err := h.Payroll.ListDeclarations(c.Request.Context(), actorOf(c), c.Query("status"), c.Query("financial_year"))
 		respond(c, 200, gin.H{"items": v}, err)
 	})
+	a.GET("/tds-declarations/:id", verify, func(c *gin.Context) {
+		if id, ok := pid(c, "id"); ok {
+			v, err := h.Payroll.DeclarationDetail(c.Request.Context(), actorOf(c), id)
+			respond(c, 200, v, err)
+		}
+	})
+	a.POST("/tds-declarations/:id/lines/:section/review", verify, func(c *gin.Context) {
+		id, ok := pid(c, "id")
+		var in payroll.ReviewInput
+		if ok && bind(c, &in) {
+			v, err := h.Payroll.ReviewDeclLine(c.Request.Context(), actorOf(c), id, c.Param("section"), in)
+			respond(c, 200, v, err)
+		}
+	})
+	a.GET("/tds-proofs/:id", verify, func(c *gin.Context) { h.serveProof(c, false) })
+	a.GET("/tds-proof-settings", verify, func(c *gin.Context) {
+		v, err := h.Payroll.GetProofSettings(c.Request.Context(), actorOf(c), c.Query("financial_year"))
+		respond(c, 200, v, err)
+	})
+	a.PUT("/tds-proof-settings", verify, func(c *gin.Context) {
+		var in payroll.ProofSettings
+		if bind(c, &in) {
+			v, err := h.Payroll.PutProofSettings(c.Request.Context(), actorOf(c), in)
+			respond(c, 200, v, err)
+		}
+	})
 	a.POST("/tds-declarations/:id/verify", verify, func(c *gin.Context) {
 		id, ok := pid(c, "id")
 		var in payroll.VerifyInput
@@ -87,6 +116,28 @@ func (h *Handlers) selfServiceRoutes(rg *gin.RouterGroup, mw *middleware.Auth) {
 			respond(c, 200, v, err)
 		}
 	})
+	e.POST("/my-tax-declaration/proofs", func(c *gin.Context) {
+		fh, err := c.FormFile("file")
+		if err != nil {
+			respond(c, 0, nil, domerr.Validation(map[string]string{"file": "choose a file under 5 MB"}))
+			return
+		}
+		f, err := fh.Open()
+		if err != nil {
+			respond(c, 0, nil, err)
+			return
+		}
+		defer f.Close()
+		v, err := h.Payroll.UploadProof(c.Request.Context(), actorOf(c), c.PostForm("financial_year"), c.PostForm("section"), fh.Filename, f, fh.Size)
+		respond(c, 201, v, err)
+	})
+	e.GET("/my-tax-declaration/proofs/:id", func(c *gin.Context) { h.serveProof(c, true) })
+	e.DELETE("/my-tax-declaration/proofs/:id", func(c *gin.Context) {
+		if id, ok := pid(c, "id"); ok {
+			err := h.Payroll.RemoveProof(c.Request.Context(), actorOf(c), id)
+			respond(c, 200, gin.H{"removed": true}, err)
+		}
+	})
 	e.GET("/my-payslips", func(c *gin.Context) {
 		v, err := h.Payroll.MyPayslips(c.Request.Context(), actorOf(c))
 		respond(c, 200, gin.H{"items": v}, err)
@@ -114,4 +165,20 @@ func (h *Handlers) selfServiceRoutes(rg *gin.RouterGroup, mw *middleware.Auth) {
 			respond(c, 200, v, err)
 		}
 	})
+}
+
+// serveProof sends the bytes of a tax proof; own restricts it to the caller's files.
+func (h *Handlers) serveProof(c *gin.Context, own bool) {
+	id, ok := pid(c, "id")
+	if !ok {
+		return
+	}
+	f, err := h.Payroll.ProofContent(c.Request.Context(), actorOf(c), id, own)
+	if err != nil {
+		respond(c, 0, nil, err)
+		return
+	}
+	c.Header("Content-Disposition", mime.FormatMediaType("inline", map[string]string{"filename": f.FileName}))
+	c.Header("Cache-Control", "private, no-store")
+	c.Data(200, f.ContentType, f.Data)
 }

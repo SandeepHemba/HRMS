@@ -123,11 +123,30 @@ func (t *payrollTx) YearToDate(ctx context.Context, fromKey, toKey int) ([]payro
 }
 
 func (t *payrollTx) DeclarationDocs(ctx context.Context, fy string) ([]payroll.DeclRecord, error) {
-	rows, err := t.tx.Query(ctx, `SELECT employee_id, regime, verification_status, declarations_json, verified_json FROM employee_tax_declarations WHERE company_id=$1 AND financial_year=$2`, t.cid, fy)
-	return collect(rows, err, func(r pgx.Row) (x payroll.DeclRecord, err error) {
-		err = r.Scan(&x.Emp, &x.Regime, &x.Status, &x.Declared, &x.Proven)
+	rows, err := t.tx.Query(ctx, `SELECT employee_id, regime, verification_status, declarations_json, verified_json, id FROM employee_tax_declarations WHERE company_id=$1 AND financial_year=$2`, t.cid, fy)
+	var ids []uuid.UUID
+	out, err := collect(rows, err, func(r pgx.Row) (x payroll.DeclRecord, err error) {
+		var id uuid.UUID
+		err = r.Scan(&x.Emp, &x.Regime, &x.Status, &x.Declared, &x.Proven, &id)
+		ids = append(ids, id)
 		return
 	})
+	if err != nil {
+		return nil, err
+	}
+	rows, err = t.tx.Query(ctx, `SELECT `+declLineCols+` FROM employee_tax_declaration_lines l WHERE l.company_id=$1 AND l.declaration_id = ANY($2)`, t.cid, ids)
+	lines, err := collect(rows, err, scanDeclLine)
+	if err != nil {
+		return nil, err
+	}
+	for i := range out {
+		for _, l := range lines {
+			if l.DeclarationID == ids[i] {
+				out[i].Lines = append(out[i].Lines, l)
+			}
+		}
+	}
+	return out, nil
 }
 
 func (t *payrollTx) PendingArrears(ctx context.Context, reserve *uuid.UUID) ([]payroll.ArrearRecord, error) {

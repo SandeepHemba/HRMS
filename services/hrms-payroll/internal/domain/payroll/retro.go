@@ -269,18 +269,14 @@ func (s *Service) retroPricing(ctx context.Context, tx Tx, rec RetroRecord) (Ret
 		if err != nil {
 			return RetroPricing{}, err
 		}
+		mode, err := tx.ProofMode(ctx, fy)
+		if err != nil {
+			return RetroPricing{}, err
+		}
 		for _, d := range docs {
-			if d.Emp != rec.EmployeeID {
-				continue
+			if d.Emp == rec.EmployeeID {
+				decl = d.taxDoc(ProofRequired(mode, src.Month)).engine()
 			}
-			var doc DeclDoc
-			switch d.Status {
-			case "VERIFIED":
-				_ = json.Unmarshal(d.Proven, &doc)
-			case "PENDING":
-				_ = json.Unmarshal(d.Declared, &doc)
-			}
-			decl = doc.engine()
 		}
 	}
 	gender := snapStr(snap, "gender")
