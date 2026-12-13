@@ -1,4 +1,6 @@
 import { http } from './client'
+import { sessionStore } from '@/lib/auth/session'
+import { ApiError } from './errors'
 import type { PresignedFile } from './types'
 
 const A = '/admin/people'
@@ -64,24 +66,51 @@ export interface EmployeeDocument {
 }
 
 // ---- full and final ----
+export const FNF_STATUSES = ['DRAFT', 'PROCESSED', 'LOCKED', 'PAID'] as const
+export const FNF_PAY_MODES = ['BANK_TRANSFER', 'NEFT', 'RTGS', 'IMPS', 'UPI', 'CHEQUE', 'CASH', 'OTHER']
+export interface FnfDue { id: string; label: string; amount_paise: number | null }
+export interface FnfSalary {
+  included: boolean; month: number; year: number; paid_days: number; lop_days: number; gross_paise: number; deductions_paise: number
+  lines: { code: string; name: string; type: string; amount_paise: number }[]
+}
 export interface FnfBreakdown {
   leave: { code: string; name: string; balance_days: number; max_encashable_days: number; encashed_days: number; amount_paise: number }[]
   loans: { id: string; head: string; outstanding_paise: number; salary_advance?: boolean; interest_waived_paise?: number }[]
   advances: { label: string; amount_paise: number }[]
   uniform: { label: string; amount_paise: number }[]
+  salary?: FnfSalary; held_salaries: FnfDue[]; retro_adjustments: FnfDue[]; warnings: string[]
 }
 export interface Fnf {
-  id: string; employee_id: string; emp_code: string; employee_name: string; designation: string; doj: string; status: 'DRAFT' | 'APPROVED' | 'SETTLED'
-  last_working_day: string; exit_reason: string; encashment_basis: 'BASIC_26' | 'GROSS_30'; monthly_gross_paise: number; monthly_basic_da_paise: number
-  required_notice_days: number; notice_served_days: number; notice_shortfall_days: number; notice_recovery_paise: number
-  completed_years: number; gratuity_eligible: boolean; gratuity_paise: number; leave_encashment_days: number; leave_encashment_paise: number
+  id: string; employee_id: string; emp_code: string; employee_name: string; designation: string; doj: string; status: (typeof FNF_STATUSES)[number] | 'PREVIEW'
+  last_working_day: string; exit_reason: string; encashment_basis: 'BASIC_26' | 'BASIC_30' | 'GROSS_30'; monthly_gross_paise: number; monthly_basic_da_paise: number
+  required_notice_days: number; notice_served_days: number; notice_shortfall_days: number; notice_recovery_paise: number; notice_buyout_days: number; notice_buyout_paise: number
+  completed_years: number; gratuity_eligible: boolean; gratuity_paise: number; gratuity_override_paise: number | null; gratuity_override_reason: string
+  gratuity_exempt_paise: number; gratuity_taxable_paise: number; leave_encashment_days: number; leave_encashment_paise: number; leave_days_override: number | null
+  salary_included: boolean; salary_month: number | null; salary_year: number | null; salary_paid_days: number; salary_gross_paise: number; salary_deductions_paise: number
+  held_salary_paise: number; retro_pay_paise: number; retro_recovery_paise: number
   loan_recovery_paise: number; advance_recovery_paise: number; uniform_recovery_paise: number
   manual_adjustment_paise: number; manual_adjustment_reason: string; total_earnings_paise: number; total_recoveries_paise: number; net_payable_paise: number
-  breakdown: FnfBreakdown; approved_at: string | null; settled_at: string | null; has_pdf: boolean; created_at: string
+  breakdown: FnfBreakdown; processed_at: string | null; locked_at: string | null; paid_at: string | null
+  payment_mode: string | null; payment_reference: string | null; paid_on: string | null; has_pdf: boolean; created_at: string
 }
 export interface FnfInput {
-  employee_id: string; last_working_day: string; exit_reason: string; notice_served_days?: number; encashment_basis?: string
+  employee_id: string; last_working_day: string; exit_reason: string; notice_served_days?: number; notice_buyout_days?: number; encashment_basis?: string
+  gratuity_override_paise?: number; gratuity_override_reason?: string; leave_days_override?: number
   manual_adjustment_paise: number; manual_adjustment_reason: string
+}
+export interface FnfCandidate { employee_id: string; emp_code: string; employee_name: string; status: string; exit_date: string | null; exit_reason: string }
+export interface FnfPayment { payment_mode: string; payment_reference: string; paid_on: string }
+
+/** Authenticated CSV download of a settlement statement; a plain link would not carry the bearer token. */
+export async function downloadFnfCsv(id: string, empCode: string) {
+  const base = `${(import.meta.env.VITE_API_BASE_URL as string | undefined)?.replace(/\/$/, '') ?? ''}/api/v1`
+  const res = await fetch(`${base}${F}/${id}/csv`, { headers: { Authorization: `Bearer ${sessionStore.access}` } })
+  if (!res.ok) throw ApiError.from(res.status, await res.json().catch(() => undefined))
+  const a = document.createElement('a')
+  a.href = URL.createObjectURL(await res.blob())
+  a.download = `FNF-${empCode}.csv`
+  a.click()
+  setTimeout(() => URL.revokeObjectURL(a.href), 2000)
 }
 export interface NoticePolicy { designation_id: string; code: string; name: string; required_notice_days: number; is_default: boolean }
 export interface EncashmentRule { leave_type_id: string; code: string; name: string; max_encashable_days: number }
@@ -141,8 +170,11 @@ export const peopleApi = {
   fnf: (id: string) => http.get<Fnf>(`${F}/${id}`),
   fnfCreate: (b: FnfInput) => http.post<Fnf>(F, b),
   fnfRecalc: (id: string, b: FnfInput) => http.put<Fnf>(`${F}/${id}`, b),
-  fnfApprove: (id: string) => http.post<Fnf>(`${F}/${id}/approve`),
-  fnfSettle: (id: string) => http.post<Fnf>(`${F}/${id}/settle`),
+  fnfPreview: (b: FnfInput) => http.post<Fnf>(`${F}/preview`, b),
+  fnfCandidates: () => http.get<{ items: FnfCandidate[] }>(`${F}/candidates`),
+  fnfStep: (id: string, step: 'process' | 'reopen' | 'lock') => http.post<Fnf>(`${F}/${id}/${step}`),
+  fnfPay: (id: string, b: FnfPayment) => http.post<Fnf>(`${F}/${id}/pay`, b),
+  fnfDelete: (id: string) => http.del<void>(`${F}/${id}`),
   fnfPdf: (id: string) => http.get<PresignedFile>(`${F}/${id}/pdf`),
   noticePolicies: () => http.get<{ items: NoticePolicy[] }>(`${F}/notice-policies`),
   setNotice: (designation: string, days: number) => http.put<NoticePolicy>(`${F}/notice-policies/${designation}`, { required_notice_days: days }),

@@ -193,4 +193,6 @@ func (f *fakeTx) SettleHolds(context.Context, uuid.UUID) error                  
 func (f *fakeTx) StructuresOverlapping(context.Context, time.Time, time.Time) ([]StructRow, error) {
 	return f.structs, nil
 }
-func (f *fakeTx) ProofMode(context.Context, string) (string, error) { return ProofModeOff, nil }
+func (f *fakeTx) ProofMode(context.Context, string) (string, error)       { return ProofModeOff, nil }
+func (f *fakeTx) FnfStatus(context.Context, uuid.UUID) (string, error)    { return "", nil }
+func (f *fakeTx) FnfEmployees(context.Context) (map[uuid.UUID]int, error) { return nil, nil }

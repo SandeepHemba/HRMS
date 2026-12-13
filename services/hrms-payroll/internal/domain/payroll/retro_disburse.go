@@ -111,13 +111,16 @@ func settledMessage(status string) string {
 }
 
 // freshForPayment re-prices a PENDING adjustment (so a stale price is never paid) and returns it ready to disburse.
-func (s *Service) freshForPayment(ctx context.Context, tx Tx, cid, id uuid.UUID) (RetroRecord, error) {
+func (s *Service) freshForPayment(ctx context.Context, tx Tx, cid, id uuid.UUID, byNextRun bool) (RetroRecord, error) {
 	rec, err := tx.RetroForUpdate(ctx, id)
 	if err != nil {
 		return rec, err
 	}
 	if rec.Status != RetroPending {
 		return rec, domerr.Conflict(settledMessage(rec.Status))
+	}
+	if err := notSettling(ctx, tx, rec.EmployeeID, byNextRun); err != nil {
+		return rec, err
 	}
 	if _, err := s.priceRetro(ctx, tx, cid, id, true); err != nil {
 		return rec, err
@@ -154,7 +157,7 @@ func (s *Service) QueueRetro(ctx context.Context, a domain.Actor, in RetroIDs) (
 	}
 	err = s.do(ctx, a, "retro adjustment", func(ctx context.Context, tx Tx, cid uuid.UUID) error {
 		for _, id := range ids {
-			rec, err := s.freshForPayment(ctx, tx, cid, id)
+			rec, err := s.freshForPayment(ctx, tx, cid, id, true)
 			if err != nil {
 				return wrapID(err, id)
 			}
@@ -289,7 +292,7 @@ func (s *Service) PayOffCycle(ctx context.Context, a domain.Actor, in OffCycleBa
 	ref := strings.TrimSpace(in.PaymentReference)
 	err = s.do(ctx, a, "retro payout", func(ctx context.Context, tx Tx, cid uuid.UUID) error {
 		for _, id := range ids {
-			rec, err := s.freshForPayment(ctx, tx, cid, id)
+			rec, err := s.freshForPayment(ctx, tx, cid, id, false)
 			if err != nil {
 				return wrapID(err, id)
 			}

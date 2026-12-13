@@ -49,6 +49,7 @@ const NAV: Record<Role, NavItem[]> = {
       { label: 'Salary Fixation', to: '/admin/payroll/salary', icon: Wallet },
       { label: 'Payroll Runs', to: '/admin/payroll/runs', icon: Calculator },
       { label: 'Missed Salary', to: '/admin/payroll/retro', icon: HandCoins },
+      { label: 'Full & Final Settlement', to: '/admin/fnf', icon: DoorOpen },
       { label: 'Tax Proof Review', to: '/admin/payroll/tds', icon: FileCheck2 },
       { label: 'Statutory & Tax Reports', to: '/admin/payroll/reports', icon: FileSpreadsheet },
     ] },
@@ -71,7 +72,6 @@ const NAV: Record<Role, NavItem[]> = {
       { label: 'Announcements', to: '/admin/announcements', icon: Megaphone },
       { label: 'HR Tickets', to: '/admin/tickets', icon: LifeBuoy },
       { label: 'Document Vault', to: '/admin/documents', icon: FolderOpen },
-      { label: 'Full & Final', to: '/admin/fnf', icon: DoorOpen },
     ] },
     { label: 'Administration', icon: UserCog, children: [
       { label: 'Users & Roles', to: '/admin/users', icon: ShieldCheck },

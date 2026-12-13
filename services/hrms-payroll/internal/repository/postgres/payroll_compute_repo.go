@@ -149,6 +149,29 @@ func (t *payrollTx) DeclarationDocs(ctx context.Context, fy string) ([]payroll.D
 	return out, nil
 }
 
+func (t *payrollTx) FnfStatus(ctx context.Context, emp uuid.UUID) (status string, err error) {
+	err = t.tx.QueryRow(ctx, `SELECT COALESCE((SELECT status FROM fnf_settlements WHERE company_id=$1 AND employee_id=$2), '')`, t.cid, emp).Scan(&status)
+	return
+}
+
+func (t *payrollTx) FnfEmployees(ctx context.Context) (map[uuid.UUID]int, error) {
+	rows, err := t.tx.Query(ctx, `SELECT employee_id, CASE WHEN salary_included THEN salary_year*12+salary_month ELSE 0 END FROM fnf_settlements WHERE company_id=$1`, t.cid)
+	if err != nil {
+		return nil, err
+	}
+	defer rows.Close()
+	out := map[uuid.UUID]int{}
+	for rows.Next() {
+		var id uuid.UUID
+		var from int
+		if err := rows.Scan(&id, &from); err != nil {
+			return nil, err
+		}
+		out[id] = from
+	}
+	return out, rows.Err()
+}
+
 func (t *payrollTx) PendingArrears(ctx context.Context, reserve *uuid.UUID) ([]payroll.ArrearRecord, error) {
 	rows, err := t.tx.Query(ctx, `SELECT id, employee_id, kind, lop_delta::float8, delta_paise, source_month, source_year FROM payroll_arrears WHERE company_id=$1 AND status='PENDING' AND (applied_run_id IS NULL OR applied_run_id IS NOT DISTINCT FROM $2) ORDER BY created_at`, t.cid, reserve)
 	return collect(rows, err, func(r pgx.Row) (x payroll.ArrearRecord, err error) {

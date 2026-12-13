@@ -99,6 +99,7 @@ type TDSInput struct {
 	MonthIdx       int
 	YTDTDS         Paise // TDS already deducted this FY
 	FutureAdjusted Paise // extra known future income (e.g. bonus), optional
+	Final          bool  // the last salary: nothing more is earned this year
 }
 
 type TDSResult struct {
@@ -110,7 +111,7 @@ type TDSResult struct {
 // remaining months (rounded to the rupee; the final month absorbs the remainder).
 func MonthlyTDS(in TDSInput) TDSResult {
 	remaining := int64(12 - in.MonthIdx)
-	if remaining < 1 {
+	if remaining < 1 || in.Final {
 		remaining = 1
 	}
 	projected := in.YTDGross + in.CurrentGross*remaining + in.FutureAdjusted

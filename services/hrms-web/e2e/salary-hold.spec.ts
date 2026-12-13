@@ -38,12 +38,15 @@ async function newRun() {
   return null
 }
 
-/** The first payslips of the run, each given a one-off allowance so that there is certainly something to pay. */
+/** The first payslips of the run, leaving out anyone with a full-and-final settlement (their pay goes there), each given a one-off allowance so that there is certainly something to pay. */
 async function paidPeople(run: string) {
   const items = async () => (await (await call('get', `runs/${run}`)).json()).items as Item[]
-  const ids = (await (await call('get', `runs/${run}`)).json()).items.slice(0, 4).map((i: { employee_id: string }) => i.employee_id) as string[]
+  const fnf = await (await api.ctx.get('admin/fnf?page_size=100', { headers: api.h })).json()
+  const leaving = new Set((fnf.items as { employee_id: string }[]).map((f) => f.employee_id))
+  const staying = ((await items()) as (Item & { employee_id: string })[]).filter((i) => !leaving.has(i.employee_id))
+  const ids = staying.slice(0, 4).map((i) => i.employee_id)
   for (const employee_id of ids) await call('post', `runs/${run}/overrides`, { employee_id, line_type: 'EARNING', label: 'E2E allowance', amount_paise: 500_000, note: 'hold salary test' })
-  return (await items()).filter((i) => i.net_paise > 0)
+  return ((await items()) as (Item & { employee_id: string })[]).filter((i) => i.net_paise > 0 && !leaving.has(i.employee_id))
 }
 
 test('a held salary stays out of the bank advice and can be released', async ({ page }) => {

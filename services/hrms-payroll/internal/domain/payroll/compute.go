@@ -37,6 +37,12 @@ type ComputeTx interface {
 	InsurancePremiums(ctx context.Context, start, end time.Time) ([]Premium, error)
 	DueInstalments(ctx context.Context, reserve *uuid.UUID, year, month int) ([]Instalment, error)
 
+	// FnfEmployees lists the employees with a full-and-final settlement, and for those whose final salary it
+	// pays the first pay period (year*12+month) a payroll run must leave to it.
+	FnfEmployees(ctx context.Context) (map[uuid.UUID]int, error)
+	// FnfStatus is the state of the employee's settlement, "" when there is none.
+	FnfStatus(ctx context.Context, emp uuid.UUID) (string, error)
+
 	ReserveArrear(ctx context.Context, id, run uuid.UUID, delta int64) error
 	ReserveUniform(ctx context.Context, id uuid.UUID, take int64, run uuid.UUID) error
 	ReserveInstalment(ctx context.Context, kind string, id uuid.UUID, take int64, run uuid.UUID) error
@@ -76,6 +82,18 @@ var errNoEmployees = fmt.Errorf("no employees in this pay period")
 // compute runs the pay-period pipeline for every employee. When reserve is a run id the
 // pending arrears it consumes are tagged with that run; otherwise nothing is written.
 func (s *Service) compute(ctx context.Context, tx Tx, month, year int, reserve *uuid.UUID) (*Computed, error) {
+	return s.computeFor(ctx, tx, month, year, reserve, nil)
+}
+
+// finalPay narrows the pipeline to the last salary of one leaving employee: recoveries, held salaries and
+// missed-salary adjustments are left out, because the settlement lists them on their own.
+type finalPay struct {
+	emp          uuid.UUID
+	lastDay      time.Time
+	otherTaxable int64
+}
+
+func (s *Service) computeFor(ctx context.Context, tx Tx, month, year int, reserve *uuid.UUID, final *finalPay) (*Computed, error) {
 	all, err := tx.Settings(ctx)
 	if err != nil {
 		return nil, err
@@ -90,6 +108,21 @@ func (s *Service) compute(ctx context.Context, tx Tx, month, year int, reserve *
 	emps, err := tx.Employees(ctx, start, end)
 	if err != nil {
 		return nil, err
+	}
+	leaving, err := tx.FnfEmployees(ctx)
+	if err != nil {
+		return nil, err
+	}
+	if final != nil {
+		var only []EmpRow
+		for _, e := range emps {
+			if e.ID == final.emp {
+				last := final.lastDay
+				e.ExitDate = &last
+				only = append(only, e)
+			}
+		}
+		emps = only
 	}
 	compState, err := tx.CompanyState(ctx)
 	if err != nil {
@@ -276,6 +309,19 @@ func (s *Service) compute(ctx context.Context, tx Tx, month, year int, reserve *
 	regimeCache := map[string]engine.RegimeConfig{}
 
 	for _, e := range emps {
+		from, inFnf := leaving[e.ID]
+		if final == nil && inFnf && from > 0 && year*12+month >= from {
+			out.Skipped = append(out.Skipped, Skipped{e.ID, e.Code, e.Name, "the final salary is paid in the full and final settlement"})
+			continue
+		}
+		if inFnf || final != nil { // the settlement pays these
+			delete(retroBy, e.ID)
+			delete(releasedBy, e.ID)
+		}
+		if final != nil {
+			delete(recBy, e.ID)
+			delete(loanBy, e.ID)
+		}
 		st := structs[e.ID]
 		if st == nil {
 			out.Skipped = append(out.Skipped, Skipped{e.ID, e.Code, e.Name, "no salary structure in force for this period"})
@@ -423,6 +469,9 @@ func (s *Service) compute(ctx context.Context, tx Tx, month, year int, reserve *
 		}
 		y := ytdBy[e.ID]
 		in.YTDGross, in.YTDTDS = y.Gross, y.TDS
+		if final != nil {
+			in.Final, in.OtherTaxable = true, final.otherTaxable
+		}
 
 		res, err := engine.Compute(in)
 		if err != nil {

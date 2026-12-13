@@ -4,6 +4,7 @@ package e2e
 
 import (
 	"context"
+	"strings"
 	"testing"
 	"time"
 )
@@ -126,7 +127,7 @@ func TestInsurancePayrollDeductionAndFnf(t *testing.T) {
 	// Gratuity 30,000 x 15/26 x 8 yrs (7y 11m rounds up) = 138,461.54; leave 8 of 10 days x 30,000/26 = 9,230.77.
 	want := map[string]int64{"required_notice_days": 60, "notice_shortfall_days": 15, "notice_recovery_paise": 2500000, "completed_years": 8, "gratuity_paise": 13846154,
 		"leave_encashment_paise": 923077, "loan_recovery_paise": 500000, "advance_recovery_paise": 100000, "uniform_recovery_paise": 30000, "manual_adjustment_paise": 50000,
-		"total_earnings_paise": 14819231, "total_recoveries_paise": 3130000, "net_payable_paise": 11689231}
+	}
 	for k, v := range want {
 		if num(f, k) != v {
 			t.Errorf("%s = %d, want %d", k, num(f, k), v)
@@ -135,40 +136,66 @@ func TestInsurancePayrollDeductionAndFnf(t *testing.T) {
 	if f["status"] != "DRAFT" || f["gratuity_eligible"] != true || f["leave_encashment_days"] != float64(8) {
 		t.Fatalf("draft: %v", f)
 	}
+	// the final month's salary is part of the settlement, on top of the exit items
+	salary := num(f, "salary_gross_paise") - num(f, "salary_deductions_paise")
+	if f["salary_included"] != true || salary <= 0 || num(f, "total_earnings_paise")-num(f, "salary_gross_paise") != 14819231 ||
+		num(f, "total_recoveries_paise")-num(f, "salary_deductions_paise") != 3130000 || num(f, "net_payable_paise") != 11689231+salary {
+		t.Fatalf("salary and totals: %v", f)
+	}
 	p.must("POST", fnf, p.admin, in, 409) // one settlement per employee
 
-	// ---- approval gate ----
-	p.must("POST", fnf+"/"+fid+"/settle", p.admin, nil, 409) // not approved yet
-	p.must("GET", fnf+"/"+fid+"/pdf", p.admin, nil, 404)     // no statement before settlement
-	p.must("POST", fnf+"/"+fid+"/approve", p.admin, nil, 200)
-	p.must("POST", fnf+"/"+fid+"/approve", p.admin, nil, 409)
-	p.hidden("company B settles", "POST", fnf+"/"+fid+"/settle", bTok, nil)
+	// ---- lifecycle gates ----
+	pay := map[string]any{"payment_mode": "NEFT", "payment_reference": "UTR-FNF-1", "paid_on": "2026-12-05"}
+	step := func(action string, want int) map[string]any {
+		t.Helper()
+		var body map[string]any
+		if action == "pay" {
+			body = pay
+		}
+		return p.must("POST", fnf+"/"+fid+"/"+action, p.admin, body, want)
+	}
+	step("pay", 409)
+	step("lock", 409) // not processed yet
+	p.must("GET", fnf+"/"+fid+"/pdf", p.admin, nil, 404) // no statement before locking
+	step("process", 200)
+	step("process", 409)
+	p.hidden("company B pays", "POST", fnf+"/"+fid+"/pay", bTok, pay)
 	p.hidden("company B reads", "GET", fnf+"/"+fid, bTok, nil)
 	p.hidden("employee reads", "GET", fnf+"/"+fid, empTok, nil)
-	// a balance that appears after approval must stop the settlement
+	step("lock", 200)
+	p.must("PUT", fnf+"/"+fid, p.admin, in, 409) // locked figures do not change
+	p.must("DELETE", fnf+"/"+fid, p.admin, nil, 409)
+	// a balance that appears after locking must stop the payment
 	p.sql(`INSERT INTO inv_salary_recoveries (company_id, employee_id, source_type, source_id, amount_paise, note) VALUES ($1,$2,'SCRAP_RETURN',gen_random_uuid(),10000,'Lost belt')`, p.co, empID)
-	p.must("POST", fnf+"/"+fid+"/settle", p.admin, nil, 409)
+	step("pay", 409)
+	step("reopen", 200)
 	r := p.must("PUT", fnf+"/"+fid, p.admin, in, 200)
-	if r["status"] != "DRAFT" || num(r, "uniform_recovery_paise") != 40000 || num(r, "net_payable_paise") != 11679231 {
-		t.Fatalf("recalculation must pick up the new recovery and reopen the draft: %v", r)
+	if r["status"] != "DRAFT" || num(r, "uniform_recovery_paise") != 40000 || num(r, "net_payable_paise") != 11679231+salary {
+		t.Fatalf("recalculation must pick up the new recovery: %v", r)
 	}
-	p.must("POST", fnf+"/"+fid+"/approve", p.admin, nil, 200)
-	if l := items(t, p.must("GET", fnf+"?status=APPROVED", p.admin, nil, 200), "items"); len(l) != 1 {
+	step("process", 200)
+	step("lock", 200)
+	if l := items(t, p.must("GET", fnf+"?status=LOCKED", p.admin, nil, 200), "items"); len(l) != 1 {
 		t.Fatalf("status filter: %v", l)
-	}
-
-	// ---- settle ----
-	s := p.must("POST", fnf+"/"+fid+"/settle", p.admin, nil, 200)
-	if s["status"] != "SETTLED" || s["has_pdf"] != true || s["settled_at"] == nil {
-		t.Fatalf("settle: %v", s)
 	}
 	if u := p.must("GET", fnf+"/"+fid+"/pdf", p.admin, nil, 200); str(u, "url") == "" {
 		t.Fatalf("pdf url: %v", u)
 	}
-	p.must("POST", fnf+"/"+fid+"/settle", p.admin, nil, 409)
+
+	// ---- pay ----
+	p.must("POST", fnf+"/"+fid+"/pay", p.admin, map[string]any{"payment_mode": "NEFT", "payment_reference": "X", "paid_on": "2027-01-01"}, 422)
+	s := step("pay", 200)
+	if s["status"] != "PAID" || s["has_pdf"] != true || s["paid_at"] == nil || s["payment_reference"] != "UTR-FNF-1" || s["paid_on"] != "2026-12-05" {
+		t.Fatalf("pay: %v", s)
+	}
+	if code, body, ct := p.raw("GET", fnf+"/"+fid+"/csv", p.admin); code != 200 || !strings.HasPrefix(ct, "text/csv") || !strings.Contains(body, "05-12-2026") || !strings.Contains(body, "Gratuity") {
+		t.Fatalf("csv: %d %s %s", code, ct, body)
+	}
+	step("pay", 409)
+	step("reopen", 409)
 	p.must("PUT", fnf+"/"+fid, p.admin, in, 409)
 	if _, err := p.env.Owner.Exec(ctx, `UPDATE fnf_settlements SET net_payable_paise = 1 WHERE id=$1`, fid); err == nil {
-		t.Fatal("a settled F&F must be immutable at the database level")
+		t.Fatal("a paid F&F must be immutable at the database level")
 	}
 	var st, userSt string
 	var exit *time.Time
@@ -194,8 +221,8 @@ func TestInsurancePayrollDeductionAndFnf(t *testing.T) {
 	if prepaid != 2 {
 		t.Fatalf("both instalments must be closed as prepaid, got %d", prepaid)
 	}
-	if p.auditCount("fnf.settle") != 1 || p.auditCount("fnf.approve") != 2 {
-		t.Fatal("the settlement and its approvals must be audited")
+	if p.auditCount("fnf.pay") != 1 || p.auditCount("fnf.lock") != 2 {
+		t.Fatal("the payment and both locks must be audited")
 	}
 	// the exited employee is no longer in payroll scope for new enrollments, and cannot be settled twice
 	p.must("POST", ins+"/enrollments", p.admin, map[string]any{"policy_id": str(free, "id"), "employee_id": empID}, 409)

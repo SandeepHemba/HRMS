@@ -8,6 +8,7 @@ import (
 
 	"github.com/google/uuid"
 
+	"github.com/SandeepHemba/HRMS/shared/domain"
 	"github.com/SandeepHemba/HRMS/shared/domerr"
 )
 
@@ -30,7 +31,7 @@ func TestCalcGratuityNoticeAndRecoveries(t *testing.T) {
 	tx.advRec = []RecoveryLine{{Label: "Conf", Amount: 100_000}}
 	tx.uniRec = []RecoveryLine{{Label: "Uniform", Amount: 50_000}}
 	served := 15
-	c, err := svc(tx).calc(context.Background(), tx, FnfInput{EmployeeID: uuid.New(), LastWorkingDay: "2026-12-31", ExitReason: "better offer", NoticeServedDays: &served})
+	c, err := svc(tx).calc(context.Background(), tx, domain.Actor{}, FnfInput{EmployeeID: uuid.New(), LastWorkingDay: "2026-12-31", ExitReason: "better offer", NoticeServedDays: &served}, nil)
 	if err != nil {
 		t.Fatal(err)
 	}
@@ -56,7 +57,7 @@ func TestCalcGratuityNoticeAndRecoveries(t *testing.T) {
 func TestCalcGratuityNeedsFiveYearsAndIsCapped(t *testing.T) {
 	tx := settlementFake()
 	tx.fnfEmp.DOJ = dt("2023-01-05")
-	c, err := svc(tx).calc(context.Background(), tx, FnfInput{EmployeeID: uuid.New(), LastWorkingDay: "2026-12-31", ExitReason: "relocating"})
+	c, err := svc(tx).calc(context.Background(), tx, domain.Actor{}, FnfInput{EmployeeID: uuid.New(), LastWorkingDay: "2026-12-31", ExitReason: "relocating"}, nil)
 	if err != nil || c.v.GratuityEligible || c.v.GratuityPaise != 0 {
 		t.Fatalf("under five years: %+v %v", c.v, err)
 	}
@@ -65,7 +66,7 @@ func TestCalcGratuityNeedsFiveYearsAndIsCapped(t *testing.T) {
 	}
 	tx = settlementFake()
 	tx.basicDA = 100_000_000
-	if c, _ = svc(tx).calc(context.Background(), tx, FnfInput{EmployeeID: uuid.New(), LastWorkingDay: "2026-12-31", ExitReason: "retiring"}); c.v.GratuityPaise != gratuityCapPaise {
+	if c, _ = svc(tx).calc(context.Background(), tx, domain.Actor{}, FnfInput{EmployeeID: uuid.New(), LastWorkingDay: "2026-12-31", ExitReason: "retiring"}, nil); c.v.GratuityPaise != gratuityCapPaise {
 		t.Errorf("statutory ceiling: %d", c.v.GratuityPaise)
 	}
 }
@@ -77,19 +78,18 @@ func TestCalcValidation(t *testing.T) {
 		"bad date":                func(_ *fakeTx, i *FnfInput) { i.LastWorkingDay = "31/12/2026" },
 		"adjustment needs reason": func(_ *fakeTx, i *FnfInput) { i.ManualAdjustmentPaise = 100 },
 		"before joining":          func(_ *fakeTx, i *FnfInput) { i.LastWorkingDay = "2017-01-01" },
-		"already exited":          func(tx *fakeTx, _ *FnfInput) { tx.fnfEmp.Status = "EXITED" },
 	} {
 		tx := settlementFake()
 		i := in
 		mod(tx, &i)
-		_, err := svc(tx).calc(ctx, tx, i)
+		_, err := svc(tx).calc(ctx, tx, domain.Actor{}, i, nil)
 		if k := kind(err); k != domerr.KindValidation && k != domerr.KindConflict {
 			t.Errorf("%s: %v", name, err)
 		}
 	}
 	tx := settlementFake()
 	tx.salary = Salary{}
-	if _, err := svc(tx).calc(ctx, tx, in); kind(err) != domerr.KindConflict {
+	if _, err := svc(tx).calc(ctx, tx, domain.Actor{}, in, nil); kind(err) != domerr.KindConflict {
 		t.Errorf("no salary structure: %v", err)
 	}
 }
@@ -101,13 +101,15 @@ func TestCalcManualAdjustmentDirection(t *testing.T) {
 	plus, minus := base, base
 	plus.ManualAdjustmentPaise, plus.ManualAdjustmentReason = 70_000, "ex-gratia payment"
 	minus.ManualAdjustmentPaise, minus.ManualAdjustmentReason = -70_000, "damaged laptop"
-	p, _ := svc(tx).calc(ctx, tx, plus)
-	m, _ := svc(tx).calc(ctx, tx, minus)
-	z, _ := svc(tx).calc(ctx, tx, base)
+	p, _ := svc(tx).calc(ctx, tx, domain.Actor{}, plus, nil)
+	m, _ := svc(tx).calc(ctx, tx, domain.Actor{}, minus, nil)
+	z, _ := svc(tx).calc(ctx, tx, domain.Actor{}, base, nil)
 	if p.v.NetPayablePaise != z.v.NetPayablePaise+70_000 || m.v.NetPayablePaise != z.v.NetPayablePaise-70_000 {
 		t.Fatalf("adjustment: +%d / base %d / -%d", p.v.NetPayablePaise, z.v.NetPayablePaise, m.v.NetPayablePaise)
 	}
 }
+
+var payment = FnfPayInput{PaymentMode: "NEFT", PaymentReference: "UTR1", PaidOn: "2026-01-05"}
 
 func TestSettlementPreconditions(t *testing.T) {
 	ctx := context.Background()
@@ -115,50 +117,50 @@ func TestSettlementPreconditions(t *testing.T) {
 
 	// without object storage nothing happens
 	tx := settlementFake()
-	if _, err := svc(tx).SettleFnf(ctx, admin, id); kind(err) != domerr.KindConflict {
+	if _, err := svc(tx).PayFnf(ctx, admin, id, payment); kind(err) != domerr.KindConflict {
 		t.Errorf("no storage: %v", err)
 	}
 
 	setup := func() (*fakeTx, *Service) {
 		tx := settlementFake()
-		tx.fnfStatus[id], tx.fnfEmpID[id] = "APPROVED", uuid.New()
+		tx.fnfStatus[id], tx.fnfEmpID[id] = "LOCKED", uuid.New()
 		s := svc(tx)
 		s.Store = storeStub{}
-		c, _ := s.calc(ctx, tx, FnfInput{EmployeeID: tx.fnfEmpID[id], LastWorkingDay: "2026-12-31", ExitReason: "left firm"})
+		c, _ := s.calc(ctx, tx, domain.Actor{}, FnfInput{EmployeeID: tx.fnfEmpID[id], LastWorkingDay: "2026-12-31", ExitReason: "left firm"}, nil)
 		stored := c.v
-		stored.ID, stored.Status = id, "APPROVED"
+		stored.ID, stored.Status, stored.Breakdown = id, "LOCKED", c.write(id).Breakdown
 		tx.fnf[id] = &stored
 		return tx, s
 	}
 
 	tx, s := setup()
 	tx.fnfStatus[id] = "DRAFT"
-	if _, err := s.SettleFnf(ctx, admin, id); kind(err) != domerr.KindConflict {
-		t.Errorf("only an approved settlement settles: %v", err)
+	if _, err := s.PayFnf(ctx, admin, id, payment); kind(err) != domerr.KindConflict {
+		t.Errorf("only a locked settlement is paid: %v", err)
 	}
 
 	tx, s = setup()
 	tx.fnf[id].NetPayablePaise++
-	if _, err := s.SettleFnf(ctx, admin, id); kind(err) != domerr.KindConflict || len(tx.calls) != 0 {
+	if _, err := s.PayFnf(ctx, admin, id, payment); kind(err) != domerr.KindConflict || len(tx.calls) != 0 {
 		t.Errorf("changed balances must block settlement before anything is closed: %v %v", err, tx.calls)
 	}
 
 	tx, s = setup()
 	tx.loanBal = []LoanBalance{{FnfLoanLine: FnfLoanLine{OutstandPaise: 1}, Held: true}}
 	tx.fnf[id].LoanRecoveryPaise, tx.fnf[id].TotalRecoveriesPaise, tx.fnf[id].NetPayablePaise = 1, tx.fnf[id].TotalRecoveriesPaise+1, tx.fnf[id].NetPayablePaise-1
-	if _, err := s.SettleFnf(ctx, admin, id); kind(err) != domerr.KindConflict || len(tx.calls) != 0 {
+	if _, err := s.PayFnf(ctx, admin, id, payment); kind(err) != domerr.KindConflict || len(tx.calls) != 0 {
 		t.Errorf("a deduction held by an open payroll run blocks settlement: %v %v", err, tx.calls)
 	}
 
 	tx, s = setup()
 	tx.reports = 2
-	if _, err := s.SettleFnf(ctx, admin, id); kind(err) != domerr.KindConflict {
+	if _, err := s.PayFnf(ctx, admin, id, payment); kind(err) != domerr.KindConflict {
 		t.Errorf("direct reports must be reassigned first: %v", err)
 	}
 
 	tx, s = setup()
 	tx.fnfEmp.UserID = admin.UserID
-	if _, err := s.SettleFnf(ctx, admin, id); kind(err) != domerr.KindForbidden {
+	if _, err := s.PayFnf(ctx, admin, id, payment); kind(err) != domerr.KindForbidden {
 		t.Errorf("nobody settles their own account: %v", err)
 	}
 }
@@ -167,20 +169,20 @@ func TestSettlementClosesRecoveriesThenExitsThenRendersAndStores(t *testing.T) {
 	ctx := context.Background()
 	id := uuid.New()
 	tx := settlementFake()
-	tx.fnfStatus[id], tx.fnfEmpID[id] = "APPROVED", uuid.New()
+	tx.fnfStatus[id], tx.fnfEmpID[id] = "LOCKED", uuid.New()
 	s := svc(tx)
 	st := &recStore{}
 	s.Store, s.Render, s.Sessions = st, stubRender{}, &recSessions{}
-	c, _ := s.calc(ctx, tx, FnfInput{EmployeeID: tx.fnfEmpID[id], LastWorkingDay: "2026-12-31", ExitReason: "left firm"})
+	c, _ := s.calc(ctx, tx, domain.Actor{}, FnfInput{EmployeeID: tx.fnfEmpID[id], LastWorkingDay: "2026-12-31", ExitReason: "left firm"}, nil)
 	stored := c.v
-	stored.ID, stored.Status = id, "APPROVED"
+	stored.ID, stored.Status, stored.Breakdown = id, "LOCKED", c.write(id).Breakdown
 	tx.fnf[id] = &stored
 
-	out, err := s.SettleFnf(ctx, admin, id)
-	if err != nil || out.Status != "SETTLED" {
+	out, err := s.PayFnf(ctx, admin, id, payment)
+	if err != nil || out.Status != "PAID" {
 		t.Fatalf("%+v %v", out, err)
 	}
-	if got := tx.calls; len(got) != 3 || got[0] != "close" || got[1] != "exit" || got[2] != "settled" {
+	if got := tx.calls; len(got) != 4 || got[0] != "close" || got[1] != "dues" || got[2] != "exit" || got[3] != "paid" {
 		t.Errorf("order of effects: %v", got)
 	}
 	if len(st.keys) != 1 || st.keys[0] != "fnf/"+cid.String()+"/"+id.String()+".pdf" {
@@ -189,7 +191,7 @@ func TestSettlementClosesRecoveriesThenExitsThenRendersAndStores(t *testing.T) {
 	if s.Sessions.(*recSessions).dropped != 1 {
 		t.Errorf("the employee's sessions are dropped")
 	}
-	if len(tx.audits) != 1 || tx.audits[0] != "fnf.settle" {
+	if len(tx.audits) != 1 || tx.audits[0] != "fnf.pay" {
 		t.Errorf("audit: %v", tx.audits)
 	}
 }

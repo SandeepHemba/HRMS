@@ -167,6 +167,9 @@ func (s *Service) ReleaseSalary(ctx context.Context, a domain.Actor, runID, item
 		if it.PayoutStatus != PayoutOnHold {
 			return domerr.Conflict("this salary is not on hold")
 		}
+		if err := notSettling(ctx, tx, it.EmployeeID, in.Method != ReleaseDirect); err != nil {
+			return err
+		}
 		if err := tx.Release(ctx, runID, it.EmployeeID, a.UserID, in.Method); err != nil {
 			return err
 		}

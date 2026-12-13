@@ -41,6 +41,7 @@ type Service struct {
 	Store    ObjectStore  // nil when object storage is not configured
 	Sessions SessionStore // nil when there is no session store
 	Render   Renderer
+	Payroll  Payroll          // nil leaves the final salary out of settlements
 	Clock    func() time.Time // injectable clock; nil = wall clock
 }
 

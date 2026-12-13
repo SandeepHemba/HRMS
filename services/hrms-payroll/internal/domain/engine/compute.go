@@ -71,6 +71,10 @@ type EmployeeInput struct {
 	RegimeCfg        RegimeConfig
 	Declaration      Declaration
 	YTDGross, YTDTDS Paise
+	// Final marks the last salary of an employee who is leaving; OtherTaxable is taxable income of the year
+	// that is paid outside the salary (e.g. gratuity above the exempt limit).
+	Final        bool
+	OtherTaxable Paise
 	// Earlier holds the parts of the month before a mid-month salary revision, oldest first; Heads and Fixed
 	// are then the salary in force at the end.
 	Earlier []Segment
@@ -274,7 +278,7 @@ func Compute(in EmployeeInput) (Result, error) {
 	}
 	idx := (m - 4 + 12) % 12 // April = 0
 	res.TDS = MonthlyTDS(TDSInput{Regime: in.Regime, Config: in.RegimeCfg, Declaration: in.Declaration,
-		YTDGross: in.YTDGross, CurrentGross: taxable, MonthIdx: idx, YTDTDS: in.YTDTDS, FutureAdjusted: retroTaxable})
+		YTDGross: in.YTDGross, CurrentGross: taxable, MonthIdx: idx, YTDTDS: in.YTDTDS, FutureAdjusted: retroTaxable + in.OtherTaxable, Final: in.Final})
 	if tds := res.TDS.MonthlyTDS; tds > 0 {
 		// TDS can never exceed what is left after other deductions.
 		tds = min64(tds, max64(res.Gross-res.Deductions, 0))
