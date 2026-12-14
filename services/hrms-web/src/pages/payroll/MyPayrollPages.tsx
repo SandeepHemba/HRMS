@@ -59,6 +59,9 @@ function MonthlyPayslips() {
 const empty: DeclDoc = { sec_80c_paise: 0, sec_80d_paise: 0, nps_80ccd1b_paise: 0, hra_rent_annual_paise: 0, hra_metro: false, other_paise: 0 }
 const FIELDS: [keyof DeclDoc, string][] = [['sec_80c_paise', 'Section 80C (₹)'], ['sec_80d_paise', 'Section 80D (₹)'], ['nps_80ccd1b_paise', 'NPS 80CCD(1B) (₹)'], ['hra_rent_annual_paise', 'Annual rent paid (₹)'], ['other_paise', 'Other deductions (₹)']]
 
+/** Above this annual rent the landlord's PAN must be declared (₹1,00,000). */
+const LANDLORD_PAN_ABOVE_PAISE = 100_000_00
+
 export function MySalaryPage() {
   const qc = useQueryClient(); const toast = useToast()
   const st = useQuery({ queryKey: ['payroll', 'my-structure'], queryFn: payrollApi.myStructure })
@@ -72,6 +75,10 @@ export function MySalaryPage() {
     if (d) { setRegime(d.regime); setMetro(d.declarations.hra_metro); setPan(d.declarations.landlord_pan ?? ''); setTxt(Object.fromEntries(FIELDS.map(([k]) => [k, paiseToRupees(Number(d.declarations[k]))]))) }
   }, [dc.data?.declaration?.id, dc.data?.declaration?.regime, JSON.stringify(dc.data?.declaration?.declarations)]) // eslint-disable-line react-hooks/exhaustive-deps
   const bad = FIELDS.some(([k]) => txt[k] && Number.isNaN(rupeesToPaise(txt[k]!)))
+  const rent = txt.hra_rent_annual_paise ? rupeesToPaise(txt.hra_rent_annual_paise) : 0
+  const panError = pan
+    ? (/^[A-Z]{5}[0-9]{4}[A-Z]$/.test(pan) ? undefined : 'Use the format ABCDE1234F')
+    : (rent > LANDLORD_PAN_ABOVE_PAISE ? 'Landlord PAN is required when annual rent is above ₹1,00,000' : undefined)
   const save = useMutation({ mutationFn: () => {
     const declarations = { ...empty, hra_metro: metro, landlord_pan: pan || undefined } as Record<string, number | boolean | string | undefined>
     FIELDS.forEach(([k]) => { declarations[k] = txt[k] ? rupeesToPaise(txt[k]!) : 0 })
@@ -91,10 +98,10 @@ export function MySalaryPage() {
           {d?.verification_status === 'REJECTED' && d.remarks && <p role="alert" className="text-small text-danger">Rejected: {d.remarks}</p>}
           <Select label="Tax regime" placeholder={null} value={regime} onChange={(e) => setRegime(e.target.value)} options={[{ value: 'NEW', label: 'New regime' }, { value: 'OLD', label: 'Old regime' }]} />
           <div className="grid gap-3 sm:grid-cols-2">{FIELDS.map(([k, l]) => (<Input key={k} label={l} inputMode="decimal" value={txt[k] ?? ''} onChange={(e) => setTxt({ ...txt, [k]: e.target.value })} error={txt[k] && Number.isNaN(rupeesToPaise(txt[k]!)) ? 'Enter a valid amount' : undefined} />))}</div>
-          <Input label="Landlord PAN (for rent)" value={pan} maxLength={10} onChange={(e) => setPan(e.target.value.toUpperCase())} error={pan && !/^[A-Z]{5}[0-9]{4}[A-Z]$/.test(pan) ? 'Use the format ABCDE1234F' : undefined} />
+          <Input label="Landlord PAN (for rent)" value={pan} maxLength={10} onChange={(e) => setPan(e.target.value.toUpperCase())} error={panError} hint="Required when annual rent is above ₹1,00,000" />
           <Checkbox label="Metro city (50% HRA exemption)" hint="Delhi, Mumbai, Kolkata or Chennai" aria-label="Metro city (50% HRA exemption)" checked={metro} onChange={(e) => setMetro(e.target.checked)} />
           <p className="text-caption text-ink-muted">Deductions apply only under the old regime. Upload a proof for each section below; HR approves the amounts used for tax.</p>
-          <div className="flex justify-end"><Button disabled={bad || (!!pan && !/^[A-Z]{5}[0-9]{4}[A-Z]$/.test(pan))} loading={save.isPending} onClick={() => save.mutate()}>Submit declaration</Button></div>
+          <div className="flex justify-end"><Button disabled={bad || !!panError} loading={save.isPending} onClick={() => save.mutate()}>Submit declaration</Button></div>
           {(dc.data?.projection.length ?? 0) > 0 && (<div><h3 className="mb-1 text-small font-medium">Estimated tax by regime</h3><table className="w-full text-small"><caption className="sr-only">Regime comparison</caption>
             <thead><tr className="text-left text-ink-muted"><th className="font-medium">Regime</th><th className="text-right font-medium">Annual tax</th><th className="text-right font-medium">Monthly TDS</th></tr></thead>
             <tbody>{dc.data!.projection.map((p) => <tr key={p.regime}><td>{p.regime}</td><td className="text-right tabular-nums">{fmtPaise(p.annual_tax_paise)}</td><td className="text-right tabular-nums">{fmtPaise(p.monthly_tds_paise)}</td></tr>)}</tbody></table></div>)}

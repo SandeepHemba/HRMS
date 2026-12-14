@@ -67,6 +67,15 @@ func TestTaxProofReviewDrivesTDS(t *testing.T) {
 	submit := func() map[string]any {
 		return p.must("POST", myDecl, s.empTok, map[string]any{"regime": "OLD", "declarations": doc}, 200)["declaration"].(map[string]any)
 	}
+	// above ₹1,00,000 a year the landlord's PAN is compulsory; up to it, it is not
+	rent := func(paise int64, pan string, want int) {
+		t.Helper()
+		p.must("POST", myDecl, s.empTok, map[string]any{"regime": "OLD", "declarations": map[string]any{"hra_rent_annual_paise": paise, "landlord_pan": pan}}, want)
+	}
+	rent(10000001, "", 422)
+	rent(48000000, "1234567890", 422)
+	rent(10000000, "", 200)
+	rent(10000001, "ABCPE1234F", 200)
 	d := submit()
 	id := str(d, "id")
 	if len(items(t, d, "lines")) != 3 || str(declLine(t, d, "80C"), "status") != "PENDING" {
@@ -133,9 +142,9 @@ func TestTaxProofReviewDrivesTDS(t *testing.T) {
 		return p.must("POST", revPB+"/tds-declarations/"+id+"/lines/"+section+"/review", p.admin, body, want)
 	}
 	p.must("POST", revPB+"/tds-declarations/"+id+"/lines/80C/review", s.empTok, map[string]any{"status": "APPROVED", "verified_paise": 1}, 403)
-	review("80C", map[string]any{"status": "APPROVED"}, 422) // amount needed
+	review("80C", map[string]any{"status": "APPROVED"}, 422)                             // amount needed
 	review("80C", map[string]any{"status": "APPROVED", "verified_paise": 15000001}, 422) // more than declared
-	review("80D", map[string]any{"status": "REJECTED"}, 422) // reason needed
+	review("80D", map[string]any{"status": "REJECTED"}, 422)                             // reason needed
 	review("OTHER", map[string]any{"status": "APPROVED", "verified_paise": 1}, 404)
 
 	d = review("80C", map[string]any{"status": "APPROVED", "verified_paise": 5000000}, 200)

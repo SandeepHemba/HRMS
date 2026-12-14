@@ -26,6 +26,19 @@ func (d DeclDoc) total() int64 {
 	return min64(d.Sec80C, 15000000) + min64(d.Sec80D, 10000000) + min64(d.NPS80CCD1B, 5000000) + d.HRAExemption + d.Other
 }
 
+// landlordPANAbove is the annual rent (₹1,00,000, in paise) above which the landlord's PAN must be declared.
+const landlordPANAbove = 100_000_00
+
+func checkLandlordPAN(d DeclDoc) error {
+	switch {
+	case d.LandlordPAN != "" && !panRe.MatchString(d.LandlordPAN):
+		return domerr.Validation(map[string]string{"landlord_pan": "use the format ABCDE1234F"})
+	case d.LandlordPAN == "" && d.HRARentAnnual > landlordPANAbove:
+		return domerr.Validation(map[string]string{"landlord_pan": "required when annual rent is above ₹1,00,000"})
+	}
+	return nil
+}
+
 func min64(a, b int64) int64 {
 	if a < b {
 		return a
@@ -157,8 +170,8 @@ func (s *Service) SubmitTaxDeclaration(ctx context.Context, a domain.Actor, in D
 	if !fyRe.MatchString(fy) {
 		return out, domerr.Validation(map[string]string{"financial_year": "use e.g. 2026-27"})
 	}
-	if p := in.Declarations.LandlordPAN; p != "" && !panRe.MatchString(p) {
-		return out, domerr.Validation(map[string]string{"landlord_pan": "use the format ABCDE1234F"})
+	if err := checkLandlordPAN(in.Declarations); err != nil {
+		return out, err
 	}
 	err = s.do(ctx, a, "tax declaration", func(ctx context.Context, tx Tx, cid uuid.UUID) error {
 		id, err := employeeOf(ctx, tx, a)
