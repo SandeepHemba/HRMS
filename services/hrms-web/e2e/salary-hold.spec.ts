@@ -29,11 +29,12 @@ const call = async (method: 'get' | 'post', path: string, data?: unknown) => {
 /** A DRAFT run of the latest month of 2025 that has none yet; null when all are used. */
 async function newRun() {
   const taken = new Set(((await (await call('get', 'runs')).json()).items as { pay_month: number; pay_year: number }[]).map((r) => `${r.pay_year}-${r.pay_month}`))
-  const year = 2025
-  for (let month = 12; month >= 1; month--) {
-    if (taken.has(`${year}-${month}`)) continue
-    const res = await api.ctx.post('admin/payroll/runs', { headers: api.h, data: { month, year } })
-    if (res.ok()) return (await res.json()).run.id as string
+  for (const year of [2025, 2023, 2022]) { // each test run uses up one month
+    for (let month = 12; month >= 1; month--) {
+      if (taken.has(`${year}-${month}`)) continue
+      const res = await api.ctx.post('admin/payroll/runs', { headers: api.h, data: { month, year } })
+      if (res.ok()) return (await res.json()).run.id as string
+    }
   }
   return null
 }
@@ -51,7 +52,7 @@ async function paidPeople(run: string) {
 
 test('a held salary stays out of the bank advice and can be released', async ({ page }) => {
   const found = await newRun()
-  test.skip(!found, 'every 2025 pay month of this database already has a run')
+  test.skip(!found, 'every pay month of the years used here already has a run')
   const id = found!
   const items = await paidPeople(id)
   expect(items.length).toBeGreaterThanOrEqual(2)

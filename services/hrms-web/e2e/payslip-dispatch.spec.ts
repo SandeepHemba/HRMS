@@ -4,7 +4,7 @@ import { adminApi, type Api } from './fixtures'
 import { loginAs } from './helpers'
 
 /**
- * Payslips e-mailed from a paid run, checked in MailHog. Each run of the spec pays its own month of 2024.
+ * Payslips e-mailed from a paid run, checked in MailHog. Each run of the spec pays its own past month.
  */
 test.use({ actionTimeout: 15_000 })
 test.setTimeout(240_000)
@@ -15,18 +15,23 @@ const STAMP = /\d{2}-\d{2}-\d{4} \d{2}:\d{2} [AP]M/
 interface Row { item_id: string; emp_code: string; employee_name: string; email: string; status: string; payout_status: string }
 interface View { recipients: number; on_hold: number; sent: number; items: Row[] }
 
-/** A paid run with one salary held; null when every month of 2024 is taken. */
+/** Past years to make the run in, tried in order: each test run uses up one month. */
+const YEARS = [2024, 2023, 2022]
+
+/** A paid run with one salary held; null when every month of YEARS is taken. */
 async function paidRun(api: Api) {
   const base = 'admin/payroll/runs'
   const runs = (await (await api.ctx.get(base, { headers: api.h })).json()).items as { id: string; pay_month: number; pay_year: number; status: string }[]
   const taken = new Set(runs.map((r) => `${r.pay_year}-${r.pay_month}`))
-  const draft = runs.find((r) => r.pay_year === 2024 && r.status === 'DRAFT') // left by an interrupted run of this spec
+  const draft = runs.find((r) => YEARS.includes(r.pay_year) && r.status === 'DRAFT') // left by an interrupted run of this spec
   let id = draft?.id
-  let month = draft?.pay_month ?? 0
-  for (let m = 12; m >= 1 && !id; m--) {
-    if (taken.has(`2024-${m}`)) continue
-    const made = await api.ctx.post(base, { headers: api.h, data: { month: m, year: 2024 } })
-    if (made.ok()) { id = (await made.json()).run.id as string; month = m }
+  let month = draft?.pay_month ?? 0, year = draft?.pay_year ?? 0
+  for (const y of YEARS) {
+    for (let m = 12; m >= 1 && !id; m--) {
+      if (taken.has(`${y}-${m}`)) continue
+      const made = await api.ctx.post(base, { headers: api.h, data: { month: m, year: y } })
+      if (made.ok()) { id = (await made.json()).run.id as string; month = m; year = y }
+    }
   }
   if (!id) return null
   const step = async (path: string, data: unknown = {}) => {
@@ -42,7 +47,7 @@ async function paidRun(api: Api) {
   await step('process')
   await step('lock')
   await step('mark-paid')
-  return { id, month, held: held.emp_code, paid: paid.map((i) => i.emp_code) }
+  return { id, month, year, held: held.emp_code, paid: paid.map((i) => i.emp_code) }
 }
 
 const mailsTo = async (page: Page, email: string) => (await (await page.request.get(`${MAIL}/api/v2/search?kind=to&query=${encodeURIComponent(email)}&limit=50`)).json()).items as { Raw: { Data: string } }[]
@@ -50,8 +55,8 @@ const mailsTo = async (page: Page, email: string) => (await (await page.request.
 test('payslips of a paid run are e-mailed, badged and failed ones offered again', async ({ page }) => {
   const api = await adminApi()
   const run = await paidRun(api)
-  test.skip(!run, 'every 2024 pay month of this database already has a run')
-  const { id, month, held, paid } = run!
+  test.skip(!run, 'every pay month of the years used here already has a run')
+  const { id, month, year, held, paid } = run!
   const status = async () => (await (await api.ctx.get(`admin/payroll/runs/${id}/dispatch`, { headers: api.h })).json()) as View
   const before = await status()
   expect(before.recipients).toBeGreaterThan(0)
@@ -73,7 +78,7 @@ test('payslips of a paid run are e-mailed, badged and failed ones offered again'
   await expect.poll(async () => (await status()).sent, { timeout: 90_000 }).toBe(before.recipients)
   await expect(page.getByRole('button', { name: 'Send Payslips via Email' })).toBeDisabled()
 
-  const file = `-2024-${String(month).padStart(2, '0')}.pdf`
+  const file = `-${year}-${String(month).padStart(2, '0')}.pdf`
   const mine = (await mailsTo(page, first.email)).filter((m) => m.Raw.Data.includes(`payslip-${first.emp_code}${file}`))
   expect(mine).toHaveLength(1)
   const raw = mine[0].Raw.Data.replace(/=\r?\n/g, '') // quoted-printable soft breaks

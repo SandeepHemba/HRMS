@@ -30,6 +30,12 @@ test('a proof is uploaded, rejected, replaced and approved', async ({ browser })
     await own.getByLabel('Upload proof for Section 80D').setInputFiles({ name, mimeType: 'application/pdf', buffer: pdf })
     await expect(own.getByRole('button', { name: `Download ${name}` }).first()).toBeVisible()
   }
+  // files of earlier runs stay on the section, and it takes at most 10
+  const old = own.getByRole('button', { name: /^Remove / })
+  for (let n = await old.count(); n > 0; n--) {
+    await old.first().click()
+    await expect(old).toHaveCount(n - 1)
+  }
   const first = `mediclaim-${amount}.pdf`
   await upload(first)
   await own.getByRole('button', { name: `Preview ${first}` }).first().click()
