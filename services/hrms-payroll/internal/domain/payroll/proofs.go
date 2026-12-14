@@ -455,6 +455,9 @@ func (s *Service) ReviewDeclLine(ctx context.Context, a domain.Actor, id uuid.UU
 		if l == nil {
 			return domain.ErrNoRows
 		}
+		if in.Status == LineApproved && *in.Verified > l.Declared {
+			return domerr.Validation(map[string]string{"verified_paise": "cannot be more than the declared amount"})
+		}
 		prev := *l
 		now := s.now()
 		l.Status, l.ReviewedBy, l.ReviewedAt, l.Verified, l.VerifiedEligible, l.Remarks = in.Status, &a.UserID, &now, nil, nil, nil

@@ -13,7 +13,7 @@ export function Tabs({ tabs, initial, onChange, className }: { tabs: TabDef[]; i
   }
   return (
     <div className={className}>
-      <div role="tablist" className="flex gap-1 overflow-x-auto border-b border-line-soft"
+      <div role="tablist" className="flex gap-1 overflow-x-auto overflow-y-hidden border-b border-line-soft"
         onKeyDown={(e) => { if (e.key === 'ArrowRight') move(1); if (e.key === 'ArrowLeft') move(-1) }}>
         {tabs.map((t) => (
           <button key={t.id} role="tab" type="button" aria-selected={t.id === cur?.id} tabIndex={t.id === cur?.id ? 0 : -1}

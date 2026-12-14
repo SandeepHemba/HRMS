@@ -82,6 +82,7 @@ function ReviewLine({ id, line }: { id: string; line: DeclLine }) {
     }, onError: toast.error,
   })
   const hra = line.section === 'HRA'
+  const over = paise > line.declared_paise
   return (
     <section aria-label={SECTION_LABEL[line.section]} className="rounded border border-line-soft p-3">
       <div className="flex flex-wrap items-center justify-between gap-2">
@@ -91,14 +92,14 @@ function ReviewLine({ id, line }: { id: string; line: DeclLine }) {
         {line.status === 'APPROVED' && ` · approved ${fmtPaise(line.verified_paise ?? 0)}${hra ? ` (exemption ${fmtPaise(line.verified_eligible_paise ?? 0)})` : ''}`}</p>
       <ProofList proofs={line.proofs} own={false} />
       <div className="mt-3 grid gap-3 sm:grid-cols-2">
-        <Input label={hra ? 'Approved annual rent (₹)' : 'Approved amount (₹)'} inputMode="decimal" value={amount} onChange={(e) => setAmount(e.target.value)} error={amount && Number.isNaN(paise) ? 'Enter a valid amount' : undefined} />
+        <Input label={hra ? 'Approved annual rent (₹)' : 'Approved amount (₹)'} inputMode="decimal" value={amount} onChange={(e) => setAmount(e.target.value)} error={amount && Number.isNaN(paise) ? 'Enter a valid amount' : over ? `Cannot be more than the declared ${fmtPaise(line.declared_paise)}` : undefined} />
         <Input label="Remarks" value={remarks} maxLength={300} onChange={(e) => setRemarks(e.target.value)} hint="Required when rejecting" />
       </div>
       <div className="mt-2 flex flex-wrap items-center justify-between gap-2">
         <span className="text-caption text-ink-muted">{line.reviewed_at ? `Reviewed by ${line.reviewed_by_name || 'HR'} on ${fmtDateTime(line.reviewed_at)}` : 'Not reviewed yet'}</span>
         <div className="flex gap-2">
           <Button size="sm" variant="danger" loading={decide.isPending} disabled={remarks.trim().length < 3} onClick={() => decide.mutate('REJECTED')}>Reject</Button>
-          <Button size="sm" loading={decide.isPending} disabled={Number.isNaN(paise)} onClick={() => decide.mutate('APPROVED')}>Approve</Button>
+          <Button size="sm" loading={decide.isPending} disabled={Number.isNaN(paise) || over} onClick={() => decide.mutate('APPROVED')}>Approve</Button>
         </div>
       </div>
     </section>

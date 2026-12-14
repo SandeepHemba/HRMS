@@ -134,6 +134,7 @@ func TestTaxProofReviewDrivesTDS(t *testing.T) {
 	}
 	p.must("POST", revPB+"/tds-declarations/"+id+"/lines/80C/review", s.empTok, map[string]any{"status": "APPROVED", "verified_paise": 1}, 403)
 	review("80C", map[string]any{"status": "APPROVED"}, 422) // amount needed
+	review("80C", map[string]any{"status": "APPROVED", "verified_paise": 15000001}, 422) // more than declared
 	review("80D", map[string]any{"status": "REJECTED"}, 422) // reason needed
 	review("OTHER", map[string]any{"status": "APPROVED", "verified_paise": 1}, 404)
 

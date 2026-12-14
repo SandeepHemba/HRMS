@@ -85,5 +85,7 @@ test('a leaving employee is settled: preview, edit, process, lock, pay, download
   expect((await download).suggestedFilename()).toMatch(/^FNF-.+\.csv$/)
   await drawer.getByRole('button', { name: 'Statement (PDF)' }).click()
   await expect(page.locator('iframe[title="F&F statement"]')).toBeVisible()
+  // the preview is a local copy: the presigned link itself is a download, which a frame cannot show
+  await expect(page.locator('iframe[title="F&F statement"]')).toHaveAttribute('src', /^blob:/)
   await page.screenshot({ path: 'test-results/fnf-statement.png' })
 })

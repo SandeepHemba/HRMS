@@ -71,7 +71,7 @@ function StructureEditor({ emp }: { emp: Employee }) {
   return (
     <div className="space-y-4">
       {doc.data?.current && <p className="text-small text-ink-muted">Current: {fmtPaise(doc.data.current.monthly_gross_paise)} gross / month, annual CTC {fmtPaise(doc.data.current.annual_ctc_paise)}, effective {fmtDate(doc.data.current.effective_from)}.</p>}
-      <div className="grid gap-3 sm:grid-cols-2"><DatePicker label="Effective from" required value={from} onChange={(e) => { setFrom(e.target.value); setPreview(null) }} hint="First day of the month the structure applies from" />
+      <div className="grid gap-3 sm:grid-cols-2"><DatePicker label="Effective from" required value={from} onChange={(e) => { setFrom(e.target.value); setPreview(null) }} hint="A date after the 1st pro-rates that month between the old and new salary" />
         <Input label="Note" value={note} onChange={(e) => setNote(e.target.value)} maxLength={200} /></div>
       <div className="space-y-2">
         {rows.map((r, i) => (

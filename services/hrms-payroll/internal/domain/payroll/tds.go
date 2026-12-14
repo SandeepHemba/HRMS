@@ -157,6 +157,9 @@ func (s *Service) SubmitTaxDeclaration(ctx context.Context, a domain.Actor, in D
 	if !fyRe.MatchString(fy) {
 		return out, domerr.Validation(map[string]string{"financial_year": "use e.g. 2026-27"})
 	}
+	if p := in.Declarations.LandlordPAN; p != "" && !panRe.MatchString(p) {
+		return out, domerr.Validation(map[string]string{"landlord_pan": "use the format ABCDE1234F"})
+	}
 	err = s.do(ctx, a, "tax declaration", func(ctx context.Context, tx Tx, cid uuid.UUID) error {
 		id, err := employeeOf(ctx, tx, a)
 		if err != nil {
