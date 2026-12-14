@@ -27,6 +27,13 @@ func DisplayISODate(s string) string {
 
 var ist = time.FixedZone("IST", 5*3600+1800)
 
+// Today is the calendar date in India at t, as midnight UTC so that it compares with a parsed YYYY-MM-DD. The servers run
+// in UTC, which is still on the previous day until 05:30 IST.
+func Today(t time.Time) time.Time {
+	y, m, d := t.In(ist).Date()
+	return time.Date(y, m, d, 0, 0, 0, 0, time.UTC)
+}
+
 // DisplayDateTime formats an instant as DD-MM-YYYY hh:mm AM/PM in Indian Standard Time.
 func DisplayDateTime(t time.Time) string { return t.In(ist).Format(DisplayDateTimeLayout) + " IST" }
 

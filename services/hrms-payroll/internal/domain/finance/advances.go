@@ -7,6 +7,7 @@ import (
 
 	"github.com/SandeepHemba/HRMS/shared/domain"
 	"github.com/SandeepHemba/HRMS/shared/domerr"
+	"github.com/SandeepHemba/HRMS/shared/timeutil"
 )
 
 // AdvanceTx is the persistence the program-advance use cases need.
@@ -124,7 +125,7 @@ func (s *Service) AdminDecideAdvance(ctx context.Context, a domain.Actor, id uui
 			return domerr.Validation(map[string]string{"approved_paise": "cannot exceed the amount requested"})
 		}
 		if in.Approve {
-			err = tx.DisburseAdvance(ctx, id, amt, s.now().Format("2006-01-02"), in.PaymentRef, a.UserID, in.Notes)
+			err = tx.DisburseAdvance(ctx, id, amt, timeutil.Today(s.now()).Format("2006-01-02"), in.PaymentRef, a.UserID, in.Notes)
 		} else {
 			err = tx.RejectAdvance(ctx, id, a.UserID, in.Notes)
 		}

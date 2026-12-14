@@ -627,7 +627,7 @@ func (s *Service) PayFnf(ctx context.Context, a domain.Actor, id uuid.UUID, in F
 	if err != nil {
 		return out, err
 	}
-	if paidOn.After(s.now()) {
+	if paidOn.After(timeutil.Today(s.now())) {
 		return out, domerr.Validation(map[string]string{"paid_on": "cannot be in the future"})
 	}
 	err = s.do(ctx, a, "settlement", func(ctx context.Context, tx Tx, cid uuid.UUID) error {

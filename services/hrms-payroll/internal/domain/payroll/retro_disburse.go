@@ -11,6 +11,7 @@ import (
 	"github.com/SandeepHemba/HRMS/shared/domain"
 	"github.com/SandeepHemba/HRMS/shared/domerr"
 	"github.com/SandeepHemba/HRMS/shared/events"
+	"github.com/SandeepHemba/HRMS/shared/timeutil"
 )
 
 // How a missed-salary adjustment is paid:
@@ -67,7 +68,7 @@ func (s *Service) validatePayment(mode, ref, paidOn, note string) (time.Time, er
 		bad["paid_on"] = "the payment date is required (YYYY-MM-DD)"
 	} else if t, err := time.Parse("2006-01-02", paidOn); err != nil {
 		bad["paid_on"] = "use the format YYYY-MM-DD"
-	} else if now := s.now(); t.After(time.Date(now.Year(), now.Month(), now.Day(), 0, 0, 0, 0, time.UTC)) {
+	} else if t.After(timeutil.Today(s.now())) {
 		bad["paid_on"] = "the payment date cannot be in the future"
 	} else {
 		d = t
@@ -336,7 +337,7 @@ func (s *Service) recordRunPaid(ctx context.Context, tx Tx, cid uuid.UUID, a dom
 	}
 	paidOn := in.PaidOn
 	if paidOn == "" {
-		paidOn = s.now().Format("2006-01-02")
+		paidOn = timeutil.Today(s.now()).Format("2006-01-02")
 	}
 	d, err := s.validatePayment(mode, ref, paidOn, note)
 	if err != nil {
