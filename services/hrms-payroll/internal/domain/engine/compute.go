@@ -71,6 +71,13 @@ type EmployeeInput struct {
 	RegimeCfg        RegimeConfig
 	Declaration      Declaration
 	YTDGross, YTDTDS Paise
+	// Final marks the last salary of an employee who is leaving; OtherTaxable is taxable income of the year
+	// that is paid outside the salary (e.g. gratuity above the exempt limit).
+	Final        bool
+	OtherTaxable Paise
+	// Earlier holds the parts of the month before a mid-month salary revision, oldest first; Heads and Fixed
+	// are then the salary in force at the end.
+	Earlier []Segment
 }
 
 type Result struct {
@@ -83,6 +90,9 @@ type Result struct {
 	TDS                           TDSResult
 	// Shortfall lists the deductions the pay could not cover: Amount is what was NOT taken.
 	Shortfall []Line
+	// SegmentHalfDays are the payable half-days of each Earlier segment and then of the final salary; set only
+	// when the month is split.
+	SegmentHalfDays []int
 }
 
 // Compute runs: resolve structure → prorate by days basis → OT/arrears → statutory
@@ -96,15 +106,29 @@ func Compute(in EmployeeInput) (Result, error) {
 	pay := PayableHalfDays(basis, in.LOPHalfDays)
 	res := Result{BasisDays: basis, PayableHalfDays: pay}
 
+	parts, earlierDefs, err := splitMonth(in.Earlier, full, basis, pay)
+	if err != nil {
+		return Result{}, err
+	}
 	byCode := map[string]HeadDef{}
-	for _, h := range in.Heads {
+	for _, h := range append(earlierDefs, in.Heads...) { // the current definition of a head wins
 		byCode[h.Code] = h
 	}
-	codes := make([]string, 0, len(full))
-	for c := range full {
-		codes = append(codes, c)
+	codes := make([]string, 0, len(byCode))
+	for c := range byCode {
+		for _, p := range parts {
+			if _, ok := p.full[c]; ok {
+				codes = append(codes, c)
+				break
+			}
+		}
 	}
 	sort.Strings(codes)
+	if len(in.Earlier) > 0 {
+		for _, p := range parts {
+			res.SegmentHalfDays = append(res.SegmentHalfDays, p.pay)
+		}
+	}
 
 	var pfWage, esiWage, ptWage, taxable, fullGross, esiCoverage Paise
 	add := func(l Line) { res.Lines = append(res.Lines, l) }
@@ -131,11 +155,13 @@ func Compute(in EmployeeInput) (Result, error) {
 	var fixedDeductions []Line
 	for _, c := range codes {
 		h := byCode[c]
-		amt := Prorate(full[c], basis, pay, rounding(h.Rounding, in.Settings.Rounding))
+		mode := rounding(h.Rounding, in.Settings.Rounding)
+		amt := blend(parts, c, basis, mode, func(p part) int { return p.pay })
 		switch h.Type {
 		case Earning:
 			earn(Line{Code: c, Type: Earning, Amount: amt})
-			fullGross += full[c]
+			// the month's full rate, for overtime: each salary for the share of the month it covers
+			fullGross += blend(parts, c, basis, mode, func(p part) int { return p.base })
 			if h.PFWage {
 				pfWage += amt
 			}
@@ -252,7 +278,7 @@ func Compute(in EmployeeInput) (Result, error) {
 	}
 	idx := (m - 4 + 12) % 12 // April = 0
 	res.TDS = MonthlyTDS(TDSInput{Regime: in.Regime, Config: in.RegimeCfg, Declaration: in.Declaration,
-		YTDGross: in.YTDGross, CurrentGross: taxable, MonthIdx: idx, YTDTDS: in.YTDTDS, FutureAdjusted: retroTaxable})
+		YTDGross: in.YTDGross, CurrentGross: taxable, MonthIdx: idx, YTDTDS: in.YTDTDS, FutureAdjusted: retroTaxable + in.OtherTaxable, Final: in.Final})
 	if tds := res.TDS.MonthlyTDS; tds > 0 {
 		// TDS can never exceed what is left after other deductions.
 		tds = min64(tds, max64(res.Gross-res.Deductions, 0))

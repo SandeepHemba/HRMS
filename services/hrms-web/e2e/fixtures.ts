@@ -38,6 +38,21 @@ export async function ensureLockedRun(a: Api, { month, year } = RETRO_MONTH): Pr
   return run.id
 }
 
+/**
+ * Every run of the specs uses up weekdays of the retro month. When one of `codes` has too few left, move RETRO_MONTH to the latest
+ * earlier month of the year in which all of them still have enough and were on the payroll.
+ */
+export async function pickRetroMonth(a: Api, codes: string[], need = 6): Promise<void> {
+  const ids = await Promise.all(codes.map((c) => employeeId(a, c)))
+  for (; RETRO_MONTH.month > 0; RETRO_MONTH.month--) {
+    const run = await ensureLockedRun(a)
+    const paid = (await ok(await a.ctx.get(`admin/payroll/runs/${run}`, { headers: a.h }), 'run')).items as { emp_code: string }[]
+    if (!codes.every((c) => paid.some((i) => i.emp_code === c))) continue
+    if ((await Promise.all(ids.map((id) => freeWeekdays(a, id, need).then(() => true, () => false)))).every(Boolean)) return
+  }
+  throw new Error(`no month of ${RETRO_MONTH.year} has ${need} free weekdays left for ${codes.join(', ')}`)
+}
+
 /** Weekdays of the retro month on which the employee has no attendance row yet (so a correction there is real missed pay). */
 export async function freeWeekdays(a: Api, empId: string, n: number): Promise<string[]> {
   const { month, year } = RETRO_MONTH

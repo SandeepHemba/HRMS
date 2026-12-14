@@ -26,19 +26,20 @@ type fakeTx struct {
 	calls     []string
 
 	// settlement inputs
-	fnfEmp    FnfEmployee
-	salary    Salary
-	basicDA   int64
-	notice    *int
-	leave     []LeaveBalance
-	loanBal   []LoanBalance
-	advRec    []RecoveryLine
-	uniRec    []RecoveryLine
-	fnf       map[uuid.UUID]*FnfView
-	fnfStatus map[uuid.UUID]string
-	fnfEmpID  map[uuid.UUID]uuid.UUID
-	reports   int
-	schedules map[uuid.UUID][]InstallmentView
+	held, retro []FnfDue
+	fnfEmp      FnfEmployee
+	salary      Salary
+	basicDA     int64
+	notice      *int
+	leave       []LeaveBalance
+	loanBal     []LoanBalance
+	advRec      []RecoveryLine
+	uniRec      []RecoveryLine
+	fnf         map[uuid.UUID]*FnfView
+	fnfStatus   map[uuid.UUID]string
+	fnfEmpID    map[uuid.UUID]uuid.UUID
+	reports     int
+	schedules   map[uuid.UUID][]InstallmentView
 }
 
 func newFake() *fakeTx {
@@ -218,9 +219,16 @@ func (f *fakeTx) ExitEmployee(context.Context, uuid.UUID, uuid.UUID, time.Time, 
 	return []uuid.UUID{uuid.New()}, nil
 }
 func (f *fakeTx) CompanyName(context.Context) (string, error) { return "Acme", nil }
-func (f *fakeTx) MarkFnfSettled(_ context.Context, id, _ uuid.UUID, _ time.Time, _ string) error {
-	f.calls = append(f.calls, "settled")
-	f.fnf[id].Status = "SETTLED"
+func (f *fakeTx) MarkFnfPaid(_ context.Context, id, _ uuid.UUID, _ time.Time, _ string, _ FnfPayInput, _ time.Time) error {
+	f.calls = append(f.calls, "paid")
+	f.fnf[id].Status = "PAID"
+	return nil
+}
+func (f *fakeTx) ReopenFnfRow(context.Context, uuid.UUID) error             { return nil }
+func (f *fakeTx) HeldSalaries(context.Context, uuid.UUID) ([]FnfDue, error) { return f.held, nil }
+func (f *fakeTx) RetroDues(context.Context, uuid.UUID) ([]FnfDue, error)    { return f.retro, nil }
+func (f *fakeTx) PayDues(context.Context, uuid.UUID, uuid.UUID, uuid.UUID, []uuid.UUID, []uuid.UUID, []uuid.UUID) error {
+	f.calls = append(f.calls, "dues")
 	return nil
 }
 

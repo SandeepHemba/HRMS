@@ -11,6 +11,7 @@ import (
 	"github.com/SandeepHemba/HRMS/shared/domain"
 	"github.com/SandeepHemba/HRMS/shared/domerr"
 	"github.com/SandeepHemba/HRMS/shared/events"
+	"github.com/SandeepHemba/HRMS/shared/timeutil"
 )
 
 // How a missed-salary adjustment is paid:
@@ -67,7 +68,7 @@ func (s *Service) validatePayment(mode, ref, paidOn, note string) (time.Time, er
 		bad["paid_on"] = "the payment date is required (YYYY-MM-DD)"
 	} else if t, err := time.Parse("2006-01-02", paidOn); err != nil {
 		bad["paid_on"] = "use the format YYYY-MM-DD"
-	} else if now := s.now(); t.After(time.Date(now.Year(), now.Month(), now.Day(), 0, 0, 0, 0, time.UTC)) {
+	} else if t.After(timeutil.Today(s.now())) {
 		bad["paid_on"] = "the payment date cannot be in the future"
 	} else {
 		d = t
@@ -111,13 +112,16 @@ func settledMessage(status string) string {
 }
 
 // freshForPayment re-prices a PENDING adjustment (so a stale price is never paid) and returns it ready to disburse.
-func (s *Service) freshForPayment(ctx context.Context, tx Tx, cid, id uuid.UUID) (RetroRecord, error) {
+func (s *Service) freshForPayment(ctx context.Context, tx Tx, cid, id uuid.UUID, byNextRun bool) (RetroRecord, error) {
 	rec, err := tx.RetroForUpdate(ctx, id)
 	if err != nil {
 		return rec, err
 	}
 	if rec.Status != RetroPending {
 		return rec, domerr.Conflict(settledMessage(rec.Status))
+	}
+	if err := notSettling(ctx, tx, rec.EmployeeID, byNextRun); err != nil {
+		return rec, err
 	}
 	if _, err := s.priceRetro(ctx, tx, cid, id, true); err != nil {
 		return rec, err
@@ -154,7 +158,7 @@ func (s *Service) QueueRetro(ctx context.Context, a domain.Actor, in RetroIDs) (
 	}
 	err = s.do(ctx, a, "retro adjustment", func(ctx context.Context, tx Tx, cid uuid.UUID) error {
 		for _, id := range ids {
-			rec, err := s.freshForPayment(ctx, tx, cid, id)
+			rec, err := s.freshForPayment(ctx, tx, cid, id, true)
 			if err != nil {
 				return wrapID(err, id)
 			}
@@ -289,7 +293,7 @@ func (s *Service) PayOffCycle(ctx context.Context, a domain.Actor, in OffCycleBa
 	ref := strings.TrimSpace(in.PaymentReference)
 	err = s.do(ctx, a, "retro payout", func(ctx context.Context, tx Tx, cid uuid.UUID) error {
 		for _, id := range ids {
-			rec, err := s.freshForPayment(ctx, tx, cid, id)
+			rec, err := s.freshForPayment(ctx, tx, cid, id, false)
 			if err != nil {
 				return wrapID(err, id)
 			}
@@ -333,13 +337,16 @@ func (s *Service) recordRunPaid(ctx context.Context, tx Tx, cid uuid.UUID, a dom
 	}
 	paidOn := in.PaidOn
 	if paidOn == "" {
-		paidOn = s.now().Format("2006-01-02")
+		paidOn = timeutil.Today(s.now()).Format("2006-01-02")
 	}
 	d, err := s.validatePayment(mode, ref, paidOn, note)
 	if err != nil {
 		return err
 	}
 	if _, err := tx.RecordRunPayments(ctx, run.ID, a.UserID, mode, strings.TrimSpace(ref), d, note); err != nil {
+		return err
+	}
+	if err := tx.SettleHolds(ctx, run.ID); err != nil {
 		return err
 	}
 	settled, err := tx.SettleRetroForRun(ctx, run.ID, a.UserID)

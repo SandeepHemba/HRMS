@@ -5,6 +5,7 @@ package e2e
 import (
 	"bytes"
 	"context"
+	"fmt"
 	"encoding/json"
 	gatewaypkg "github.com/SandeepHemba/HRMS/services/hrms-gateway/gateway"
 	identityapp "github.com/SandeepHemba/HRMS/services/hrms-identity/app"
@@ -45,6 +46,13 @@ func (fakeStore) Put(_ context.Context, key string, r io.Reader, _ int64, _ stri
 	return nil
 }
 func (fakeStore) Remove(context.Context, string) error { return nil }
+func (fakeStore) Get(_ context.Context, key string) (io.ReadCloser, error) {
+	v, ok := stored.Load(key)
+	if !ok {
+		return nil, fmt.Errorf("no object %s", key)
+	}
+	return io.NopCloser(bytes.NewReader(v.([]byte))), nil
+}
 func (fakeStore) PresignGet(context.Context, string, string) (string, time.Time, error) {
 	return "https://minio.test/x", time.Now().Add(time.Minute), nil
 }

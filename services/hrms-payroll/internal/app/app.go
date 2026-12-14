@@ -65,7 +65,11 @@ func New(d Deps) (*App, error) {
 	pdf := render.Renderer{}
 
 	pay := &payroll.Service{UoW: &repo.PayrollUnitOfWork{Store: store}, Cipher: cipher, Render: pdf, Clock: d.Now}
-	fin := &finance.Service{UoW: &repo.FinanceUnitOfWork{Store: store}, Render: pdf, Clock: d.Now}
+	fin := &finance.Service{UoW: &repo.FinanceUnitOfWork{Store: store}, Render: pdf, Payroll: finalSalary{pay}, Clock: d.Now}
+	pay.PublicURL = d.Cfg.PublicURL
+	if d.Cfg.SMTP.Host != "" {
+		pay.Mail = payslipMailer{d.Cfg.SMTP}
+	}
 	if d.Store != nil { // an interface holding nil must not reach the services
 		pay.Store, fin.Store = d.Store, d.Store
 	}

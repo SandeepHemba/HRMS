@@ -32,6 +32,7 @@ type ExportRow struct {
 	EncryptedAccount        *string // hex of the field-cipher blob
 	Status                  string
 	ExitDate                *time.Time
+	Payout                  string // PAYABLE, ON_HOLD or RELEASED
 }
 
 type exItem struct {
@@ -44,6 +45,7 @@ type exItem struct {
 	Account                 string
 	Status                  string
 	ExitDate                *time.Time
+	Payout                  string
 }
 
 func (e exItem) s(k string) string { v, _ := e.Snap[k].(string); return v }
@@ -86,7 +88,7 @@ func (s *Service) BuildExport(ctx context.Context, a domain.Actor, runID uuid.UU
 		var items []exItem
 		for _, r := range rows {
 			it := exItem{EmpID: r.EmpID, Code: r.Code, Name: r.Name, PaidDays: r.PaidDays, LOPDays: r.LOPDays, Gross: r.Gross, Deduct: r.Deduct, Net: r.Net, TDS: r.TDS,
-				Status: r.Status, ExitDate: r.ExitDate}
+				Status: r.Status, ExitDate: r.ExitDate, Payout: r.Payout}
 			_ = json.Unmarshal(r.Snapshot, &it.Snap)
 			if r.EncryptedAccount != nil && s.Cipher != nil {
 				if blob, e := hex.DecodeString(*r.EncryptedAccount); e == nil {
@@ -197,7 +199,8 @@ func bankAdviceTable(items []exItem, run RunView) Table {
 	narration := fmt.Sprintf("SALARY %s %d", strings.ToUpper(time.Month(run.PayMonth).String()[:3]), run.PayYear)
 	var total int64
 	for _, it := range items {
-		if it.Net <= 0 {
+		// a held salary must not reach the bank; a released one was paid on its own or is in a later run
+		if it.Net <= 0 || (it.Payout != "" && it.Payout != PayoutPayable) {
 			continue
 		}
 		t.Rows = append(t.Rows, []Cell{T(it.Code), T(it.Name), T(it.s("bank_name")), T(it.s("ifsc")), T(it.Account), NR(it.Net), T(narration)})

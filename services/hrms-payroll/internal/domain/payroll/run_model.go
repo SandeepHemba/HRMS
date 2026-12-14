@@ -43,9 +43,17 @@ type ItemView struct {
 	EmployerCost int64      `json:"employer_cost_paise"`
 	ArrearsNet   int64      `json:"arrears_net_paise"`
 	Status       string     `json:"status"`
-	HasPayslip   bool       `json:"has_payslip"`
-	Warnings     []string   `json:"warnings"`
-	Lines        []LineView `json:"lines,omitempty"`
+	// PayoutStatus is PAYABLE, ON_HOLD or RELEASED; the reason and release details are set once held.
+	PayoutStatus  string     `json:"payout_status"`
+	HoldReason    string     `json:"hold_reason,omitempty"`
+	ReleaseMethod string     `json:"release_method,omitempty"`
+	ReleasedAt    *time.Time `json:"released_at,omitempty"`
+	ReleasePaid   bool       `json:"release_paid,omitempty"`
+	HasPayslip    bool       `json:"has_payslip"`
+	Warnings      []string   `json:"warnings"`
+	Lines         []LineView `json:"lines,omitempty"`
+	// Segments is set when the salary was revised part-way through the month.
+	Segments []PaySegment `json:"segments,omitempty"`
 	// additive, single-item view only (see PayslipSummary)
 	Payments         []PaymentView    `json:"payments,omitempty"`
 	RetroAdjustments []RetroBreakdown `json:"retro_adjustments,omitempty"`
@@ -72,22 +80,25 @@ type RunDetail struct {
 		Net        int64 `json:"net_paise"`
 		TDS        int64 `json:"tds_paise"`
 		Employer   int64 `json:"employer_cost_paise"`
+		Held       int   `json:"held_employees"`
+		HeldNet    int64 `json:"held_net_paise"`
 	} `json:"totals"`
 	// Overrides are the manual lines of the run.
 	Overrides []ManualRecord `json:"overrides,omitempty"`
 }
 
 type PayslipSummary struct {
-	ID         uuid.UUID  `json:"id"`
-	PayMonth   int        `json:"pay_month"`
-	PayYear    int        `json:"pay_year"`
-	PaidDays   float64    `json:"paid_days"`
-	LOPDays    float64    `json:"lop_days"`
-	Gross      int64      `json:"gross_paise"`
-	Deductions int64      `json:"total_deductions_paise"`
-	Net        int64      `json:"net_paise"`
-	HasPDF     bool       `json:"has_pdf"`
-	Lines      []LineView `json:"lines,omitempty"`
+	ID         uuid.UUID    `json:"id"`
+	PayMonth   int          `json:"pay_month"`
+	PayYear    int          `json:"pay_year"`
+	PaidDays   float64      `json:"paid_days"`
+	LOPDays    float64      `json:"lop_days"`
+	Gross      int64        `json:"gross_paise"`
+	Deductions int64        `json:"total_deductions_paise"`
+	Net        int64        `json:"net_paise"`
+	HasPDF     bool         `json:"has_pdf"`
+	Lines      []LineView   `json:"lines,omitempty"`
+	Segments   []PaySegment `json:"segments,omitempty"`
 	// additive: present only when payments were recorded or missed attendance is part of this payslip
 	Payments         []PaymentView    `json:"payments,omitempty"`
 	RetroAdjustments []RetroBreakdown `json:"retro_adjustments,omitempty"`
@@ -119,6 +130,7 @@ type CalcItem struct {
 	Snapshot               map[string]any
 	ArrearsIDs             []uuid.UUID
 	ArrearsNet             int64
+	Segments               []PaySegment
 	Warnings               []string
 }
 
@@ -140,6 +152,7 @@ type StructRow struct {
 	EmployeeID uuid.UUID
 	ID         uuid.UUID
 	Gross      int64
+	From       time.Time // effective_from
 	Comps      []StructComp
 }
 
@@ -178,6 +191,7 @@ type YTDRecord struct {
 // DeclRecord is an employee's tax declaration documents.
 type DeclRecord struct {
 	Emp              uuid.UUID
+	Lines            []DeclLine
 	Regime, Status   string
 	Declared, Proven []byte
 }

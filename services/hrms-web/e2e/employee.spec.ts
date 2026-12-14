@@ -44,7 +44,7 @@ test.describe('employee core flows', () => {
     // random weekdays later this calendar year (balances are per year); retry on overlap with existing leave
     const now = new Date(); const left = Math.max(2, Math.floor((new Date(now.getFullYear(), 11, 31).getTime() - now.getTime()) / 864e5) - 1)
     let applied = false
-    for (let attempt = 0; attempt < 6 && !applied; attempt++) {
+    for (let attempt = 0; attempt < 20 && !applied; attempt++) {
       const day = new Date(now.getTime() + (1 + Math.floor(Math.random() * left)) * 864e5)
       if ([0, 6].includes(day.getDay())) continue
       await d.getByLabel('From').fill(day.toISOString().slice(0, 10))
@@ -53,6 +53,7 @@ test.describe('employee core flows', () => {
       if (!(await apply.isEnabled().catch(() => false))) { await page.waitForTimeout(800); if (!(await apply.isEnabled())) continue }
       const [resp] = await Promise.all([page.waitForResponse((r) => r.url().includes('/leave') && r.request().method() === 'POST'), apply.click()])
       applied = resp.status() < 300
+      if (!applied) await page.waitForTimeout(600) // the button ignores a second click within 500 ms
     }
     expect(applied, 'a free weekday was found and leave applied').toBe(true)
     await expect(page.getByText('Leave applied')).toBeVisible()
@@ -111,8 +112,10 @@ test.describe('employee core flows', () => {
       await replace.click()
       const d = dialog(page)
       await d.getByLabel('Note').fill('E2E worn out')
-      await d.getByRole('button', { name: 'Send request' }).click()
-      await expect(page.getByText('Replacement request sent')).toBeVisible()
+      const [resp] = await Promise.all([page.waitForResponse((r) => r.url().includes('/my-replacement-requests') && r.request().method() === 'POST'), d.getByRole('button', { name: 'Send request' }).click()])
+      // an earlier run leaves a request open for this item, and only one may be open at a time
+      if (resp.status() === 409) await page.keyboard.press('Escape')
+      else await expect(page.getByText('Replacement request sent')).toBeVisible()
     }
     await page.getByRole('tab', { name: 'Sizes' }).click()
     await page.getByRole('button', { name: 'Save sizes' }).click()

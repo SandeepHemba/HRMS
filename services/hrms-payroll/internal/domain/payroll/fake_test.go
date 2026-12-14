@@ -186,3 +186,23 @@ func (f *fakeTx) RecordRunPayments(context.Context, uuid.UUID, uuid.UUID, string
 func (f *fakeTx) SettleRetroForRun(context.Context, uuid.UUID, uuid.UUID) ([]RetroSettled, error) {
 	return nil, nil
 }
+func (f *fakeTx) ReleasedHolds(context.Context, int, int) ([]ReleasedHold, error) { return nil, nil }
+func (f *fakeTx) ReserveHold(context.Context, uuid.UUID, uuid.UUID) error         { return nil }
+func (f *fakeTx) ApplyHolds(context.Context, uuid.UUID) error                     { return nil }
+func (f *fakeTx) SettleHolds(context.Context, uuid.UUID) error                    { return nil }
+func (f *fakeTx) StructuresOverlapping(context.Context, time.Time, time.Time) ([]StructRow, error) {
+	return f.structs, nil
+}
+func (f *fakeTx) ProofMode(context.Context, string) (string, error)                { return ProofModeOff, nil }
+func (f *fakeTx) FnfStatus(context.Context, uuid.UUID) (string, error)             { return "", nil }
+func (f *fakeTx) FnfEmployees(context.Context) (map[uuid.UUID]int, error)          { return nil, nil }
+func (f *fakeTx) DispatchItems(context.Context, uuid.UUID) ([]DispatchItem, error) { return nil, nil }
+func (f *fakeTx) ClaimDispatch(context.Context, uuid.UUID, uuid.UUID, []uuid.UUID) ([]uuid.UUID, error) {
+	return nil, nil
+}
+func (f *fakeTx) HoldClaim(context.Context, uuid.UUID, uuid.UUID, uuid.UUID) (bool, error) {
+	return false, nil
+}
+func (f *fakeTx) FinishDispatch(context.Context, uuid.UUID, uuid.UUID, uuid.UUID, string, string, string) error {
+	return nil
+}

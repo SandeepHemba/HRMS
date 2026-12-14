@@ -73,6 +73,15 @@ func (c *Client) Remove(ctx context.Context, key string) error {
 	return nil
 }
 
+// Get opens a stored object for reading.
+func (c *Client) Get(ctx context.Context, key string) (io.ReadCloser, error) {
+	o, err := c.mc.GetObject(ctx, c.bucket, key, miniogo.GetObjectOptions{})
+	if err != nil {
+		return nil, fmt.Errorf("minio: get %s: %w", key, err)
+	}
+	return o, nil
+}
+
 // PresignGet returns a short-lived download URL. filename sets Content-Disposition.
 func (c *Client) PresignGet(ctx context.Context, key, filename string) (string, time.Time, error) {
 	q := url.Values{}

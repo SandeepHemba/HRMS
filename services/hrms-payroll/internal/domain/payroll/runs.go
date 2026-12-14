@@ -66,7 +66,7 @@ func (c *Computed) detail(withLines bool) RunDetail {
 	}
 	for _, it := range c.Items {
 		v := ItemView{EmployeeID: it.Emp.ID, EmpCode: it.Emp.Code, EmployeeName: it.Emp.Name, PaidDays: it.PaidDays, LOPDays: it.LOPDays, OTMinutes: it.OTMinutes, BasisDays: it.Basis,
-			Gross: it.Gross, Deductions: it.Deduct, Net: it.Net, TDS: it.TDS, EmployerCost: it.EmployerCost, ArrearsNet: it.ArrearsNet, Status: "CALCULATED", Warnings: it.Warnings}
+			Gross: it.Gross, Deductions: it.Deduct, Net: it.Net, TDS: it.TDS, EmployerCost: it.EmployerCost, ArrearsNet: it.ArrearsNet, Status: "CALCULATED", PayoutStatus: PayoutPayable, Warnings: it.Warnings, Segments: it.Segments}
 		if v.Warnings == nil {
 			v.Warnings = []string{}
 		}
@@ -179,6 +179,9 @@ func (s *Service) buildDraft(ctx context.Context, tx Tx, cid, rid uuid.UUID, mon
 			return out, err
 		}
 	}
+	if err := tx.ApplyHolds(ctx, rid); err != nil {
+		return out, err
+	}
 	run, err := tx.Run(ctx, rid)
 	if err != nil {
 		return out, err
@@ -239,6 +242,10 @@ func (s *Service) GetRun(ctx context.Context, a domain.Actor, id uuid.UUID, line
 			out.Totals.Net += it.Net
 			out.Totals.TDS += it.TDS
 			out.Totals.Employer += it.EmployerCost
+			if it.PayoutStatus == PayoutOnHold {
+				out.Totals.Held++
+				out.Totals.HeldNet += it.Net
+			}
 		}
 		return nil
 	})

@@ -1,7 +1,12 @@
 import { sessionStore } from '@/lib/auth/session'
 import { ApiError } from './errors'
-import { http } from './client'
+import { http, refreshSession } from './client'
 
+export interface DispatchItem {
+  item_id: string; employee_id: string; emp_code: string; employee_name: string; email: string; payout_status: string
+  status: 'NOT_SENT' | 'SENT' | 'FAILED'; sending: boolean; sent_at: string | null; error: string; attempts: number
+}
+export interface DispatchView { configured: boolean; recipients: number; sent: number; failed: number; sending: number; on_hold: number; no_email: number; items: DispatchItem[] }
 export interface Settings { id: string; location_id: string | null; days_basis: string; rounding_mode: string; attendance_cutoff_day: number; default_tax_regime: 'NEW' | 'OLD'; ot_multiplier_bp: number }
 export interface Head {
   id: string; code: string; name: string; head_type: 'EARNING' | 'DEDUCTION' | 'EMPLOYER_CONTRIBUTION'; calculation_type: 'FIXED' | 'PERCENTAGE_OF_HEAD' | 'FORMULA' | 'STATUTORY'
@@ -19,18 +24,23 @@ export interface Structure { id: string; effective_from: string; effective_to: s
 export interface Preview { monthly_gross_paise: number; monthly_deductions_paise: number; monthly_net_paise: number; employer_contribution_paise: number; annual_ctc_paise: number; lines: Line[]; warnings: string[] }
 export interface StructureDoc { employee_id: string; current: Structure | null; history: Structure[]; preview?: Preview }
 export interface Profile { employee_id: string; pan: string | null; uan: string | null; esic_no: string | null; state_code: string | null; bank_name: string | null; bank_account_last4: string | null; ifsc: string | null }
-export interface DeclDoc { sec_80c_paise: number; sec_80d_paise: number; nps_80ccd1b_paise: number; hra_rent_annual_paise: number; hra_metro: boolean; other_paise: number; hra_exemption_paise?: number }
-export interface Decl { id: string; employee_id: string; emp_code?: string; employee_name?: string; financial_year: string; regime: 'NEW' | 'OLD'; declarations: DeclDoc; verified: DeclDoc; declared_total_paise: number; verified_total_paise: number; verification_status: 'PENDING' | 'VERIFIED' | 'REJECTED'; remarks: string | null; updated_at: string }
+export interface DeclDoc { sec_80c_paise: number; sec_80d_paise: number; nps_80ccd1b_paise: number; hra_rent_annual_paise: number; hra_metro: boolean; other_paise: number; hra_exemption_paise?: number; landlord_pan?: string }
+export type TaxSection = '80C' | '80D' | 'HRA' | '80CCD' | 'OTHER'
+export type ProofMode = 'OFF' | 'Q4' | 'ON'
+export interface TaxProof { id: string; section: TaxSection; file_name: string; content_type: string; size_bytes: number; uploaded_at: string }
+export interface DeclLine { section: TaxSection; declared_paise: number; declared_eligible_paise: number; status: 'PENDING' | 'APPROVED' | 'REJECTED'; verified_paise: number | null; verified_eligible_paise: number | null; reviewer_remarks: string | null; reviewed_by_name?: string; reviewed_at: string | null; proofs: TaxProof[] }
+export interface Decl { id: string; employee_id: string; emp_code?: string; employee_name?: string; financial_year: string; regime: 'NEW' | 'OLD'; declarations: DeclDoc; verified: DeclDoc; declared_total_paise: number; verified_total_paise: number; verification_status: 'PENDING' | 'VERIFIED' | 'REJECTED'; remarks: string | null; updated_at: string; lines?: DeclLine[] }
 export interface Projection { regime: string; annual_taxable_gross_paise: number; taxable_income_paise: number; annual_tax_paise: number; monthly_tds_paise: number }
-export interface MyDecl { financial_year: string; declaration: Decl | null; projection: Projection[]; has_structure: boolean }
+export interface MyDecl { financial_year: string; declaration: Decl | null; projection: Projection[]; has_structure: boolean; proof_mode: ProofMode; proof_required: boolean }
 export interface Run { id: string; pay_month: number; pay_year: number; cutoff_start_date: string; cutoff_end_date: string; status: 'DRAFT' | 'PROCESSED' | 'LOCKED' | 'PAID'; total_employees: number; total_gross_paise: number; total_deductions_paise: number; total_net_paise: number; processed_at: string | null; locked_at: string | null; paid_at: string | null }
-export interface RunItem { id: string | null; employee_id: string; emp_code: string; employee_name: string; paid_days: number; lop_days: number; overtime_minutes: number; basis_days: number; gross_paise: number; total_deductions_paise: number; net_paise: number; tds_paise: number; employer_cost_paise: number; arrears_net_paise: number; status: string; has_payslip: boolean; warnings: string[]; lines?: Line[]; payments?: PaymentView[]; retro_adjustments?: RetroBreakdown[] }
-export interface RunDetail { run: Run | null; cutoff_start_date: string; cutoff_end_date: string; items: RunItem[]; skipped: { employee_id: string; emp_code: string; employee_name: string; reason: string }[]; overrides?: ManualLine[]; totals: { employees: number; gross_paise: number; deductions_paise: number; net_paise: number; tds_paise: number; employer_cost_paise: number } }
+export interface PaySegment { effective_from: string; from: string; to: string; paid_days: number; lop_days: number; monthly_gross_paise: number }
+export interface RunItem { id: string | null; employee_id: string; emp_code: string; employee_name: string; paid_days: number; lop_days: number; overtime_minutes: number; basis_days: number; gross_paise: number; total_deductions_paise: number; net_paise: number; tds_paise: number; employer_cost_paise: number; arrears_net_paise: number; status: string; payout_status: 'PAYABLE' | 'ON_HOLD' | 'RELEASED'; hold_reason?: string; release_method?: 'DIRECT' | 'NEXT_RUN'; released_at?: string; release_paid?: boolean; has_payslip: boolean; warnings: string[]; lines?: Line[]; segments?: PaySegment[]; payments?: PaymentView[]; retro_adjustments?: RetroBreakdown[] }
+export interface RunDetail { run: Run | null; cutoff_start_date: string; cutoff_end_date: string; items: RunItem[]; skipped: { employee_id: string; emp_code: string; employee_name: string; reason: string }[]; overrides?: ManualLine[]; totals: { employees: number; gross_paise: number; deductions_paise: number; net_paise: number; tds_paise: number; employer_cost_paise: number; held_employees?: number; held_net_paise?: number } }
 export interface ManualLine { id: string; employee_id: string; line_type: 'EARNING' | 'DEDUCTION'; head_code: string | null; label: string; amount_paise: number; note: string }
 export interface ManualInput { employee_id: string; line_type: 'EARNING' | 'DEDUCTION'; head_code?: string; label?: string; amount_paise: number; note: string }
 export interface Arrear { id: string; employee_id: string; emp_code: string; employee_name: string; kind: string; source_month: number; source_year: number; reason: string; lop_delta: number; delta_paise: number; status: string }
 export interface Payslip {
-  id: string; pay_month: number; pay_year: number; paid_days: number; lop_days: number; gross_paise: number; total_deductions_paise: number; net_paise: number; has_pdf: boolean; lines?: Line[]
+  id: string; pay_month: number; pay_year: number; paid_days: number; lop_days: number; gross_paise: number; total_deductions_paise: number; net_paise: number; has_pdf: boolean; lines?: Line[]; segments?: PaySegment[]
   /** Present only when the payslip has payment records / missed-attendance recoveries; absent on a standard payslip. */
   payments?: PaymentView[]; retro_adjustments?: RetroBreakdown[]
 }
@@ -82,6 +92,10 @@ export const payrollApi = {
   profile: (emp: string) => http.get<Profile>(`${A}/employees/${emp}/profile`),
   putProfile: (emp: string, b: unknown) => http.put<Profile>(`${A}/employees/${emp}/profile`, b),
   decls: (q: { status?: string; financial_year?: string }) => http.get<{ items: Decl[] }>(`${A}/tds-declarations`, q),
+  decl: (id: string) => http.get<Decl>(`${A}/tds-declarations/${id}`),
+  reviewLine: (id: string, section: TaxSection, b: { status: 'APPROVED' | 'REJECTED'; verified_paise?: number; remarks?: string }) => http.post<Decl>(`${A}/tds-declarations/${id}/lines/${section}/review`, b),
+  proofSettings: () => http.get<{ financial_year: string; mode: ProofMode }>(`${A}/tds-proof-settings`),
+  setProofSettings: (b: { financial_year: string; mode: ProofMode }) => http.put<{ financial_year: string; mode: ProofMode }>(`${A}/tds-proof-settings`, b),
   verifyDecl: (id: string, b: { status: 'VERIFIED' | 'REJECTED'; remarks?: string; verified?: DeclDoc }) => http.post<Decl>(`${A}/tds-declarations/${id}/verify`, b),
   previewRun: (month: number, year: number) => http.post<RunDetail>(`${A}/runs/preview`, { month, year }, { query: { lines: true } }),
   runs: () => http.get<{ items: Run[] }>(`${A}/runs`),
@@ -89,9 +103,14 @@ export const payrollApi = {
   run: (id: string) => http.get<RunDetail>(`${A}/runs/${id}`, { lines: true }),
   action: (id: string, a: 'process' | 'lock') => http.post<RunDetail>(`${A}/runs/${id}/${a}`, {}),
   markPaid: (id: string, b: PaidInput) => http.post<RunDetail>(`${A}/runs/${id}/mark-paid`, b),
+  dispatchStatus: (id: string) => http.get<DispatchView>(`${A}/runs/${id}/dispatch`),
+  dispatchPayslips: (id: string, onlyFailed: boolean) => http.post<DispatchView>(`${A}/runs/${id}/dispatch-payslips`, { only_failed: onlyFailed }),
   addOverride: (run: string, b: ManualInput) => http.post<RunDetail>(`${A}/runs/${run}/overrides`, b),
   updateOverride: (run: string, line: string, b: ManualInput) => http.put<RunDetail>(`${A}/runs/${run}/overrides/${line}`, b),
   removeOverride: (run: string, line: string) => http.del<RunDetail>(`${A}/runs/${run}/overrides/${line}`),
+  holdSalary: (run: string, item: string, reason: string) => http.post<RunItem>(`${A}/runs/${run}/items/${item}/hold`, { reason }),
+  removeHold: (run: string, item: string) => http.del<RunItem>(`${A}/runs/${run}/items/${item}/hold`),
+  releaseSalary: (run: string, item: string, b: PaidInput & { method: 'DIRECT' | 'NEXT_RUN' }) => http.post<RunItem>(`${A}/runs/${run}/items/${item}/release`, b),
   runItem: (id: string, item: string) => http.get<RunItem>(`${A}/runs/${id}/items/${item}`),
   retro: (status?: string) => http.get<{ items: RetroAdjustment[] }>(`${A}/retro-adjustments`, { status }),
   retroOne: (id: string) => http.get<RetroAdjustment>(`${A}/retro-adjustments/${id}`),
@@ -109,6 +128,12 @@ export const payrollApi = {
   myPayments: () => http.get<{ items: PaymentView[] }>('/payroll/my-payments'),
   myPayslipPdf: (id: string) => http.get<{ url: string; expires_at: string; filename: string }>(`/payroll/my-payslips/${id}/pdf`),
   myDecl: () => http.get<MyDecl>('/payroll/my-tax-declaration'),
+  uploadProof: (fy: string, section: TaxSection, file: File) => {
+    const form = new FormData()
+    form.append('financial_year', fy); form.append('section', section); form.append('file', file)
+    return http.upload<Decl>('/payroll/my-tax-declaration/proofs', form)
+  },
+  removeProof: (id: string) => http.del<void>(`/payroll/my-tax-declaration/proofs/${id}`),
   submitDecl: (b: { regime: string; declarations: DeclDoc }) => http.post<Decl>('/payroll/my-tax-declaration', b),
 }
 
@@ -126,6 +151,17 @@ export async function downloadExport(runId: string, type: 'register' | 'bank-adv
 }
 
 /** Authenticated PDF download of an off-cycle missed-salary receipt (HR copy, or the employee's own copy). */
+/** The bytes of a tax proof; the request carries the session, so it is shown from a blob URL. */
+export async function fetchProof(id: string, own: boolean): Promise<Blob> {
+  const path = own ? `/payroll/my-tax-declaration/proofs/${id}` : `/admin/payroll/tds-proofs/${id}`
+  const base = `${(import.meta.env.VITE_API_BASE_URL as string | undefined)?.replace(/\/$/, '') ?? ''}/api/v1`
+  const get = () => fetch(`${base}${path}`, { headers: { Authorization: `Bearer ${sessionStore.access}` } })
+  let res = await get()
+  if (res.status === 401 && (await refreshSession())) res = await get()
+  if (!res.ok) throw new Error('Could not open the file.')
+  return res.blob()
+}
+
 export async function downloadRetroReceipt(id: string, own: boolean, name = 'missed-salary-receipt.pdf') {
   const base = `${(import.meta.env.VITE_API_BASE_URL as string | undefined)?.replace(/\/$/, '') ?? ''}/api/v1`
   const path = own ? `/payroll/my-retro-adjustments/${id}/pdf` : `${A}/retro-adjustments/${id}/pdf`

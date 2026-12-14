@@ -4,13 +4,14 @@ import "github.com/google/uuid"
 
 // DeclDoc is the declaration payload (all amounts annual, paise).
 type DeclDoc struct {
-	Sec80C        int64 `json:"sec_80c_paise" binding:"min=0,max=10000000000"`
-	Sec80D        int64 `json:"sec_80d_paise" binding:"min=0,max=10000000000"`
-	NPS80CCD1B    int64 `json:"nps_80ccd1b_paise" binding:"min=0,max=10000000000"`
-	HRARentAnnual int64 `json:"hra_rent_annual_paise" binding:"min=0,max=10000000000"`
-	HRAMetro      bool  `json:"hra_metro"`
-	Other         int64 `json:"other_paise" binding:"min=0,max=10000000000"`
-	HRAExemption  int64 `json:"hra_exemption_paise"` // derived by the server; admins may override on verification
+	Sec80C        int64  `json:"sec_80c_paise" binding:"min=0,max=10000000000"`
+	Sec80D        int64  `json:"sec_80d_paise" binding:"min=0,max=10000000000"`
+	NPS80CCD1B    int64  `json:"nps_80ccd1b_paise" binding:"min=0,max=10000000000"`
+	HRARentAnnual int64  `json:"hra_rent_annual_paise" binding:"min=0,max=10000000000"`
+	HRAMetro      bool   `json:"hra_metro"`
+	Other         int64  `json:"other_paise" binding:"min=0,max=10000000000"`
+	HRAExemption  int64  `json:"hra_exemption_paise"` // derived by the server; admins may override on verification
+	LandlordPAN   string `json:"landlord_pan,omitempty" binding:"omitempty,len=10"`
 }
 
 type DeclInput struct {
@@ -41,6 +42,8 @@ type DeclView struct {
 	Status             string    `json:"verification_status"`
 	Remarks            *string   `json:"remarks"`
 	UpdatedAt          string    `json:"updated_at"`
+	// Lines are the reviewable sections with their files; set on single-declaration reads.
+	Lines []DeclLine `json:"lines,omitempty"`
 }
 
 type MyDecl struct {
@@ -48,6 +51,8 @@ type MyDecl struct {
 	Declaration   *DeclView          `json:"declaration"`
 	Projection    []RegimeProjection `json:"projection"`
 	HasStructure  bool               `json:"has_structure"`
+	ProofMode     string             `json:"proof_mode"`
+	ProofRequired bool               `json:"proof_required"` // pending amounts do not count this month
 }
 
 type VerifyInput struct {

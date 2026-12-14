@@ -28,6 +28,7 @@ type PayslipData struct {
 	Gross, Deductions, Net             int64
 	YTDGross, YTDTDS                   int64
 	Lines                              []LineView
+	Segments                           []PaySegment // set when the salary was revised part-way through the month
 	// Disbursement is set only when payments were recorded or missed attendance is part of this payslip;
 	// a payslip without either is drawn exactly as before.
 	Disbursement *Disbursement
@@ -40,6 +41,7 @@ func (d *PayslipData) fromSnapshot(s map[string]any) {
 	d.DOJ, d.PAN, d.UAN, d.ESIC = str("doj"), str("pan"), str("uan"), str("esic_no")
 	d.BankName, d.BankLast4, d.IFSC, d.Regime = str("bank_name"), str("bank_last4"), str("ifsc"), str("regime")
 	d.YTDGross, d.YTDTDS = num("ytd_gross_paise"), num("ytd_tds_paise")
+	d.Segments = snapSegments(s)
 }
 
 // Renderer draws the documents the payroll service stores: payslips and annual statements

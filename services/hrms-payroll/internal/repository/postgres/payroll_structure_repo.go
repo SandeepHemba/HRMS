@@ -84,10 +84,10 @@ func (t *payrollTx) InsertComponent(ctx context.Context, structID, headID uuid.U
 }
 
 func (t *payrollTx) ProcessedPeriods(ctx context.Context, emp uuid.UUID, from time.Time) ([]payroll.ProcessedPeriod, error) {
-	rows, err := t.tx.Query(ctx, `SELECT r.pay_month, r.pay_year, i.paid_days, i.basis_days FROM payroll_runs r JOIN payroll_items i ON i.run_id = r.id
+	rows, err := t.tx.Query(ctx, `SELECT r.pay_month, r.pay_year, i.paid_days, i.basis_days, r.cutoff_start_date, r.cutoff_end_date FROM payroll_runs r JOIN payroll_items i ON i.run_id = r.id
 		WHERE r.company_id=$1 AND i.employee_id=$2 AND r.status IN ('PROCESSED','LOCKED','PAID') AND r.cutoff_end_date >= $3 ORDER BY r.pay_year, r.pay_month`, t.cid, emp, from)
 	return collect(rows, err, func(r pgx.Row) (x payroll.ProcessedPeriod, err error) {
-		err = r.Scan(&x.Month, &x.Year, &x.Paid, &x.Basis)
+		err = r.Scan(&x.Month, &x.Year, &x.Paid, &x.Basis, &x.Start, &x.End)
 		return
 	})
 }

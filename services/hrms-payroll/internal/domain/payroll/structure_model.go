@@ -78,6 +78,7 @@ type EmpFacts struct {
 type ProcessedPeriod struct {
 	Month, Year, Basis int
 	Paid               float64
+	Start, End         time.Time // the attendance window of the run
 }
 
 type ProfileInput struct {

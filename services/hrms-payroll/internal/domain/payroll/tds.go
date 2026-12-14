@@ -2,6 +2,7 @@ package payroll
 
 import (
 	"context"
+	"encoding/json"
 
 	"github.com/google/uuid"
 
@@ -23,6 +24,19 @@ type TaxDeclTx interface {
 
 func (d DeclDoc) total() int64 {
 	return min64(d.Sec80C, 15000000) + min64(d.Sec80D, 10000000) + min64(d.NPS80CCD1B, 5000000) + d.HRAExemption + d.Other
+}
+
+// landlordPANAbove is the annual rent (₹1,00,000, in paise) above which the landlord's PAN must be declared.
+const landlordPANAbove = 100_000_00
+
+func checkLandlordPAN(d DeclDoc) error {
+	switch {
+	case d.LandlordPAN != "" && !panRe.MatchString(d.LandlordPAN):
+		return domerr.Validation(map[string]string{"landlord_pan": "use the format ABCDE1234F"})
+	case d.LandlordPAN == "" && d.HRARentAnnual > landlordPANAbove:
+		return domerr.Validation(map[string]string{"landlord_pan": "required when annual rent is above ₹1,00,000"})
+	}
+	return nil
 }
 
 func min64(a, b int64) int64 {
@@ -52,12 +66,12 @@ func hraExemption(d DeclDoc, annualHRA, annualBasic int64) int64 {
 	return ex
 }
 
-// effectiveDoc: verified figures once verified, the employee's own figures while pending.
-func effectiveDoc(d DeclView) DeclDoc {
-	if d.Status == "VERIFIED" {
-		return d.Verified
-	}
-	return d.Declarations
+// taxDoc is what counts for TDS from a stored declaration.
+func (r DeclRecord) taxDoc(proofOnly bool) DeclDoc {
+	var declared, verified DeclDoc
+	_ = json.Unmarshal(r.Declared, &declared)
+	_ = json.Unmarshal(r.Proven, &verified)
+	return taxDoc(r.Status, declared, verified, r.Lines, proofOnly)
 }
 
 // annualFigures returns the employee's annual taxable gross, HRA and basic from the current structure.
@@ -120,13 +134,20 @@ func (s *Service) MyTaxDeclaration(ctx context.Context, a domain.Actor, fy strin
 		}
 		var doc DeclDoc
 		status := ""
+		if out.ProofMode, err = tx.ProofMode(ctx, fy); err != nil {
+			return err
+		}
+		out.ProofRequired = ProofRequired(out.ProofMode, int(s.now().Month()))
 		d, err := tx.DeclarationOf(ctx, id, fy)
 		if err != nil {
 			return err
 		}
 		if d != nil {
+			if err := withLines(ctx, tx, d); err != nil {
+				return err
+			}
 			out.Declaration = d
-			doc, status = effectiveDoc(*d), d.Status
+			doc, status = taxDoc(d.Status, d.Declarations, d.Verified, d.Lines, out.ProofRequired), d.Status
 		}
 		gross, _, _, ok, err := annualFigures(ctx, tx, id)
 		if err != nil {
@@ -149,6 +170,9 @@ func (s *Service) SubmitTaxDeclaration(ctx context.Context, a domain.Actor, in D
 	if !fyRe.MatchString(fy) {
 		return out, domerr.Validation(map[string]string{"financial_year": "use e.g. 2026-27"})
 	}
+	if err := checkLandlordPAN(in.Declarations); err != nil {
+		return out, err
+	}
 	err = s.do(ctx, a, "tax declaration", func(ctx context.Context, tx Tx, cid uuid.UUID) error {
 		id, err := employeeOf(ctx, tx, a)
 		if err != nil {
@@ -164,18 +188,49 @@ func (s *Service) SubmitTaxDeclaration(ctx context.Context, a domain.Actor, in D
 		if pd, perr := tx.DeclarationOf(ctx, id, fy); perr == nil && pd != nil {
 			prev = *pd
 		}
+		old, rejected := []DeclLine(nil), false
+		if p, ok := prev.(DeclView); ok {
+			// lines of a declaration made before line reviews existed are written down first
+			if old, err = ensureLines(ctx, tx, p); err != nil {
+				return err
+			}
+			rejected = p.Status == "REJECTED"
+		}
 		did, err := tx.UpsertDeclaration(ctx, id, fy, in.Regime, doc, doc.total())
 		if err != nil {
+			return err
+		}
+		if rejected { // the whole declaration was turned down: every section is reviewed again
+			for _, l := range old {
+				if err := tx.DeleteDeclLine(ctx, did, l.Section); err != nil {
+					return err
+				}
+			}
+		}
+		if err := syncLines(ctx, tx, did, doc); err != nil {
 			return err
 		}
 		nd, err := tx.Declaration(ctx, did)
 		if err != nil {
 			return err
 		}
+		if err := summarise(ctx, tx, nd, nil); err != nil {
+			return err
+		}
+		if nd, err = tx.Declaration(ctx, did); err != nil {
+			return err
+		}
+		if err := withLines(ctx, tx, &nd); err != nil {
+			return err
+		}
+		mode, err := tx.ProofMode(ctx, fy)
+		if err != nil {
+			return err
+		}
 		if err := audit(ctx, tx, cid, "TAX_DECLARATION_SUBMITTED", "employee_tax_declarations", did.String(), prev, nd, ""); err != nil {
 			return err
 		}
-		out = MyDecl{FinancialYear: fy, Declaration: &nd}
+		out = MyDecl{FinancialYear: fy, Declaration: &nd, ProofMode: mode, ProofRequired: ProofRequired(mode, int(s.now().Month()))}
 		gross, _, _, ok, err := annualFigures(ctx, tx, id)
 		if err != nil {
 			return err
@@ -183,7 +238,7 @@ func (s *Service) SubmitTaxDeclaration(ctx context.Context, a domain.Actor, in D
 		out.HasStructure = ok
 		out.Projection = []RegimeProjection{}
 		if ok {
-			out.Projection, err = project(ctx, tx, fy, gross, doc, "PENDING")
+			out.Projection, err = project(ctx, tx, fy, gross, taxDoc(nd.Status, nd.Declarations, nd.Verified, nd.Lines, out.ProofRequired), nd.Status)
 		}
 		return err
 	})
@@ -218,8 +273,27 @@ func (s *Service) VerifyDeclaration(ctx context.Context, a domain.Actor, id uuid
 		if in.Status == "REJECTED" {
 			doc, vt = DeclDoc{}, 0
 		}
+		lines, err := ensureLines(ctx, tx, prev)
+		if err != nil {
+			return err
+		}
 		if err := tx.SetVerdict(ctx, id, in.Status, doc, vt, in.Remarks, a.UserID); err != nil {
 			return err
+		}
+		// a verdict on the whole declaration is a verdict on each of its sections
+		now := s.now()
+		for _, l := range lines {
+			l.Status, l.ReviewedBy, l.ReviewedAt, l.Remarks, l.Verified, l.VerifiedEligible = LineRejected, &a.UserID, &now, nil, nil, nil
+			if in.Remarks != "" {
+				l.Remarks = &in.Remarks
+			}
+			if in.Status != "REJECTED" {
+				v := declaredBySection(doc)[l.Section]
+				l.Status, l.Verified, l.VerifiedEligible = LineApproved, &v[0], &v[1]
+			}
+			if err := tx.SaveDeclLine(ctx, l); err != nil {
+				return err
+			}
 		}
 		if out, err = tx.Declaration(ctx, id); err != nil {
 			return err

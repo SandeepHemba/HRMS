@@ -162,7 +162,7 @@ func (s *Service) SettleRetro(ctx context.Context, a domain.Actor, in SettleInpu
 }
 
 func (s *Service) settleOne(ctx context.Context, tx Tx, cid uuid.UUID, a domain.Actor, id uuid.UUID, choice string) (string, error) {
-	rec, err := s.freshForPayment(ctx, tx, cid, id)
+	rec, err := s.freshForPayment(ctx, tx, cid, id, choice == SettleNextRun)
 	if err != nil {
 		var e *domerr.Error
 		if !errors.As(err, &e) || e.Kind != domerr.KindConflict {

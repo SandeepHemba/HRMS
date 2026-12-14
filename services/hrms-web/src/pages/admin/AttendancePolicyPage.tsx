@@ -20,8 +20,8 @@ export function AttendancePolicyPage() {
             <li>Regularization requests are approved by the employee's supervisor or a company admin.</li>
           </ul>
           {q.data?.items.length ? (
-            <table className="mt-4 w-full text-small"><thead><tr className="text-left text-ink-muted"><th className="py-1">Shift</th><th>Grace (min)</th><th>Half-day (min)</th><th>Full-day (min)</th></tr></thead>
-              <tbody>{q.data.items.map((s) => <tr key={s.id} className="border-t border-line"><td className="py-1">{s.name}</td><td>{s.grace_in_min}</td><td>{s.half_day_min}</td><td>{s.full_day_min}</td></tr>)}</tbody></table>
+            <div className="mt-4 overflow-x-auto"><table className="w-full whitespace-nowrap text-small [&_td]:pr-3 [&_th]:pr-3"><thead><tr className="text-left text-ink-muted"><th className="py-1">Shift</th><th>Grace (min)</th><th>Half-day (min)</th><th>Full-day (min)</th></tr></thead>
+              <tbody>{q.data.items.map((s) => <tr key={s.id} className="border-t border-line"><td className="py-1">{s.name}</td><td>{s.grace_in_min}</td><td>{s.half_day_min}</td><td>{s.full_day_min}</td></tr>)}</tbody></table></div>
           ) : <EmptyState title="No shifts yet" className="py-6" />}
         </CardBody>
       </Card>

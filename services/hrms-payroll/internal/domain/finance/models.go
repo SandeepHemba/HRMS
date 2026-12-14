@@ -243,13 +243,18 @@ type ReceiptLink struct {
 }
 
 type FnfInput struct {
-	EmployeeID             uuid.UUID `json:"employee_id" binding:"required"`
-	LastWorkingDay         string    `json:"last_working_day" binding:"required"`
-	ExitReason             string    `json:"exit_reason" binding:"required,min=5,max=500"`
-	NoticeServedDays       *int      `json:"notice_served_days" binding:"omitempty,min=0,max=365"`
-	EncashmentBasis        string    `json:"encashment_basis" binding:"omitempty,oneof=BASIC_26 GROSS_30"`
-	ManualAdjustmentPaise  int64     `json:"manual_adjustment_paise"`
-	ManualAdjustmentReason string    `json:"manual_adjustment_reason" binding:"max=500"`
+	EmployeeID       uuid.UUID `json:"employee_id" binding:"required"`
+	LastWorkingDay   string    `json:"last_working_day" binding:"required"`
+	ExitReason       string    `json:"exit_reason" binding:"required,min=5,max=500"`
+	NoticeServedDays *int      `json:"notice_served_days" binding:"omitempty,min=0,max=365"`
+	EncashmentBasis  string    `json:"encashment_basis" binding:"omitempty,oneof=BASIC_26 BASIC_30 GROSS_30"`
+	// Manual corrections of the calculated figures.
+	NoticeBuyoutDays       int      `json:"notice_buyout_days" binding:"min=0,max=365"`
+	GratuityOverridePaise  *int64   `json:"gratuity_override_paise" binding:"omitempty,min=0,max=100000000000"`
+	GratuityOverrideReason string   `json:"gratuity_override_reason" binding:"max=300"`
+	LeaveDaysOverride      *float64 `json:"leave_days_override" binding:"omitempty,min=0,max=366"`
+	ManualAdjustmentPaise  int64    `json:"manual_adjustment_paise"`
+	ManualAdjustmentReason string   `json:"manual_adjustment_reason" binding:"max=500"`
 }
 
 type FnfView struct {
@@ -283,8 +288,28 @@ type FnfView struct {
 	TotalRecoveriesPaise   int64           `json:"total_recoveries_paise"`
 	NetPayablePaise        int64           `json:"net_payable_paise"`
 	Breakdown              json.RawMessage `json:"breakdown"`
-	ApprovedAt             *time.Time      `json:"approved_at"`
-	SettledAt              *time.Time      `json:"settled_at"`
+	SalaryIncluded         bool            `json:"salary_included"`
+	SalaryMonth            *int            `json:"salary_month"`
+	SalaryYear             *int            `json:"salary_year"`
+	SalaryPaidDays         float64         `json:"salary_paid_days"`
+	SalaryGrossPaise       int64           `json:"salary_gross_paise"`
+	SalaryDeductionsPaise  int64           `json:"salary_deductions_paise"`
+	NoticeBuyoutDays       int             `json:"notice_buyout_days"`
+	NoticeBuyoutPaise      int64           `json:"notice_buyout_paise"`
+	GratuityOverridePaise  *int64          `json:"gratuity_override_paise"`
+	GratuityOverrideReason string          `json:"gratuity_override_reason"`
+	GratuityExemptPaise    int64           `json:"gratuity_exempt_paise"`
+	GratuityTaxablePaise   int64           `json:"gratuity_taxable_paise"`
+	LeaveDaysOverride      *float64        `json:"leave_days_override"`
+	HeldSalaryPaise        int64           `json:"held_salary_paise"`
+	RetroPayPaise          int64           `json:"retro_pay_paise"`
+	RetroRecoveryPaise     int64           `json:"retro_recovery_paise"`
+	ProcessedAt            *time.Time      `json:"processed_at"`
+	LockedAt               *time.Time      `json:"locked_at"`
+	PaidAt                 *time.Time      `json:"paid_at"`
+	PaymentMode            *string         `json:"payment_mode"`
+	PaymentReference       *string         `json:"payment_reference"`
+	PaidOn                 *string         `json:"paid_on"`
 	HasPDF                 bool            `json:"has_pdf"`
 	CreatedAt              time.Time       `json:"created_at"`
 }
@@ -318,6 +343,56 @@ type FnfBreakdown struct {
 	Loans    []FnfLoanLine    `json:"loans"`
 	Advances []FnfAdvanceLine `json:"advances"`
 	Uniform  []FnfAdvanceLine `json:"uniform"`
+	Salary   *FnfSalary       `json:"salary,omitempty"`
+	Held     []FnfDue         `json:"held_salaries"`
+	Retro    []FnfDue         `json:"retro_adjustments"`
+	Warnings []string         `json:"warnings"`
+}
+
+// FnfSalary is the final month's salary the settlement pays.
+type FnfSalary struct {
+	Included   bool        `json:"included"`
+	Month      int         `json:"month"`
+	Year       int         `json:"year"`
+	PaidDays   float64     `json:"paid_days"`
+	LOPDays    float64     `json:"lop_days"`
+	Gross      int64       `json:"gross_paise"`
+	Deductions int64       `json:"deductions_paise"`
+	Lines      []FnfPayRow `json:"lines"`
+	ArrearIDs  []uuid.UUID `json:"arrear_ids"`
+	Warnings   []string    `json:"-"`
+}
+
+type FnfPayRow struct {
+	Code   string `json:"code"`
+	Name   string `json:"name"`
+	Type   string `json:"type"`
+	Amount int64  `json:"amount_paise"`
+}
+
+// FnfDue is a held salary or a missed-salary adjustment the settlement takes over. A negative amount is
+// recovered from the employee; nil means it has not been priced yet.
+type FnfDue struct {
+	ID     uuid.UUID `json:"id"`
+	Label  string    `json:"label"`
+	Amount *int64    `json:"amount_paise"`
+}
+
+// FnfCandidate is a leaving employee without a settlement.
+type FnfCandidate struct {
+	EmployeeID uuid.UUID `json:"employee_id"`
+	EmpCode    string    `json:"emp_code"`
+	Name       string    `json:"employee_name"`
+	Status     string    `json:"status"`
+	ExitDate   *string   `json:"exit_date"`
+	ExitReason string    `json:"exit_reason"`
+}
+
+// FnfPayInput records how the settlement was paid (or, when it is negative, recovered).
+type FnfPayInput struct {
+	PaymentMode      string `json:"payment_mode" binding:"required,oneof=BANK_TRANSFER NEFT RTGS IMPS UPI CHEQUE CASH OTHER"`
+	PaymentReference string `json:"payment_reference" binding:"required,max=100"`
+	PaidOn           string `json:"paid_on" binding:"required"`
 }
 
 type NoticePolicyView struct {

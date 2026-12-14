@@ -286,7 +286,7 @@ func TestPayrollEndToEnd(t *testing.T) {
 
 	// ---- TDS declarations -----------------------------------------------------------
 	p.must("POST", "/api/v1/payroll/my-tax-declaration", empTok, map[string]any{"regime": "BAD"}, 422)
-	d := p.must("POST", "/api/v1/payroll/my-tax-declaration", empTok, map[string]any{"regime": "OLD", "declarations": map[string]any{"sec_80c_paise": 15000000, "sec_80d_paise": 2500000, "hra_rent_annual_paise": 24000000, "hra_metro": true}}, 200)
+	d := p.must("POST", "/api/v1/payroll/my-tax-declaration", empTok, map[string]any{"regime": "OLD", "declarations": map[string]any{"sec_80c_paise": 15000000, "sec_80d_paise": 2500000, "hra_rent_annual_paise": 24000000, "hra_metro": true, "landlord_pan": "ABCPE1234F"}}, 200)
 	decl := d["declaration"].(map[string]any)
 	if decl["verification_status"] != "PENDING" || num(decl, "declared_total_paise") <= 17500000 || len(items(t, d, "projection")) != 2 {
 		t.Fatalf("declaration: %v", d)

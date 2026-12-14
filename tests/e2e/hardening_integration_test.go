@@ -8,6 +8,8 @@ import (
 	"strings"
 	"testing"
 	"time"
+
+	"github.com/SandeepHemba/HRMS/shared/config"
 )
 
 var hardIST = time.FixedZone("IST", 5*3600+1800)
@@ -19,8 +21,8 @@ type hardSetup struct {
 	empID                    string
 }
 
-func newHardSetup(t *testing.T) hardSetup {
-	p := newP2(t)
+func newHardSetup(t *testing.T, opts ...func(*config.Config)) hardSetup {
+	p := newP2(t, opts...)
 	p.clk.set(time.Date(2026, 11, 2, 9, 0, 0, 0, hardIST))
 	desg := p.must("POST", "/api/v1/org/designations", p.admin, map[string]any{"code": "OPR", "name": "Operator", "id_prefix": "OPR"}, 201)
 	shift := p.must("POST", "/api/v1/org/shifts", p.admin, map[string]any{"code": "GEN", "name": "General Day Shift", "start_time": "09:00", "end_time": "18:00"}, 201)

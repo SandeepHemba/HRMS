@@ -269,18 +269,14 @@ func (s *Service) retroPricing(ctx context.Context, tx Tx, rec RetroRecord) (Ret
 		if err != nil {
 			return RetroPricing{}, err
 		}
+		mode, err := tx.ProofMode(ctx, fy)
+		if err != nil {
+			return RetroPricing{}, err
+		}
 		for _, d := range docs {
-			if d.Emp != rec.EmployeeID {
-				continue
+			if d.Emp == rec.EmployeeID {
+				decl = d.taxDoc(ProofRequired(mode, src.Month)).engine()
 			}
-			var doc DeclDoc
-			switch d.Status {
-			case "VERIFIED":
-				_ = json.Unmarshal(d.Proven, &doc)
-			case "PENDING":
-				_ = json.Unmarshal(d.Declared, &doc)
-			}
-			decl = doc.engine()
 		}
 	}
 	gender := snapStr(snap, "gender")
@@ -320,7 +316,11 @@ func (s *Service) retroPricing(ctx context.Context, tx Tx, rec RetroRecord) (Ret
 			delta += rest
 		}
 	}
-	res, err := engine.PriceRetro(engine.RetroInput{Paid: paid, DeltaHalfDays: delta})
+	in := engine.RetroInput{Paid: paid, DeltaHalfDays: delta}
+	if err := splitLikePaid(ctx, tx, &in, src, rec, headBy, es.DaysBasis); err != nil {
+		return RetroPricing{}, err
+	}
+	res, err := engine.PriceRetro(in)
 	if err != nil {
 		return failed("calculation failed: " + err.Error()), nil
 	}
@@ -363,4 +363,57 @@ func snapNum(m map[string]any, k string) int64 {
 		return n
 	}
 	return 0
+}
+
+// splitLikePaid rebuilds the mid-month salary split of the source payslip, and puts each recovered day in
+// the part of the month it belongs to, so it is priced at the salary of that date.
+func splitLikePaid(ctx context.Context, tx Tx, in *engine.RetroInput, src RetroSource, rec RetroRecord, headBy map[string]HeadView, kind engine.DaysBasis) error {
+	segs := snapSegments(src.Item.Snapshot)
+	if len(segs) < 2 {
+		return nil
+	}
+	rows, err := tx.StructuresOverlapping(ctx, src.CutoffStart, src.CutoffEnd)
+	if err != nil {
+		return err
+	}
+	byID := map[uuid.UUID]StructRow{}
+	for _, r := range rows {
+		if r.EmployeeID == rec.EmployeeID {
+			byID[r.ID] = r
+		}
+	}
+	structs := make([]StructRow, len(segs))
+	starts := make([]time.Time, len(segs))
+	for i, g := range segs {
+		st, ok := byID[g.StructureID]
+		if !ok {
+			return nil // that salary no longer covers the month: price it at the salary in force at its end
+		}
+		structs[i] = st
+		if starts[i], err = time.Parse("2006-01-02", g.From); err != nil {
+			return err
+		}
+	}
+	base := segmentBase(kind, engine.BasisDays(kind, src.Year, time.Month(src.Month)), starts, src.CutoffStart, src.CutoffEnd)
+	last := len(segs) - 1
+	in.Paid.Heads, in.Paid.Fixed = structureHeads(structs[last], headBy)
+	for i := 0; i < last; i++ {
+		defs, fixed := structureHeads(structs[i], headBy)
+		in.Paid.Earlier = append(in.Paid.Earlier, engine.Segment{Heads: defs, Fixed: fixed, BaseHalf: base[i], LOPHalf: int(math.Round(segs[i].LOPDays * 2))})
+	}
+	breakdown, _, err := tx.RetroBreakdownOf(ctx, rec.ID, nil)
+	if err != nil {
+		return err
+	}
+	in.EarlierDelta = make([]int, last)
+	for _, day := range breakdown.Days {
+		d, err := time.Parse("2006-01-02", day.Date)
+		if err != nil {
+			return err
+		}
+		if i := segmentOf(starts, d); i < last {
+			in.EarlierDelta[i] += int(math.Round(day.PayableDelta * 2))
+		}
+	}
+	return nil
 }

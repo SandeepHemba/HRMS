@@ -3,6 +3,7 @@ package render
 import (
 	"bytes"
 	"fmt"
+	"strings"
 	"time"
 
 	"github.com/go-pdf/fpdf"
@@ -61,35 +62,23 @@ func (Renderer) Fnf(company string, v finance.FnfView, bd finance.FnfBreakdown, 
 		pdf.SetFillColor(238, 242, 255)
 		pdf.CellFormat(182, 6.5, t, "", 1, "L", true, 0, "")
 	}
-	head("Payable to the employee")
-	line("Gratuity", fmt.Sprintf("%d yrs, 15/26 of Basic+DA", v.CompletedYears), v.GratuityPaise, false)
-	for _, l := range bd.Leave {
-		if l.AmountPaise > 0 || l.Days > 0 {
-			line("Leave encashment - "+l.Name, fmt.Sprintf("%.1f day(s)", l.Days), l.AmountPaise, false)
+	rows := finance.StatementLines(v, bd)
+	section := func(recovery bool) {
+		for _, l := range rows {
+			if l.Recovery == recovery {
+				note := []rune(l.Note)
+				if len(note) > 34 {
+					note = append(note[:33], '.')
+				}
+				line(l.Label, string(note), l.Amount, false)
+			}
 		}
 	}
-	if v.ManualAdjustmentPaise > 0 {
-		line("Adjustment", v.ManualAdjustmentReason, v.ManualAdjustmentPaise, false)
-	}
+	head("Payable to the employee")
+	section(false)
 	line("Total payable", "", v.TotalEarningsPaise, true)
 	head("Recovered from the employee")
-	line("Notice period shortfall", fmt.Sprintf("%d of %d day(s) served", v.NoticeServedDays, v.RequiredNoticeDays), v.NoticeRecoveryPaise, false)
-	for _, l := range bd.Loans {
-		kind := "Loan Recovery - "
-		if l.Advance {
-			kind = "Advance Recovery - "
-		}
-		line(kind+l.Head, "principal + interest to date", l.OutstandPaise, false)
-	}
-	for _, l := range bd.Advances {
-		line("Advance Recovery - "+l.Label, "", l.AmountPaise, false)
-	}
-	for _, l := range bd.Uniform {
-		line("Uniform - "+l.Label, "", l.AmountPaise, false)
-	}
-	if v.ManualAdjustmentPaise < 0 {
-		line("Adjustment", v.ManualAdjustmentReason, -v.ManualAdjustmentPaise, false)
-	}
+	section(true)
 	line("Total recovered", "", v.TotalRecoveriesPaise, true)
 	pdf.Ln(2)
 	pdf.SetFont("Helvetica", "B", 11)
@@ -103,10 +92,18 @@ func (Renderer) Fnf(company string, v finance.FnfView, bd finance.FnfBreakdown, 
 		n = -n
 	}
 	pdf.CellFormat(40, 8, "Rs. "+inr(n), "", 1, "R", false, 0, "")
+	if v.GratuityPaise > 0 {
+		pdf.SetFont("Helvetica", "", 8)
+		pdf.CellFormat(182, 5, "Gratuity exempt from tax: Rs. "+inr(v.GratuityExemptPaise)+"; taxable: Rs. "+inr(v.GratuityTaxablePaise)+".", "", 1, "L", false, 0, "")
+	}
+	if v.PaidOn != nil && v.PaymentMode != nil && v.PaymentReference != nil {
+		pdf.SetFont("Helvetica", "B", 9)
+		pdf.CellFormat(182, 6, tr("Paid on "+timeutil.DisplayISODate(*v.PaidOn)+" by "+strings.ReplaceAll(*v.PaymentMode, "_", " ")+", reference "+*v.PaymentReference), "", 1, "L", false, 0, "")
+	}
 	pdf.Ln(4)
 	pdf.SetFont("Helvetica", "I", 8)
 	pdf.SetTextColor(110, 110, 110)
-	pdf.CellFormat(182, 5, "Final month's salary is paid through the regular payroll run up to the last working day. Generated "+timeutil.DisplayDateTime(at)+".", "", 1, "L", false, 0, "")
+	pdf.CellFormat(182, 5, "Generated "+timeutil.DisplayDateTime(at)+".", "", 1, "L", false, 0, "")
 	var buf bytes.Buffer
 	if err := pdf.Output(&buf); err != nil {
 		return nil, err

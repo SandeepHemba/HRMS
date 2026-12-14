@@ -35,11 +35,21 @@ func (t *payrollTx) Employees(ctx context.Context, start, end time.Time) ([]payr
 
 // StructuresInForce returns the active structures in force on a date with their components.
 func (t *payrollTx) StructuresInForce(ctx context.Context, on time.Time) ([]payroll.StructRow, error) {
-	rows_structs, qerr_structs := t.tx.Query(ctx, `SELECT s.employee_id, s.id, s.monthly_gross_paise FROM employee_salary_structures s
-		WHERE s.company_id=$1 AND s.is_active AND s.effective_from <= $2 AND (s.effective_to IS NULL OR s.effective_to >= $2)`, t.cid, on)
+	return t.structures(ctx, on, on)
+}
+
+// StructuresOverlapping returns the active structures in force on any day of the window, oldest first.
+func (t *payrollTx) StructuresOverlapping(ctx context.Context, start, end time.Time) ([]payroll.StructRow, error) {
+	return t.structures(ctx, start, end)
+}
+
+func (t *payrollTx) structures(ctx context.Context, start, end time.Time) ([]payroll.StructRow, error) {
+	rows_structs, qerr_structs := t.tx.Query(ctx, `SELECT s.employee_id, s.id, s.monthly_gross_paise, s.effective_from FROM employee_salary_structures s
+		WHERE s.company_id=$1 AND s.is_active AND s.effective_from <= $2 AND (s.effective_to IS NULL OR s.effective_to >= $3)
+		ORDER BY s.employee_id, s.effective_from`, t.cid, end, start)
 	structs, err := collect(rows_structs, qerr_structs,
 		func(r pgx.Row) (x payroll.StructRow, err error) {
-			err = r.Scan(&x.EmployeeID, &x.ID, &x.Gross)
+			err = r.Scan(&x.EmployeeID, &x.ID, &x.Gross, &x.From)
 			return
 		})
 	if err != nil {
@@ -54,7 +64,7 @@ func (t *payrollTx) StructuresInForce(ctx context.Context, on time.Time) ([]payr
 		c   payroll.StructComp
 	}
 	rows_comps, qerr_comps := t.tx.Query(ctx, `SELECT c.structure_id, h.code, c.amount_paise, c.formula_override FROM employee_salary_components c JOIN salary_heads h ON h.id=c.salary_head_id
-		JOIN employee_salary_structures s ON s.id=c.structure_id WHERE c.company_id=$1 AND s.is_active AND s.effective_from <= $2 AND (s.effective_to IS NULL OR s.effective_to >= $2)`, t.cid, on)
+		JOIN employee_salary_structures s ON s.id=c.structure_id WHERE c.company_id=$1 AND s.is_active AND s.effective_from <= $2 AND (s.effective_to IS NULL OR s.effective_to >= $3)`, t.cid, end, start)
 	comps, err := collect(rows_comps, qerr_comps,
 		func(r pgx.Row) (x comp, err error) {
 			err = r.Scan(&x.sid, &x.c.Code, &x.c.Amount, &x.c.Override)
@@ -113,11 +123,53 @@ func (t *payrollTx) YearToDate(ctx context.Context, fromKey, toKey int) ([]payro
 }
 
 func (t *payrollTx) DeclarationDocs(ctx context.Context, fy string) ([]payroll.DeclRecord, error) {
-	rows, err := t.tx.Query(ctx, `SELECT employee_id, regime, verification_status, declarations_json, verified_json FROM employee_tax_declarations WHERE company_id=$1 AND financial_year=$2`, t.cid, fy)
-	return collect(rows, err, func(r pgx.Row) (x payroll.DeclRecord, err error) {
-		err = r.Scan(&x.Emp, &x.Regime, &x.Status, &x.Declared, &x.Proven)
+	rows, err := t.tx.Query(ctx, `SELECT employee_id, regime, verification_status, declarations_json, verified_json, id FROM employee_tax_declarations WHERE company_id=$1 AND financial_year=$2`, t.cid, fy)
+	var ids []uuid.UUID
+	out, err := collect(rows, err, func(r pgx.Row) (x payroll.DeclRecord, err error) {
+		var id uuid.UUID
+		err = r.Scan(&x.Emp, &x.Regime, &x.Status, &x.Declared, &x.Proven, &id)
+		ids = append(ids, id)
 		return
 	})
+	if err != nil {
+		return nil, err
+	}
+	rows, err = t.tx.Query(ctx, `SELECT `+declLineCols+` FROM employee_tax_declaration_lines l WHERE l.company_id=$1 AND l.declaration_id = ANY($2)`, t.cid, ids)
+	lines, err := collect(rows, err, scanDeclLine)
+	if err != nil {
+		return nil, err
+	}
+	for i := range out {
+		for _, l := range lines {
+			if l.DeclarationID == ids[i] {
+				out[i].Lines = append(out[i].Lines, l)
+			}
+		}
+	}
+	return out, nil
+}
+
+func (t *payrollTx) FnfStatus(ctx context.Context, emp uuid.UUID) (status string, err error) {
+	err = t.tx.QueryRow(ctx, `SELECT COALESCE((SELECT status FROM fnf_settlements WHERE company_id=$1 AND employee_id=$2), '')`, t.cid, emp).Scan(&status)
+	return
+}
+
+func (t *payrollTx) FnfEmployees(ctx context.Context) (map[uuid.UUID]int, error) {
+	rows, err := t.tx.Query(ctx, `SELECT employee_id, CASE WHEN salary_included THEN salary_year*12+salary_month ELSE 0 END FROM fnf_settlements WHERE company_id=$1`, t.cid)
+	if err != nil {
+		return nil, err
+	}
+	defer rows.Close()
+	out := map[uuid.UUID]int{}
+	for rows.Next() {
+		var id uuid.UUID
+		var from int
+		if err := rows.Scan(&id, &from); err != nil {
+			return nil, err
+		}
+		out[id] = from
+	}
+	return out, rows.Err()
 }
 
 func (t *payrollTx) PendingArrears(ctx context.Context, reserve *uuid.UUID) ([]payroll.ArrearRecord, error) {

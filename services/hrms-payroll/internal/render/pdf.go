@@ -168,6 +168,20 @@ func (Renderer) Payslip(d payroll.PayslipData) ([]byte, error) {
 	pdf.SetFont("Helvetica", "", 9)
 	pdf.CellFormat(182, 6, fmt.Sprintf("Days in month basis: %d    Paid days: %.1f    Loss of pay: %.1f%s", d.BasisDays, d.PaidDays, d.LOPDays, ot), "", 1, "L", false, 0, "")
 	pdf.Ln(1)
+	if len(d.Segments) > 1 {
+		pdf.SetFont("Helvetica", "B", 9)
+		pdf.CellFormat(182, 6, "Salary revised mid-month, pro-rated", "", 1, "L", false, 0, "")
+		pdf.SetFont("Helvetica", "", 8.5)
+		for i, s := range d.Segments {
+			which := "old"
+			if i > 0 {
+				which = "revised"
+			}
+			pdf.CellFormat(182, 4.8, fmt.Sprintf("%s to %s: %s salary effective %s, monthly gross Rs. %s, paid days %.1f", timeutil.DisplayISODate(s.From), timeutil.DisplayISODate(s.To),
+				which, timeutil.DisplayISODate(s.EffectiveFrom), inr(s.MonthlyGross), s.PaidDays), "", 1, "L", false, 0, "")
+		}
+		pdf.Ln(1.5)
+	}
 
 	var earn, ded, emp []payroll.LineView
 	for _, l := range d.Lines {
