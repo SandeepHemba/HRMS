@@ -2,6 +2,11 @@ import { sessionStore } from '@/lib/auth/session'
 import { ApiError } from './errors'
 import { http, refreshSession } from './client'
 
+export interface DispatchItem {
+  item_id: string; employee_id: string; emp_code: string; employee_name: string; email: string; payout_status: string
+  status: 'NOT_SENT' | 'SENT' | 'FAILED'; sending: boolean; sent_at: string | null; error: string; attempts: number
+}
+export interface DispatchView { configured: boolean; recipients: number; sent: number; failed: number; sending: number; on_hold: number; no_email: number; items: DispatchItem[] }
 export interface Settings { id: string; location_id: string | null; days_basis: string; rounding_mode: string; attendance_cutoff_day: number; default_tax_regime: 'NEW' | 'OLD'; ot_multiplier_bp: number }
 export interface Head {
   id: string; code: string; name: string; head_type: 'EARNING' | 'DEDUCTION' | 'EMPLOYER_CONTRIBUTION'; calculation_type: 'FIXED' | 'PERCENTAGE_OF_HEAD' | 'FORMULA' | 'STATUTORY'
@@ -98,6 +103,8 @@ export const payrollApi = {
   run: (id: string) => http.get<RunDetail>(`${A}/runs/${id}`, { lines: true }),
   action: (id: string, a: 'process' | 'lock') => http.post<RunDetail>(`${A}/runs/${id}/${a}`, {}),
   markPaid: (id: string, b: PaidInput) => http.post<RunDetail>(`${A}/runs/${id}/mark-paid`, b),
+  dispatchStatus: (id: string) => http.get<DispatchView>(`${A}/runs/${id}/dispatch`),
+  dispatchPayslips: (id: string, onlyFailed: boolean) => http.post<DispatchView>(`${A}/runs/${id}/dispatch-payslips`, { only_failed: onlyFailed }),
   addOverride: (run: string, b: ManualInput) => http.post<RunDetail>(`${A}/runs/${run}/overrides`, b),
   updateOverride: (run: string, line: string, b: ManualInput) => http.put<RunDetail>(`${A}/runs/${run}/overrides/${line}`, b),
   removeOverride: (run: string, line: string) => http.del<RunDetail>(`${A}/runs/${run}/overrides/${line}`),

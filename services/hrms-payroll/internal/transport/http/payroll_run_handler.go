@@ -164,6 +164,22 @@ func (h *Handlers) runRoutes(rg *gin.RouterGroup, mw *middleware.Auth) {
 			respond(c, 200, v, err)
 		}
 	})
+	a.GET("/runs/:id/dispatch", process, func(c *gin.Context) {
+		if id, ok := pid(c, "id"); ok {
+			v, err := h.Payroll.DispatchStatus(c.Request.Context(), actorOf(c), id)
+			respond(c, 200, v, err)
+		}
+	})
+	a.POST("/runs/:id/dispatch-payslips", lock, func(c *gin.Context) {
+		if id, ok := pid(c, "id"); ok {
+			var in payroll.DispatchInput // optional
+			if c.Request.ContentLength != 0 && !bind(c, &in) {
+				return
+			}
+			v, err := h.Payroll.DispatchPayslips(c.Request.Context(), actorOf(c), id, in)
+			respond(c, 202, v, err)
+		}
+	})
 	a.GET("/arrears", process, func(c *gin.Context) {
 		v, err := h.Payroll.ListArrears(c.Request.Context(), actorOf(c), c.Query("status"))
 		respond(c, 200, gin.H{"items": v}, err)

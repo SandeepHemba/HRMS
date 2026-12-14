@@ -23,10 +23,13 @@ type p2 struct {
 	pw    string
 }
 
-func newP2(t *testing.T) *p2 {
+func newP2(t *testing.T, opts ...func(*config.Config)) *p2 {
 	a := newAPIOpts(t, func(c *config.Config) {
 		c.Auth.TOTPEnforcedRoles = map[string]bool{}
 		c.Auth.LoginRatePerMinute = 1000
+		for _, o := range opts {
+			o(c)
+		}
 	})
 	co, pw := a.seed("COMPANY_ADMIN", "adm@acme.co", true)
 	return &p2{api: a, admin: a.login(map[string]any{"company_code": "ACME001", "identifier": "adm@acme.co", "password": pw}), co: co, pw: pw}

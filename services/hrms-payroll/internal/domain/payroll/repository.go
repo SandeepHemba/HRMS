@@ -22,6 +22,7 @@ type Tx interface {
 	SettleTx
 	RunTx
 	PayslipTx
+	DispatchTx
 	ExportTx
 	AnnualTx
 	RetroTx

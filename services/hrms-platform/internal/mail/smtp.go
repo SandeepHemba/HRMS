@@ -3,19 +3,15 @@ package mail
 
 import (
 	"context"
-	"crypto/tls"
-	"errors"
 	"fmt"
 	"log/slog"
-	"net"
 	"net/mail"
-	"net/smtp"
-	"strconv"
 	"strings"
 	"time"
 
 	"github.com/SandeepHemba/HRMS/services/hrms-platform/internal/domain/notification"
 	"github.com/SandeepHemba/HRMS/shared/config"
+	smtpx "github.com/SandeepHemba/HRMS/shared/platform/mail"
 )
 
 // SMTPMailer talks to an SMTP relay (STARTTLS optional, AUTH when credentials set).
@@ -67,54 +63,8 @@ func (m *SMTPMailer) Send(ctx context.Context, to []string, subject, body string
 		"", body,
 	}, "\r\n")
 
-	addr := net.JoinHostPort(m.cfg.Host, strconv.Itoa(m.cfg.Port))
-	d := net.Dialer{Timeout: 10 * time.Second}
-	conn, err := d.DialContext(ctx, "tcp", addr)
-	if err != nil {
-		return fmt.Errorf("smtp: dial: %w", err)
-	}
-	_ = conn.SetDeadline(time.Now().Add(30 * time.Second))
-	c, err := smtp.NewClient(conn, m.cfg.Host)
-	if err != nil {
-		_ = conn.Close()
-		return fmt.Errorf("smtp: client: %w", err)
-	}
-	defer c.Close()
-	if m.cfg.StartTLS {
-		if ok, _ := c.Extension("STARTTLS"); !ok {
-			return errors.New("smtp: server does not support STARTTLS")
-		}
-		if err := c.StartTLS(&tls.Config{ServerName: m.cfg.Host, MinVersion: tls.VersionTLS12}); err != nil {
-			return fmt.Errorf("smtp: starttls: %w", err)
-		}
-	}
-	if m.cfg.Username != "" {
-		if err := c.Auth(smtp.PlainAuth("", m.cfg.Username, m.cfg.Password, m.cfg.Host)); err != nil {
-			return fmt.Errorf("smtp: auth: %w", err)
-		}
-	}
-	if err := c.Mail(from.Address); err != nil {
-		return fmt.Errorf("smtp: mail from: %w", err)
-	}
-	for _, r := range rcpts {
-		if err := c.Rcpt(r); err != nil {
-			return fmt.Errorf("smtp: rcpt: %w", err)
-		}
-	}
-	w, err := c.Data()
-	if err != nil {
-		return fmt.Errorf("smtp: data: %w", err)
-	}
-	if _, err := w.Write([]byte(msg)); err != nil {
-		return fmt.Errorf("smtp: write: %w", err)
-	}
-	if err := w.Close(); err != nil {
-		return fmt.Errorf("smtp: close data: %w", err)
-	}
-	return c.Quit()
+	return smtpx.Deliver(ctx, m.cfg, from.Address, rcpts, []byte(msg))
 }
 
 // headerSafe strips CR/LF to prevent header injection.
-func headerSafe(s string) string {
-	return strings.NewReplacer("\r", " ", "\n", " ").Replace(s)
-}
+func headerSafe(s string) string { return smtpx.HeaderSafe(s) }

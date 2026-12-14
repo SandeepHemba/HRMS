@@ -37,6 +37,9 @@ type Service struct {
 	Cipher FieldCipher      // nil when no field key is configured
 	Render Renderer         // PDF / spreadsheet generators
 	Clock  func() time.Time // injectable clock; nil = wall clock
+	// Mail sends payslips; nil when no SMTP server is configured. PublicURL is the web application's address.
+	Mail      Mailer
+	PublicURL string
 }
 
 func (s *Service) now() time.Time {
