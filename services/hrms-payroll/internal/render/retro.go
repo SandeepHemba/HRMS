@@ -1,50 +1,21 @@
 package render
 
 import (
-	"bytes"
 	"fmt"
-
-	"github.com/go-pdf/fpdf"
 
 	"github.com/SandeepHemba/HRMS/services/hrms-payroll/internal/domain/payroll"
 
 	"github.com/SandeepHemba/HRMS/shared/timeutil"
 )
 
-// Drawing of payments and missed-attendance recovery: a section of the payslip, and the receipt of an
-// off-cycle payout. Both share the same blocks so a payout reads the same everywhere.
-
-type pen struct {
-	pdf *fpdf.Fpdf
-	tr  func(string) string
-}
-
-func (p pen) bar(text string) {
-	p.pdf.SetFillColor(238, 242, 255)
-	p.pdf.SetTextColor(30, 64, 175)
-	p.pdf.SetFont("Helvetica", "B", 9.5)
-	p.pdf.CellFormat(182, 7, p.tr(text), "", 1, "L", true, 0, "")
-	p.pdf.SetTextColor(20, 20, 20)
-}
-
-func (p pen) kv(pairs ...string) { // label/value pairs on one line, label grey, value bold
-	for i := 0; i+1 < len(pairs); i += 2 {
-		p.pdf.SetFont("Helvetica", "", 8.5)
-		p.pdf.SetTextColor(100, 100, 100)
-		p.pdf.CellFormat(float64(len(pairs[i]))*1.75+4, 5.2, p.tr(pairs[i]), "", 0, "L", false, 0, "")
-		p.pdf.SetTextColor(20, 20, 20)
-		p.pdf.SetFont("Helvetica", "B", 8.5)
-		w := float64(len(pairs[i+1]))*1.9 + 5
-		p.pdf.CellFormat(w, 5.2, p.tr(pairs[i+1]), "", 0, "L", false, 0, "")
-	}
-	p.pdf.Ln(5.4)
-}
+// Drawing of payments and missed-attendance recovery: a section of the payslip, and the receipt of an off-cycle
+// payout. Both share the same blocks so a payout reads the same everywhere.
 
 func rupees(v *int64) string {
 	if v == nil {
 		return "-"
 	}
-	return "Rs. " + inr(*v)
+	return money(*v)
 }
 
 func kindLabel(k string) string {
@@ -54,47 +25,48 @@ func kindLabel(k string) string {
 	case "OFF_CYCLE_RETRO":
 		return "Off-cycle missed salary"
 	}
-	return k
+	return label(k)
 }
 
 func dayStatus(s string) string {
 	if s == "MISSING" {
-		return "no record"
+		return "No record"
 	}
-	return s
+	return label(s)
 }
 
-func (p pen) payments(pays []payroll.PaymentView) {
+func (d *doc) payments(pays []payroll.PaymentView) {
 	if len(pays) == 0 {
 		return
 	}
-	cols := []struct {
-		h string
-		w float64
-		a string
-	}{{"Payment", 38, "L"}, {"Amount (Rs.)", 27, "R"}, {"Mode", 24, "L"}, {"Reference / UTR", 46, "L"}, {"Paid on", 24, "L"}, {"Status", 23, "L"}}
-	p.pdf.SetFont("Helvetica", "B", 8)
-	p.pdf.SetDrawColor(180, 180, 180)
-	for _, c := range cols {
-		p.pdf.CellFormat(c.w, 6, c.h, "B", 0, c.a, false, 0, "")
+	head := func() {
+		d.font("B", 8, ink)
+		d.SetDrawColor(180, 180, 180)
+		d.CellFormat(34, 6, "Payment", "B", 0, "L", false, 0, "")
+		d.CellFormat(26, 6, "Amount (₹)", "B", 0, "R", false, 0, "")
+		d.CellFormat(22, 6, "  Mode", "B", 0, "L", false, 0, "")
+		d.CellFormat(52, 6, "Reference / UTR", "B", 0, "L", false, 0, "")
+		d.CellFormat(24, 6, "Paid on", "B", 0, "L", false, 0, "")
+		d.CellFormat(24, 6, "Status", "B", 1, "L", false, 0, "")
 	}
-	p.pdf.Ln(6)
-	p.pdf.SetFont("Helvetica", "", 8.5)
+	d.need(14)
+	head()
+	d.onBreak = head
 	for _, v := range pays {
-		vals := []string{kindLabel(v.Kind), inr(v.AmountPaise), v.PaymentMode, v.PaymentReference, timeutil.DisplayISODate(v.PaidOn), v.Status}
-		for i, c := range cols {
-			p.pdf.CellFormat(c.w, 5.6, p.tr(dash(vals[i])), "", 0, c.a, false, 0, "")
+		by := firstNonEmpty(v.PaidBy, v.RecordedBy)
+		if by != "" {
+			d.need(5.6 + 4.2) // a payment and the line naming who recorded it stay together
 		}
-		p.pdf.Ln(5.6)
-		if by := firstNonEmpty(v.PaidBy, v.RecordedBy); by != "" {
-			p.pdf.SetFont("Helvetica", "I", 7.5)
-			p.pdf.SetTextColor(110, 110, 110)
-			p.pdf.CellFormat(182, 4.2, p.tr("   recorded by "+by), "", 1, "L", false, 0, "")
-			p.pdf.SetTextColor(20, 20, 20)
-			p.pdf.SetFont("Helvetica", "", 8.5)
+		d.row(5.6, false,
+			cell{w: 34, text: kindLabel(v.Kind), size: 8.5}, cell{w: 26, text: inr(v.AmountPaise), size: 8.5, align: "R"},
+			cell{w: 22, text: "  " + orDash(label(v.PaymentMode)), size: 8.5}, cell{w: 52, text: orDash(v.PaymentReference), size: 8.5},
+			cell{w: 24, text: orDash(timeutil.DisplayISODate(v.PaidOn)), size: 8.5}, cell{w: 24, text: orDash(label(v.Status)), size: 8.5})
+		if by != "" {
+			d.row(4.2, false, cell{w: d.w, text: "   recorded by " + by, style: "I", size: 7.5, rgb: [3]int{110, 110, 110}})
 		}
 	}
-	p.pdf.Ln(1.5)
+	d.onBreak = nil
+	d.Ln(1.5)
 }
 
 func firstNonEmpty(s ...string) string {
@@ -106,7 +78,7 @@ func firstNonEmpty(s ...string) string {
 	return ""
 }
 
-func (p pen) retro(b payroll.RetroBreakdown) {
+func (d *doc) retro(b payroll.RetroBreakdown) {
 	head := "Missed attendance of " + b.SourcePeriod
 	switch b.Role {
 	case payroll.RetroIncludedHere:
@@ -118,125 +90,101 @@ func (p pen) retro(b payroll.RetroBreakdown) {
 			head += " - paid off-cycle (this payslip's month)"
 		}
 	}
-	p.pdf.SetFont("Helvetica", "B", 9)
-	p.pdf.CellFormat(182, 6, p.tr(head), "", 1, "L", false, 0, "")
-	p.kv("Payable days recovered", fmt.Sprintf("%+.1f", b.PayableDaysDelta), "Originally paid net", rupees(b.OriginalNet))
-	p.kv("Recovered gross", rupees(b.Gross), "Statutory", rupees(b.Statutory), "TDS", rupees(b.TDS), "Net", rupees(b.Net))
+	d.need(24)
+	d.row(6, false, cell{w: d.w, text: head, style: "B"})
+	d.pairs("Payable days recovered", fmt.Sprintf("%+.1f", b.PayableDaysDelta), "Originally paid net", rupees(b.OriginalNet))
+	d.pairs("Recovered gross", rupees(b.Gross), "Statutory", rupees(b.Statutory), "TDS", rupees(b.TDS), "Net", rupees(b.Net))
 	settle := map[string]string{"REGULAR_RUN": "with the regular payroll run", "OFF_CYCLE_RETRO": "as an off-cycle payment"}[b.Settlement]
 	if b.Payment != nil {
-		p.kv("Settled", settle, "Reference", dash(b.Payment.PaymentReference), "Paid on", dash(timeutil.DisplayISODate(b.Payment.PaidOn)))
+		d.pairs("Settled", orDash(settle), "Reference", orDash(b.Payment.PaymentReference), "Paid on", orDash(timeutil.DisplayISODate(b.Payment.PaidOn)))
 	} else if settle != "" {
-		p.kv("Settled", settle)
+		d.pairs("Settled", settle)
 	}
 	if len(b.Days) == 0 {
-		p.pdf.Ln(1)
+		d.Ln(1)
 		return
 	}
 	cols := []struct {
 		h string
 		w float64
-	}{{"Date", 22}, {"Change", 46}, {"Days", 14}, {"Source", 32}, {"Verified by", 42}, {"Verified on", 26}}
-	p.pdf.SetFont("Helvetica", "B", 8)
-	p.pdf.SetDrawColor(200, 200, 200)
-	for _, c := range cols {
-		p.pdf.CellFormat(c.w, 5.6, c.h, "B", 0, "L", false, 0, "")
+	}{{"Date", 22}, {"Change", 46}, {"Days", 12}, {"Source", 34}, {"Verified by", 42}, {"Verified on", 26}}
+	tableHead := func() {
+		d.font("B", 8, ink)
+		d.SetDrawColor(200, 200, 200)
+		for _, c := range cols {
+			d.CellFormat(c.w, 5.6, c.h, "B", 0, "L", false, 0, "")
+		}
+		d.Ln(5.6)
 	}
-	p.pdf.Ln(5.6)
-	for _, d := range b.Days {
-		if d.PayableDelta == 0 {
+	d.need(14)
+	tableHead()
+	d.onBreak = tableHead
+	for _, day := range b.Days {
+		if day.PayableDelta == 0 {
 			continue
 		}
-		on := ""
-		if d.VerifiedAt != nil {
-			on = timeutil.DisplayDate(*d.VerifiedAt)
+		on := "-"
+		if day.VerifiedAt != nil {
+			on = timeutil.DisplayDateIST(*day.VerifiedAt) // a moment, so the date as it was in India
 		}
-		vals := []string{timeutil.DisplayISODate(d.Date), dayStatus(d.OldStatus) + " -> " + dayStatus(d.NewStatus), fmt.Sprintf("%+.1f", d.PayableDelta), d.Source, dash(d.VerifiedByName), dash(on)}
-		p.pdf.SetFont("Helvetica", "", 8)
-		for i, c := range cols {
-			p.pdf.CellFormat(c.w, 5, p.tr(vals[i]), "", 0, "L", false, 0, "")
-		}
-		p.pdf.Ln(5)
-		if note := firstNonEmpty(d.Note, ""); note != "" || d.ClientRef != "" {
-			txt := note
-			if d.ClientRef != "" {
-				if txt != "" {
-					txt += "  "
-				}
-				txt += "Client ref: " + d.ClientRef
+		note := day.Note
+		if day.ClientRef != "" {
+			if note != "" {
+				note += "  "
 			}
-			p.pdf.SetFont("Helvetica", "I", 7.5)
-			p.pdf.SetTextColor(110, 110, 110)
-			p.pdf.CellFormat(182, 4.2, p.tr("   "+txt), "", 1, "L", false, 0, "")
-			p.pdf.SetTextColor(20, 20, 20)
+			note += "Client ref: " + day.ClientRef
+		}
+		if note != "" {
+			d.need(5 + 4.2)
+		}
+		d.row(5, false,
+			cell{w: 22, text: timeutil.DisplayISODate(day.Date), size: 8}, cell{w: 46, text: dayStatus(day.OldStatus) + " → " + dayStatus(day.NewStatus), size: 8},
+			cell{w: 12, text: fmt.Sprintf("%+.1f", day.PayableDelta), size: 8}, cell{w: 34, text: orDash(label(day.Source)), size: 8},
+			cell{w: 42, text: orDash(day.VerifiedByName), size: 8}, cell{w: 26, text: on, size: 8})
+		if note != "" {
+			d.row(4.2, false, cell{w: d.w, text: "   " + note, style: "I", size: 7.5, rgb: [3]int{110, 110, 110}})
 		}
 	}
-	p.pdf.Ln(2)
+	d.onBreak = nil
+	d.Ln(2)
 }
 
 // disbursementSection is added to a payslip only when it has payments or missed-attendance detail.
-func (p pen) disbursementSection(d *payroll.Disbursement) {
-	p.pdf.Ln(4)
-	p.bar("Payment Details & Retroactive Attendance Recovery")
-	p.pdf.Ln(1.5)
-	p.payments(d.Payments)
-	for _, b := range d.Retro {
-		p.retro(b)
+func (d *doc) disbursementSection(x *payroll.Disbursement) {
+	d.Ln(4)
+	d.heading("Payment Details & Retroactive Attendance Recovery", blue)
+	d.Ln(1.5)
+	d.payments(x.Payments)
+	for _, b := range x.Retro {
+		d.retro(b)
 	}
 }
 
 // RetroReceipt draws the proof of an off-cycle missed-salary payout.
 func (Renderer) RetroReceipt(r payroll.RetroReceipt) ([]byte, error) {
-	pdf := fpdf.New("P", "mm", "A4", "")
-	pdf.SetMargins(14, 14, 14)
-	pdf.SetAutoPageBreak(true, 14)
-	pdf.SetTitle("Missed salary receipt "+r.EmpCode, false)
-	pdf.AddPage()
-	tr := pdf.UnicodeTranslatorFromDescriptor("")
-	p := pen{pdf, tr}
+	d := newDoc("P", "Missed salary receipt "+r.EmpCode, r.Company.Name,
+		fmt.Sprintf("Missed salary payment receipt - %s (%s)", r.EmployeeName, r.EmpCode),
+		"Computer-generated receipt, issued "+timeutil.DisplayDateTime(r.IssuedAt)+". It does not require a signature.")
 
-	pdf.SetFillColor(30, 64, 175)
-	pdf.SetTextColor(255, 255, 255)
-	pdf.SetFont("Helvetica", "B", 15)
-	pdf.CellFormat(182, 10, tr(r.Company.Name), "", 1, "L", true, 0, "")
-	pdf.SetFont("Helvetica", "", 8.5)
-	pdf.CellFormat(182, 5, tr(r.Company.Address+"   GSTIN: "+r.Company.GSTIN), "", 1, "L", true, 0, "")
-	pdf.SetTextColor(20, 20, 20)
-	pdf.Ln(3)
-	pdf.SetFont("Helvetica", "B", 12)
-	pdf.CellFormat(182, 8, "Missed Salary Payment Receipt", "", 1, "C", false, 0, "")
-	pdf.SetFont("Helvetica", "", 9)
-	pdf.CellFormat(182, 5.5, tr("Salary recovered for "+r.Adjustment.SourcePeriod+" attendance, paid off-cycle"), "", 1, "C", false, 0, "")
-	pdf.Ln(2)
-	p.kv("Employee", r.EmployeeName, "Employee ID", r.EmpCode)
-	p.kv("Receipt issued", timeutil.DisplayDate(r.IssuedAt), "Receipt no.", r.Payment.ID.String()[:8])
-	pdf.Ln(1)
+	d.band(blue, r.Company.Name, 15, companyLine(r.Company))
+	d.font("B", 12, ink)
+	d.CellFormat(d.w, 8, "Missed Salary Payment Receipt", "", 1, "C", false, 0, "")
+	d.row(5.5, false, cell{w: d.w, text: "Salary recovered for " + r.Adjustment.SourcePeriod + " attendance, paid off-cycle", align: "C"})
+	d.Ln(2)
+	d.pairs("Employee", r.EmployeeName, "Employee ID", r.EmpCode)
+	d.pairs("Receipt issued", timeutil.DisplayDateIST(r.IssuedAt), "Receipt no.", r.Payment.ID.String()[:8])
+	d.Ln(1)
 
-	p.bar("Payment")
-	pdf.Ln(1.5)
-	p.payments([]payroll.PaymentView{r.Payment})
+	d.heading("Payment", blue)
+	d.Ln(1.5)
+	d.payments([]payroll.PaymentView{r.Payment})
 
-	pdf.SetFillColor(30, 64, 175)
-	pdf.SetTextColor(255, 255, 255)
-	pdf.SetFont("Helvetica", "B", 11)
-	pdf.CellFormat(91, 9, "Amount paid", "", 0, "L", true, 0, "")
-	pdf.CellFormat(91, 9, "Rs. "+inr(r.Payment.AmountPaise), "", 1, "R", true, 0, "")
-	pdf.SetTextColor(20, 20, 20)
-	pdf.SetFont("Helvetica", "I", 9)
-	pdf.CellFormat(182, 7, amountInWords(r.Payment.AmountPaise), "", 1, "L", false, 0, "")
-	pdf.Ln(2)
+	d.total("Amount paid", money(r.Payment.AmountPaise), true)
+	d.row(7, false, cell{w: d.w, text: amountInWords(r.Payment.AmountPaise), style: "I"})
+	d.Ln(2)
 
-	p.bar("Recovery details")
-	pdf.Ln(1.5)
-	p.retro(r.Adjustment)
-
-	pdf.SetY(-22)
-	pdf.SetFont("Helvetica", "I", 7.5)
-	pdf.SetTextColor(120, 120, 120)
-	pdf.CellFormat(182, 4, fmt.Sprintf("Computer-generated receipt, issued %s. It does not require a signature.", timeutil.DisplayDateTime(r.IssuedAt)), "", 1, "C", false, 0, "")
-
-	var buf bytes.Buffer
-	if err := pdf.Output(&buf); err != nil {
-		return nil, err
-	}
-	return buf.Bytes(), nil
+	d.heading("Recovery details", blue)
+	d.Ln(1.5)
+	d.retro(r.Adjustment)
+	return d.bytes()
 }

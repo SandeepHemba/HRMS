@@ -3,11 +3,7 @@
 package e2e
 
 import (
-	"bytes"
-	"compress/zlib"
 	"context"
-	"io"
-	"regexp"
 	"sort"
 	"strings"
 	"testing"
@@ -17,19 +13,11 @@ import (
 	"github.com/jackc/pgx/v5"
 
 	"github.com/SandeepHemba/HRMS/shared/db"
+	"github.com/SandeepHemba/HRMS/shared/pdftext"
 )
 
-// pdfText returns the text of a PDF's compressed streams.
-func pdfText(b []byte) string {
-	var out strings.Builder
-	for _, m := range regexp.MustCompile(`(?s)stream\r?\n(.*?)\r?\nendstream`).FindAllSubmatch(b, -1) {
-		if r, err := zlib.NewReader(bytes.NewReader(m[1])); err == nil {
-			d, _ := io.ReadAll(r)
-			out.Write(d)
-		}
-	}
-	return strings.NewReplacer(`\(`, "(", `\)`, ")").Replace(out.String()) // PDF strings escape parentheses
-}
+// pdfText returns the text of a PDF the payroll renderer drew.
+func pdfText(b []byte) string { return pdftext.Extract(b) }
 
 func storedPDF(t *testing.T, key string) []byte {
 	t.Helper()
@@ -174,7 +162,7 @@ func TestRetroPayslipsAndReceipts(t *testing.T) {
 		t.Fatal(err)
 	}
 	txt := pdfText(storedPDF(t, key))
-	for _, want := range []string{"Payment Details & Retroactive Attendance Recovery", "UTR20261204", "Missed attendance of Nov 2026", "10-11-2026", "ABSENT -> PRESENT", verifierName} {
+	for _, want := range []string{"Payment Details & Retroactive Attendance Recovery", "UTR20261204", "Missed attendance of Nov 2026", "10-11-2026", "Absent → Present", verifierName} {
 		if !strings.Contains(txt, want) {
 			t.Errorf("Mina's stored November payslip is missing %q", want)
 		}
@@ -237,7 +225,7 @@ func TestRetroPayslipsAndReceipts(t *testing.T) {
 	var rKey, aKey string
 	_ = p.env.Owner.QueryRow(ctx, `SELECT payslip_minio_key FROM payroll_items WHERE id=$1`, ravDec).Scan(&rKey)
 	_ = p.env.Owner.QueryRow(ctx, `SELECT payslip_minio_key FROM payroll_items WHERE id=$1`, anilDec).Scan(&aKey)
-	for _, want := range []string{"Missed Attendance Pay (Nov 2026)", "Retroactive Attendance Recovery", "SUPERVISOR_ENTRY"} {
+	for _, want := range []string{"Missed Attendance Pay (Nov 2026)", "Retroactive Attendance Recovery", "Supervisor entry"} {
 		if !strings.Contains(pdfText(storedPDF(t, rKey)), want) {
 			t.Errorf("Ravi's locked payslip is missing %q", want)
 		}

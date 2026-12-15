@@ -21,3 +21,13 @@ func TestTodayIsTheIndianDate(t *testing.T) {
 		}
 	}
 }
+
+func TestDisplayDateISTShiftsAnInstantButNotADate(t *testing.T) {
+	at := time.Date(2026, 12, 2, 20, 30, 0, 0, time.UTC) // 02:00 AM on the 3rd in India
+	if got := DisplayDateIST(at); got != "03-12-2026" {
+		t.Errorf("instant: got %s", got)
+	}
+	if got := DisplayISODate("2026-12-02"); got != "02-12-2026" {
+		t.Errorf("a date without a time must stay as it is: got %s", got)
+	}
+}

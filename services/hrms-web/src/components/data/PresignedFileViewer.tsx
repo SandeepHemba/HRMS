@@ -39,7 +39,10 @@ export function PresignedFileViewer({ queryKey, fetchUrl, title = 'Document', la
           ? <img src={q.data.url} alt={title} className="mx-auto max-h-[70vh] rounded" />
           : pdf
             ? <iframe src={pdf} title={title} className="h-[70vh] w-full rounded border border-line-soft" />
-            : <iframe src={q.data.url} title={title} className="h-[70vh] w-full rounded border border-line-soft" sandbox="allow-same-origin" />)}
+            // A sandboxed frame on the download link stays blank in Chrome, so say so and offer the link instead.
+            : <div className="grid h-72 place-items-center rounded border border-line-soft text-center" role="status">
+                <p className="max-w-sm text-body text-ink-muted">This document cannot be previewed here. Use <strong>Open in new tab</strong> below to view or download it.</p>
+              </div>)}
         {q.data && <p className="mt-2 text-caption text-ink-muted">This link expires shortly; reopen the document to get a fresh one.</p>}
       </Modal>
     </>

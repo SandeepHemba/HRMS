@@ -34,6 +34,10 @@ func Today(t time.Time) time.Time {
 	return time.Date(y, m, d, 0, 0, 0, 0, time.UTC)
 }
 
+// DisplayDateIST formats the calendar date of an instant in India. Use it for timestamps; DisplayDate is for dates
+// that carry no time (a parsed YYYY-MM-DD), which must not be shifted.
+func DisplayDateIST(t time.Time) string { return t.In(ist).Format(DisplayDateLayout) }
+
 // DisplayDateTime formats an instant as DD-MM-YYYY hh:mm AM/PM in Indian Standard Time.
 func DisplayDateTime(t time.Time) string { return t.In(ist).Format(DisplayDateTimeLayout) + " IST" }
 
