@@ -1,5 +1,5 @@
 import { useMutation, useQuery, useQueryClient } from '@tanstack/react-query'
-import { KeyRound, Pencil } from 'lucide-react'
+import { ArrowRightLeft, KeyRound, Pencil } from 'lucide-react'
 import { useState } from 'react'
 import { useNavigate, useParams } from 'react-router-dom'
 import { z } from 'zod'
@@ -21,6 +21,7 @@ import { useAuth } from '@/lib/auth/AuthContext'
 import { BalanceAdjustModal } from '../admin/BalanceAdjustModal'
 import { TempPasswordModal } from '../admin/EmployeeFormPage'
 import { BalanceCards } from '../employee/BalanceCards'
+import { MovementTimeline, RecordMovementModal } from './EmployeeMovements'
 import { StatutoryBankCard, TwoFactorCard } from './SelfSecurityCards'
 
 const statusSchema = z.object({ status: z.enum(['ACTIVE', 'ON_NOTICE', 'SUSPENDED', 'EXITED']), exit_date: z.string().optional(), reason: z.string().trim().max(500).optional() })
@@ -40,6 +41,7 @@ export function ProfilePage({ self, base = '/admin/employees' }: { self?: boolea
   const [resetOpen, setResetOpen] = useState(false)
   const [temp, setTemp] = useState<EmployeeCreated | null>(null)
   const [adjusting, setAdjusting] = useState(false)
+  const [moving, setMoving] = useState(false)
   const isAdmin = useAuth().user?.role === 'COMPANY_ADMIN'
   const q = useQuery({ queryKey: ['employees', self ? 'me' : id], queryFn: () => (self ? employeeApi.me() : employeeApi.get(id!)) })
   const e = q.data
@@ -64,6 +66,7 @@ export function ProfilePage({ self, base = '/admin/employees' }: { self?: boolea
       <PageHeader title={self ? 'My Profile' : fullName(e)} crumbs={self ? [] : [{ label: 'Employees', to: base }]} subtitle={e.emp_code}
         actions={<Can roles={['COMPANY_ADMIN']}>{!self && <>
           <Button variant="outlined" icon={<Pencil className="size-4" />} onClick={() => nav(`${base}/${e.id}/edit`)}>Edit</Button>
+          {e.status !== 'EXITED' && <Button variant="outlined" icon={<ArrowRightLeft className="size-4" />} onClick={() => setMoving(true)}>Record Transfer / Promotion</Button>}
           <Button variant="outlined" icon={<KeyRound className="size-4" />} onClick={() => setResetOpen(true)}>Reset password</Button>
           <Button onClick={() => setStatusOpen(true)}>Change status</Button></>}</Can>} />
       <div className="grid gap-4 lg:grid-cols-3">
@@ -74,7 +77,7 @@ export function ProfilePage({ self, base = '/admin/employees' }: { self?: boolea
               <Row k="Employee ID" v={e.emp_code} /><Row k="Name" v={fullName(e)} /><Row k="Role" v={e.role.replace('_', ' ').toLowerCase()} />
               <Row k="Email" v={e.email} /><Row k="Mobile" v={e.mobile} /><Row k="Gender" v={e.gender?.toLowerCase()} />
               <Row k="Date of birth" v={e.dob && fmtDate(e.dob)} /><Row k="Date of joining" v={fmtDate(e.doj)} /><Row k="Department" v={e.department} />
-              <Row k="Designation" v={e.designation} /><Row k="Location" v={e.location} /><Row k="Shift" v={e.shift} />
+              <Row k="Designation" v={e.designation} /><Row k="Location" v={e.location} /><Row k="Project" v={e.project_code ? `${e.project_code} · ${e.project}` : undefined} /><Row k="Shift" v={e.shift} />
               <Row k="Reports to" v={e.supervisor_name && `${e.supervisor_name} (${e.supervisor_code})`} />
               {e.exit_date && <Row k="Exit date" v={fmtDate(e.exit_date)} />}{e.exit_reason && <Row k="Exit reason" v={e.exit_reason} />}
             </dl>
@@ -83,6 +86,7 @@ export function ProfilePage({ self, base = '/admin/employees' }: { self?: boolea
         </Card>
         <Card><CardHeader title="Leave balances" action={isAdmin && !self ? <Button size="sm" variant="text" onClick={() => setAdjusting(true)}>Adjust</Button> : undefined} />
           <CardBody><BalanceCards items={bal.data?.items} loading={bal.isLoading} compact /></CardBody></Card>
+        <MovementTimeline who={self ? 'me' : e.id} />
         {self && <><StatutoryBankCard /><TwoFactorCard /></>}
       </div>
       <Modal open={statusOpen} onClose={() => setStatusOpen(false)} title="Change status"
@@ -93,6 +97,7 @@ export function ProfilePage({ self, base = '/admin/employees' }: { self?: boolea
       </Modal>
       <ConfirmDialog open={resetOpen} title="Reset password?" message="A new temporary password is generated and every active session of this employee is signed out." confirmLabel="Reset"
         loading={reset.isPending} onCancel={() => setResetOpen(false)} onConfirm={() => reset.mutate()} />
+      {moving && <RecordMovementModal employee={e} onClose={() => setMoving(false)} />}
       {adjusting && <BalanceAdjustModal employeeId={e.id} onClose={() => setAdjusting(false)} />}
       <TempPasswordModal result={temp} onClose={() => setTemp(null)} />
     </>

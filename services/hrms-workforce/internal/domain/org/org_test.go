@@ -3,6 +3,7 @@ package org
 import (
 	"context"
 	"errors"
+	"strings"
 	"testing"
 
 	"github.com/google/uuid"
@@ -129,5 +130,33 @@ func TestDepartmentCycleAndSelfParent(t *testing.T) {
 	}
 	if _, err := s.UpdateDepartment(ctx, actor(), b, DepartmentInput{Name: "B2"}); err != nil || len(tx.audited) != 1 || tx.audited[0].Action != "DEPARTMENT_UPDATED" {
 		t.Fatalf("happy path: %v %v", err, tx.audited)
+	}
+}
+
+func TestProjectNormalise(t *testing.T) {
+	v := map[string]string{}
+	sp := ProjectInput{Name: "  Alpha Tower ", ClientName: " Acme ", StartDate: "2026-01-01", EndDate: "2026-12-31"}.normalise(v, "")
+	if len(v) != 0 || sp.Name != "Alpha Tower" || sp.ClientName != "Acme" || sp.Status != ProjectActive || sp.Start == nil || sp.End == nil {
+		t.Fatalf("valid project rejected or not trimmed: %v %+v", v, sp)
+	}
+	// An update keeps the stored status unless one is sent.
+	if got := (ProjectInput{Name: "x"}).normalise(map[string]string{}, "ON_HOLD").Status; got != "ON_HOLD" {
+		t.Fatalf("stored status lost: %s", got)
+	}
+	if got := (ProjectInput{Name: "x", Status: "COMPLETED"}).normalise(map[string]string{}, "ON_HOLD").Status; got != "COMPLETED" {
+		t.Fatalf("sent status ignored: %s", got)
+	}
+	for name, in := range map[string]ProjectInput{
+		"end before start":  {Name: "x", StartDate: "2026-05-01", EndDate: "2026-04-01"},
+		"bad start":         {Name: "x", StartDate: "2026-13-45"},
+		"year out of range": {Name: "x", EndDate: "1999-01-01"},
+		"blank name":        {Name: "  "},
+		"long client":       {Name: "x", ClientName: strings.Repeat("c", 121)},
+	} {
+		v := map[string]string{}
+		in.normalise(v, "")
+		if len(v) == 0 {
+			t.Errorf("%s: expected a validation error", name)
+		}
 	}
 }

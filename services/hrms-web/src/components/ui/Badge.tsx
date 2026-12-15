@@ -29,6 +29,7 @@ const STATUS_TONE: Record<string, Tone> = {
   CANCELLED: 'neutral', DRAFT: 'neutral', NOT_CHECKED_IN: 'neutral', OPEN: 'success', CLOSED: 'neutral',
   PENDING_SELF: 'warning', PENDING_MANAGER: 'warning', COMPLETED: 'success', IN_PROGRESS: 'info', RESOLVED: 'success', EXPIRED: 'neutral',
   ON_HOLD: 'warning', RELEASED: 'info', PROCESSED: 'info', LOCKED: 'warning', PAID: 'success', PREVIEW: 'neutral',
+  SENT: 'success', FAILED: 'danger',
   URGENT: 'danger', HIGH: 'danger', NORMAL: 'neutral', LOW: 'neutral',
 }
 export function StatusBadge({ status }: { status: string }) {

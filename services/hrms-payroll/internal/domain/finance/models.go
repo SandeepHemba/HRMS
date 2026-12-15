@@ -192,6 +192,7 @@ type ClaimView struct {
 	EmployeeID   uuid.UUID   `json:"employee_id"`
 	EmpCode      string      `json:"emp_code"`
 	EmployeeName string      `json:"employee_name"`
+	ProjectCode  *string     `json:"project_code,omitempty"`
 	Title        string      `json:"title"`
 	AdvanceID    *uuid.UUID  `json:"program_advance_id"`
 	Program      *string     `json:"program_name"`

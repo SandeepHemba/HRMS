@@ -39,6 +39,55 @@ func (h *Handlers) fixationRoutes(rg *gin.RouterGroup, mw *middleware.Auth) {
 			respond(c, 200, v, err)
 		}
 	})
+	// group salary fixation: reusable templates, a dry-run preview and a bulk apply
+	a.GET("/templates", readStruct, func(c *gin.Context) {
+		v, err := h.Payroll.ListTemplates(c.Request.Context(), actorOf(c))
+		respond(c, 200, gin.H{"items": v}, err)
+	})
+	a.POST("/templates", structs, func(c *gin.Context) {
+		var in payroll.TemplateInput
+		if bind(c, &in) {
+			v, err := h.Payroll.CreateTemplate(c.Request.Context(), actorOf(c), in)
+			respond(c, 201, v, err)
+		}
+	})
+	a.GET("/templates/:id", readStruct, func(c *gin.Context) {
+		if id, ok := pid(c, "id"); ok {
+			v, err := h.Payroll.GetTemplate(c.Request.Context(), actorOf(c), id)
+			respond(c, 200, v, err)
+		}
+	})
+	a.PUT("/templates/:id", structs, func(c *gin.Context) {
+		id, ok := pid(c, "id")
+		var in payroll.TemplateInput
+		if ok && bind(c, &in) {
+			v, err := h.Payroll.UpdateTemplate(c.Request.Context(), actorOf(c), id, in)
+			respond(c, 200, v, err)
+		}
+	})
+	a.POST("/templates/:id/preview", structs, func(c *gin.Context) {
+		id, ok := pid(c, "id")
+		var in payroll.ApplyInput
+		if ok && bind(c, &in) {
+			v, err := h.Payroll.PreviewTemplate(c.Request.Context(), actorOf(c), id, in)
+			respond(c, 200, v, err)
+		}
+	})
+	a.POST("/templates/:id/apply", structs, func(c *gin.Context) {
+		id, ok := pid(c, "id")
+		var in payroll.ApplyInput
+		if ok && bind(c, &in) {
+			v, err := h.Payroll.ApplyTemplate(c.Request.Context(), actorOf(c), id, in)
+			respond(c, 201, v, err)
+		}
+	})
+	a.GET("/templates/:id/applications", readStruct, func(c *gin.Context) {
+		if id, ok := pid(c, "id"); ok {
+			v, err := h.Payroll.TemplateApplications(c.Request.Context(), actorOf(c), id)
+			respond(c, 200, gin.H{"items": v}, err)
+		}
+	})
+
 	a.GET("/employees/:id/profile", readStruct, func(c *gin.Context) {
 		if id, ok := pid(c, "id"); ok {
 			v, err := h.Payroll.GetProfile(c.Request.Context(), actorOf(c), id)

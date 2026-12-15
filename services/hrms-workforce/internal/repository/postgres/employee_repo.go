@@ -67,6 +67,7 @@ type row struct {
 	role                                     db.UserRole
 	account                                  db.UserStatus
 	dept, desg, loc, shift, supCode, supName *string
+	projCode, projName                       *string
 }
 
 func (r row) view() employee.View {
@@ -74,7 +75,7 @@ func (r row) view() employee.View {
 	return employee.View{ID: e.ID, UserID: e.UserID, EmpCode: e.EmpCode, FirstName: e.FirstName, LastName: e.LastName,
 		Gender: genderStr(e.Gender), DOB: dstr(e.Dob), Email: e.Email, Mobile: e.Mobile, Role: string(r.role),
 		DepartmentID: e.DepartmentID, Department: r.dept, DesignationID: e.DesignationID, Designation: r.desg,
-		LocationID: e.LocationID, Location: r.loc, ShiftID: e.ShiftID, Shift: r.shift, SupervisorID: e.SupervisorID,
+		LocationID: e.LocationID, Location: r.loc, ProjectID: e.ProjectID, ProjectCode: r.projCode, Project: r.projName, ShiftID: e.ShiftID, Shift: r.shift, SupervisorID: e.SupervisorID,
 		SupervisorCode: r.supCode, SupervisorName: nonEmpty(r.supName), DOJ: e.Doj.Format(dateLayout), Status: string(e.Status),
 		ExitDate: dstr(e.ExitDate), ExitReason: e.ExitReason, AccountStatus: string(r.account), CreatedAt: e.CreatedAt}
 }
@@ -82,19 +83,19 @@ func (r row) view() employee.View {
 func fromGet(g db.GetEmployeeRowRow) row {
 	return row{e: db.Employee{ID: g.ID, CompanyID: g.CompanyID, UserID: g.UserID, EmpCode: g.EmpCode, FirstName: g.FirstName, LastName: g.LastName,
 		Gender: g.Gender, Dob: g.Dob, Email: g.Email, Mobile: g.Mobile, DepartmentID: g.DepartmentID, DesignationID: g.DesignationID,
-		LocationID: g.LocationID, ShiftID: g.ShiftID, SupervisorID: g.SupervisorID, Doj: g.Doj, Status: g.Status, ExitDate: g.ExitDate,
+		LocationID: g.LocationID, ProjectID: g.ProjectID, ShiftID: g.ShiftID, SupervisorID: g.SupervisorID, Doj: g.Doj, Status: g.Status, ExitDate: g.ExitDate,
 		ExitReason: g.ExitReason, CreatedBy: g.CreatedBy, CreatedAt: g.CreatedAt, UpdatedAt: g.UpdatedAt},
 		role: g.UserRole, account: g.UserStatus, dept: g.DepartmentName, desg: g.DesignationName, loc: g.LocationName,
-		shift: g.ShiftName, supCode: g.SupervisorCode, supName: &g.SupervisorName}
+		shift: g.ShiftName, supCode: g.SupervisorCode, supName: &g.SupervisorName, projCode: g.ProjectCode, projName: g.ProjectName}
 }
 
 func fromList(g db.ListEmployeeRowsRow) row {
 	return row{e: db.Employee{ID: g.ID, CompanyID: g.CompanyID, UserID: g.UserID, EmpCode: g.EmpCode, FirstName: g.FirstName, LastName: g.LastName,
 		Gender: g.Gender, Dob: g.Dob, Email: g.Email, Mobile: g.Mobile, DepartmentID: g.DepartmentID, DesignationID: g.DesignationID,
-		LocationID: g.LocationID, ShiftID: g.ShiftID, SupervisorID: g.SupervisorID, Doj: g.Doj, Status: g.Status, ExitDate: g.ExitDate,
+		LocationID: g.LocationID, ProjectID: g.ProjectID, ShiftID: g.ShiftID, SupervisorID: g.SupervisorID, Doj: g.Doj, Status: g.Status, ExitDate: g.ExitDate,
 		ExitReason: g.ExitReason, CreatedBy: g.CreatedBy, CreatedAt: g.CreatedAt, UpdatedAt: g.UpdatedAt},
 		role: g.UserRole, account: g.UserStatus, dept: g.DepartmentName, desg: g.DesignationName, loc: g.LocationName,
-		shift: g.ShiftName, supCode: g.SupervisorCode, supName: &g.SupervisorName}
+		shift: g.ShiftName, supCode: g.SupervisorCode, supName: &g.SupervisorName, projCode: g.ProjectCode, projName: g.ProjectName}
 }
 
 func genderOf(g *string) *db.Gender {
@@ -120,6 +121,11 @@ func (t *employeeTx) Department(ctx context.Context, id uuid.UUID) (employee.Mas
 func (t *employeeTx) Location(ctx context.Context, id uuid.UUID) (employee.Master, error) {
 	l, err := t.q.GetLocation(ctx, id)
 	return employee.Master{Code: l.Code, Active: l.Active}, err
+}
+
+func (t *employeeTx) Project(ctx context.Context, id uuid.UUID) (employee.ProjectRef, error) {
+	p, err := t.q.GetProject(ctx, id)
+	return employee.ProjectRef{Code: p.Code, Status: p.Status}, err
 }
 
 func (t *employeeTx) Shift(ctx context.Context, id uuid.UUID) (employee.Master, error) {
@@ -162,7 +168,7 @@ func (t *employeeTx) IDByUser(ctx context.Context, userID uuid.UUID) (uuid.UUID,
 }
 
 func (t *employeeTx) List(ctx context.Context, q employee.ListQuery) ([]employee.View, int64, error) {
-	args := db.ListEmployeeRowsParams{DepartmentID: q.DepartmentID, SupervisorID: q.SupervisorID, ScopeSupervisor: q.ScopeSupervisor,
+	args := db.ListEmployeeRowsParams{DepartmentID: q.DepartmentID, ProjectID: q.ProjectID, SupervisorID: q.SupervisorID, ScopeSupervisor: q.ScopeSupervisor,
 		PageSize: int32(q.Size), PageOffset: int32(q.Offset), Q: q.Q}
 	if q.Status != nil {
 		st := db.EmployeeStatus(*q.Status)
@@ -205,7 +211,7 @@ func (t *employeeTx) Create(ctx context.Context, n employee.NewEmployee) (employ
 	actor := n.CreatedBy
 	e, err := t.q.CreateEmployee(ctx, db.CreateEmployeeParams{CompanyID: cid, UserID: u.ID, EmpCode: code, FirstName: n.FirstName,
 		LastName: n.LastName, Gender: genderOf(n.Gender), Dob: n.DOB, Email: n.Email, Mobile: n.Mobile, DepartmentID: n.DepartmentID,
-		DesignationID: n.DesignationID, LocationID: n.LocationID, ShiftID: n.ShiftID, SupervisorID: n.SupervisorID,
+		DesignationID: n.DesignationID, LocationID: n.LocationID, ProjectID: n.ProjectID, ShiftID: n.ShiftID, SupervisorID: n.SupervisorID,
 		Doj: n.Doj, CreatedBy: &actor})
 	if err != nil {
 		return employee.View{}, err
@@ -216,7 +222,7 @@ func (t *employeeTx) Create(ctx context.Context, n employee.NewEmployee) (employ
 func (t *employeeTx) Update(ctx context.Context, id uuid.UUID, f employee.Fields) error {
 	_, err := t.q.UpdateEmployee(ctx, db.UpdateEmployeeParams{ID: id, FirstName: f.FirstName, LastName: f.LastName,
 		Gender: genderOf(f.Gender), Dob: f.DOB, Email: f.Email, Mobile: f.Mobile, DepartmentID: f.DepartmentID,
-		DesignationID: f.DesignationID, LocationID: f.LocationID, ShiftID: f.ShiftID, SupervisorID: f.SupervisorID})
+		DesignationID: f.DesignationID, LocationID: f.LocationID, ProjectID: f.ProjectID, ShiftID: f.ShiftID, SupervisorID: f.SupervisorID})
 	return err
 }
 
@@ -284,6 +290,15 @@ func (t *employeeTx) BulkRefs(ctx context.Context) (*employee.BulkRefs, error) {
 			r.Loc[strings.ToUpper(d.Code)] = d.ID
 		}
 	}
+	ps, err := t.q.ListProjects(ctx)
+	if err != nil {
+		return nil, err
+	}
+	for _, d := range ps {
+		if d.Status != "COMPLETED" {
+			r.Proj[strings.ToUpper(d.Code)] = d.ID
+		}
+	}
 	ss, err := t.q.ListShifts(ctx)
 	if err != nil {
 		return nil, err
@@ -342,4 +357,52 @@ func (t *employeeTx) HasServiceRecords(ctx context.Context, id uuid.UUID) (yes b
 func (t *employeeTx) SetJoiningDate(ctx context.Context, id uuid.UUID, doj time.Time) error {
 	_, err := t.tx.Exec(ctx, `UPDATE employees SET doj=$2 WHERE id=$1`, id, doj)
 	return err
+}
+
+// ---- transfer and promotion history ---------------------------------------------
+
+func (t *employeeTx) SetPlacement(ctx context.Context, id uuid.UUID, p employee.Placement) error {
+	return t.q.UpdateEmployeePlacement(ctx, db.UpdateEmployeePlacementParams{ID: id, DepartmentID: p.DepartmentID, DesignationID: p.DesignationID,
+		LocationID: p.LocationID, ProjectID: p.ProjectID, SupervisorID: p.SupervisorID})
+}
+
+func (t *employeeTx) InsertMovement(ctx context.Context, m employee.NewMovement) error {
+	by := m.ApprovedBy
+	desOld, desNew := m.Old.DesignationID, m.New.DesignationID
+	_, err := t.q.InsertEmployeeMovement(ctx, db.InsertEmployeeMovementParams{CompanyID: m.CompanyID, EmployeeID: m.EmployeeID, Type: m.Type, EffectiveDate: m.EffectiveDate,
+		OldDepartmentID: m.Old.DepartmentID, NewDepartmentID: m.New.DepartmentID, OldDesignationID: &desOld, NewDesignationID: &desNew,
+		OldLocationID: m.Old.LocationID, NewLocationID: m.New.LocationID, OldProjectID: m.Old.ProjectID, NewProjectID: m.New.ProjectID,
+		OldSupervisorID: m.Old.SupervisorID, NewSupervisorID: m.New.SupervisorID, Remarks: m.Remarks, Source: m.Source, ApprovedBy: &by})
+	return err
+}
+
+func (t *employeeTx) Movements(ctx context.Context, employeeID uuid.UUID) ([]employee.Movement, error) {
+	rows, err := t.q.ListEmployeeMovements(ctx, employeeID)
+	if err != nil {
+		return nil, err
+	}
+	str := func(s *string) *string {
+		if s == nil || *s == "" {
+			return nil
+		}
+		return s
+	}
+	change := func(oldID, newID *uuid.UUID, from, to *string) *employee.Change {
+		if (oldID == nil && newID == nil) || (oldID != nil && newID != nil && *oldID == *newID) {
+			return nil
+		}
+		return &employee.Change{From: str(from), To: str(to)}
+	}
+	out := make([]employee.Movement, 0, len(rows))
+	for _, r := range rows {
+		m := employee.Movement{ID: r.ID, Type: r.Type, EffectiveDate: r.EffectiveDate.Format(dateLayout), Remarks: r.Remarks, Source: r.Source, ApprovedBy: r.ApprovedByName, CreatedAt: r.CreatedAt}
+		m.Department = change(r.OldDepartmentID, r.NewDepartmentID, r.OldDepartment, r.NewDepartment)
+		m.Designation = change(r.OldDesignationID, r.NewDesignationID, r.OldDesignation, r.NewDesignation)
+		m.Location = change(r.OldLocationID, r.NewLocationID, r.OldLocation, r.NewLocation)
+		m.Project = change(r.OldProjectID, r.NewProjectID, r.OldProject, r.NewProject)
+		osup, nsup := r.OldSupervisor, r.NewSupervisor
+		m.Supervisor = change(r.OldSupervisorID, r.NewSupervisorID, &osup, &nsup)
+		out = append(out, m)
+	}
+	return out, nil
 }

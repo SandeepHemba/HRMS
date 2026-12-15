@@ -11,6 +11,7 @@ import { PageHeader } from '@/components/layout/PageHeader'
 import { employeeApi } from '@/lib/api/endpoints'
 import type { Employee } from '@/lib/api/types'
 import { fmtDate, fullName } from '@/lib/format'
+import { ProjectFilter } from '@/components/data/ProjectFilter'
 import { useMasters } from '../shared/useMasters'
 
 export function EmployeeListPage({ base = '/admin/employees', canCreate = true }: { base?: string; canCreate?: boolean }) {
@@ -18,9 +19,10 @@ export function EmployeeListPage({ base = '/admin/employees', canCreate = true }
   const m = useMasters()
   const [status, setStatus] = useState('')
   const [dept, setDept] = useState('')
+  const [project, setProject] = useState('')
   const q = useQuery({
-    queryKey: ['employees', 'list', status, dept],
-    queryFn: () => employeeApi.list({ status: status || undefined, department_id: dept || undefined, page_size: 100 }),
+    queryKey: ['employees', 'list', status, dept, project],
+    queryFn: () => employeeApi.list({ status: status || undefined, department_id: dept || undefined, project_id: project || undefined, page_size: 100 }),
   })
   const columns = useMemo<ColumnDef<Employee>[]>(() => [
     { accessorKey: 'emp_code', header: 'Emp ID', meta: { filter: 'text' } },
@@ -28,6 +30,7 @@ export function EmployeeListPage({ base = '/admin/employees', canCreate = true }
     { accessorKey: 'role', header: 'Role', cell: (c) => c.getValue<string>().toLowerCase().replace(/^./, (x) => x.toUpperCase()) },
     { accessorKey: 'department', header: 'Department' },
     { accessorKey: 'designation', header: 'Designation' },
+    { accessorKey: 'project_code', header: 'Project', cell: (c) => c.getValue<string | undefined>() ?? '—', meta: { exportValue: (r: Employee) => r.project_code ?? '' } },
     { accessorKey: 'supervisor_name', header: 'Supervisor' },
     { accessorKey: 'doj', header: 'Joined', cell: (c) => fmtDate(c.getValue<string>()), meta: { exportValue: (r) => r.doj } },
     { accessorKey: 'status', header: 'Status', cell: (c) => <StatusBadge status={c.getValue<string>()} /> },
@@ -41,6 +44,7 @@ export function EmployeeListPage({ base = '/admin/employees', canCreate = true }
           <Select label="Status" value={status} onChange={(e) => setStatus(e.target.value)} placeholder="All" wrapperClassName="w-full sm:w-40"
             options={['ACTIVE', 'ON_NOTICE', 'SUSPENDED', 'EXITED'].map((v) => ({ value: v, label: v.replace('_', ' ').toLowerCase() }))} />
           <Select label="Department" value={dept} onChange={(e) => setDept(e.target.value)} placeholder="All" wrapperClassName="w-full sm:w-48" options={m.departments.map((d) => ({ value: d.id, label: d.name }))} />
+          <ProjectFilter value={project} onChange={setProject} className="w-full sm:w-48" />
         </>}
         rowActions={(r) => (
           <>

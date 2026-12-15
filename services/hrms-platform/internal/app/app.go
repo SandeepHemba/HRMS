@@ -49,7 +49,7 @@ func Run(ctx context.Context, d Deps) error {
 
 	handlers := worker.Handlers{
 		Company:    &notification.CompanyNotifier{Admins: repo.Admins{DB: d.PG}, Mailer: mailer, Log: d.Log, PublicURL: sc.PublicURL, OpsEmail: sc.PlatformOps},
-		Attendance: &notification.AttendanceNotifier{Mailer: mailer, Log: d.Log, PublicURL: sc.PublicURL},
+		Attendance: &notification.AttendanceNotifier{Mailer: mailer, Log: d.Log, PublicURL: sc.PublicURL, Deliveries: repo.AttendanceLog{DB: d.PG}},
 		Leave:      &notification.LeaveNotifier{Mailer: mailer, Log: d.Log, PublicURL: sc.PublicURL},
 		Payroll:    &notification.PayrollNotifier{Mailer: mailer, Log: d.Log, PublicURL: sc.PublicURL},
 		Auth:       &notification.AuthNotifier{Mailer: mailer, Log: d.Log},

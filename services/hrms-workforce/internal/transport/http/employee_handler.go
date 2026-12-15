@@ -17,7 +17,10 @@ func (h *Handlers) registerEmployees(rg *gin.RouterGroup, mw *middleware.Auth) {
 	g.GET("/me", mw.Require("profile.self.read"), h.me)
 
 	g.GET("", mw.RequireAny("employee.read", "employee.read_team"), h.list)
+	g.GET("/me/transfers", mw.Require("profile.self.read"), h.myMovements)
 	g.GET("/:id", mw.RequireAny("employee.read", "employee.read_team"), h.get)
+	g.GET("/:id/transfers", mw.RequireAny("employee.read", "employee.read_team"), h.movements)
+	g.POST("/:id/transfers", mw.Require("employee.manage"), h.recordMovement)
 	g.GET("/bulk-import/template", mw.Require("employee.manage"), h.bulkTemplate)
 	g.POST("/bulk-import", mw.Require("employee.manage"), h.bulkImport)
 	g.POST("", mw.Require("employee.manage"), h.create)
@@ -53,6 +56,10 @@ func (h *Handlers) list(c *gin.Context) {
 	if !ok {
 		return
 	}
+	proj, ok := optUUID(c, "project_id")
+	if !ok {
+		return
+	}
 	sup, ok := optUUID(c, "supervisor_id")
 	if !ok {
 		return
@@ -63,7 +70,7 @@ func (h *Handlers) list(c *gin.Context) {
 		return
 	}
 	out, err := h.Employee.List(c.Request.Context(), actorOf(c), employee.ListParams{
-		Status: c.Query("status"), DepartmentID: dep, SupervisorID: sup, Q: c.Query("q"), Page: page, Size: size})
+		Status: c.Query("status"), DepartmentID: dep, ProjectID: proj, SupervisorID: sup, Q: c.Query("q"), Page: page, Size: size})
 	if err != nil {
 		httpx.Fail(c, err)
 		return
@@ -195,4 +202,44 @@ func (h *Handlers) bulkTemplate(c *gin.Context) {
 	_ = w.Write(employee.BulkColumns)
 	_ = w.Write(employee.BulkTemplateRow)
 	w.Flush()
+}
+
+func (h *Handlers) movements(c *gin.Context) {
+	id, ok := idParam(c)
+	if !ok {
+		return
+	}
+	out, err := h.Employee.History(c.Request.Context(), actorOf(c), id)
+	if err != nil {
+		httpx.Fail(c, err)
+		return
+	}
+	c.JSON(http.StatusOK, gin.H{"items": out})
+}
+
+func (h *Handlers) myMovements(c *gin.Context) {
+	out, err := h.Employee.MyHistory(c.Request.Context(), actorOf(c))
+	if err != nil {
+		httpx.Fail(c, err)
+		return
+	}
+	c.JSON(http.StatusOK, gin.H{"items": out})
+}
+
+func (h *Handlers) recordMovement(c *gin.Context) {
+	id, ok := idParam(c)
+	if !ok {
+		return
+	}
+	var in employee.MovementInput
+	if err := httpx.Bind(c, &in); err != nil {
+		httpx.Fail(c, err)
+		return
+	}
+	out, err := h.Employee.Record(c.Request.Context(), actorOf(c), id, in)
+	if err != nil {
+		httpx.Fail(c, err)
+		return
+	}
+	c.JSON(http.StatusCreated, out)
 }

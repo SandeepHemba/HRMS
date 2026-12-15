@@ -2,15 +2,29 @@ import { useQuery } from '@tanstack/react-query'
 import { Card, CardBody, CardHeader } from '@/components/ui/Card'
 import { EmptyState } from '@/components/ui/EmptyState'
 import { PageHeader } from '@/components/layout/PageHeader'
+import { Tabs } from '@/components/ui/Tabs'
 import { orgApi } from '@/lib/api/endpoints'
+import { NotificationLog, NotificationSettings } from './AttendanceNotifications'
 import type { Shift } from '@/lib/api/types'
 
-/** Policy values currently live on each shift; a dedicated policy API is not in the Phase 1 backend. */
+/** Policy values currently live on each shift; the notification rules and their delivery log have their own tabs. */
 export function AttendancePolicyPage() {
-  const q = useQuery({ queryKey: ['org', 'shifts'], queryFn: () => orgApi.list<Shift>('shifts') })
   return (
     <>
       <PageHeader title="Attendance Policy" crumbs={[{ label: 'Master Data' }]} />
+      <Tabs tabs={[
+        { id: 'rules', label: 'Policy', content: <PolicyRules /> },
+        { id: 'notify', label: 'Notification settings', content: <NotificationSettings /> },
+        { id: 'log', label: 'Notification log', content: <NotificationLog /> },
+      ]} />
+    </>
+  )
+}
+
+function PolicyRules() {
+  const q = useQuery({ queryKey: ['org', 'shifts'], queryFn: () => orgApi.list<Shift>('shifts') })
+  return (
+    <>
       <Card>
         <CardHeader title="Rules applied today" />
         <CardBody>

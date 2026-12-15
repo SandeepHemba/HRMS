@@ -29,6 +29,10 @@ func (h *Handlers) registerOrg(rg *gin.RouterGroup, mw *middleware.Auth) {
 	g.POST("/locations", write, create(s.CreateLocation))
 	g.PUT("/locations/:id", write, update(s.UpdateLocation))
 
+	g.GET("/projects", read, list(s.ListProjects))
+	g.POST("/projects", write, create(s.CreateProject))
+	g.PUT("/projects/:id", write, update(s.UpdateProject))
+
 	g.GET("/shifts", read, list(s.ListShifts))
 	g.POST("/shifts", write, create(s.CreateShift))
 	g.PUT("/shifts/:id", write, update(s.UpdateShift))

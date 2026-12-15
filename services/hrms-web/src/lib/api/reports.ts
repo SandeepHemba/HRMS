@@ -59,7 +59,7 @@ export const reportsApi = {
   annualFor: (emp: string, fy: string) => http.get<AnnualStatement>(`/admin/payroll/employees/${emp}/annual-statement`, { fy }),
   summary: () => http.get<DashboardSummary>('/dashboard/summary'),
   search: (q: string, signal?: AbortSignal) => http.get<{ query: string; results: SearchHit[] }>('/search', { q }, { signal }),
-  runReport: (runId: string, type: RunReport, format: FileFormat) => downloadFile(`/admin/payroll/runs/${runId}/export/${type}`, { format }, `${type}.${format}`),
+  runReport: (runId: string, type: RunReport, format: FileFormat, project_id?: string) => downloadFile(`/admin/payroll/runs/${runId}/export/${type}`, { format, project_id }, `${type}.${format}`),
   bonus: (fy: string, format: 'csv' | 'xlsx') => downloadFile('/admin/payroll/reports/bonus', { fy, format }, `bonus-register-${fy}.${format}`),
   annualFile: (fy: string, format: 'csv' | 'pdf', emp?: string) =>
     downloadFile(emp ? `/admin/payroll/employees/${emp}/annual-statement` : '/payroll/annual-statement', { fy, format }, `annual-statement-${fy}.${format}`),

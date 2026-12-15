@@ -30,7 +30,7 @@ export function BulkImportPage() {
     <div className="space-y-4">
       <Card><CardHeader title="1. Choose a file" action={<Button variant="text" size="sm" icon={<Download className="size-4" />} onClick={() => void downloadImportTemplate().catch(toast.error)}>Template</Button>} />
         <CardBody className="space-y-4">
-          <p className="text-small text-ink-muted">Columns: first_name, last_name, gender, dob, email, mobile, designation_code, department_code, location_code, shift_code, supervisor_emp_code, doj, role. Codes come from your masters; up to 500 rows, 1 MB.</p>
+          <p className="text-small text-ink-muted">Columns: first_name, last_name, gender, dob, email, mobile, designation_code, department_code, location_code, project_code, shift_code, supervisor_emp_code, doj, role. Codes come from your masters; up to 500 rows, 1 MB.</p>
           <div><label htmlFor="bulk-file" className="mb-1 block text-small font-medium">CSV file</label>
             <input id="bulk-file" type="file" accept=".csv,text/csv" onChange={(e) => pick(e.target.files?.[0] ?? null)} className="block w-full rounded border border-line p-2 text-small file:mr-3 file:rounded file:border-0 file:bg-primary file:px-3 file:py-1.5 file:text-white" />
             {file && file.size > 1024 * 1024 && <p className="mt-1 text-caption text-danger">The file is larger than 1 MB.</p>}</div>

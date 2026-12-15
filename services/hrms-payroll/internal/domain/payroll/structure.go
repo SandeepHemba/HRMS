@@ -30,6 +30,8 @@ type StructureTx interface {
 	CloseStructure(ctx context.Context, id uuid.UUID, from time.Time) error
 	InsertStructure(ctx context.Context, emp uuid.UUID, from time.Time, ctc, gross, net int64, note string, by uuid.UUID) (uuid.UUID, error)
 	InsertComponent(ctx context.Context, structID, headID uuid.UUID, amount int64, override *string) error
+	// SetStructureTemplate records the group template a structure was created from.
+	SetStructureTemplate(ctx context.Context, structID, template uuid.UUID) error
 	ProcessedPeriods(ctx context.Context, emp uuid.UUID, from time.Time) ([]ProcessedPeriod, error)
 	InsertRevisionArrears(ctx context.Context, emp uuid.UUID, month, year int, reason string, delta int64, by uuid.UUID) error
 
@@ -229,58 +231,12 @@ func (s *Service) AssignStructure(ctx context.Context, a domain.Actor, empID uui
 		if err != nil {
 			return err
 		}
-		if from.Before(e.DOJ) {
-			return domerr.Validation(map[string]string{"effective_from": "cannot be before the date of joining (" + timeutil.DisplayDate(e.DOJ) + ")"})
-		}
 		heads, err := tx.Heads(ctx, true)
 		if err != nil {
 			return err
 		}
-		defs, fixed, used, comps, err := resolveComponents(in.Components, heads)
+		pv, err := fixSalary(ctx, tx, cid, a, e, from, in, heads, nil)
 		if err != nil {
-			return err
-		}
-		pv, full, err := previewStructure(ctx, tx, e, defs, fixed, used, from)
-		if err != nil {
-			return err
-		}
-		if pv.MonthlyGrossPaise <= 0 {
-			return domerr.Validation(map[string]string{"components": "the structure must have a positive gross"})
-		}
-		prev, err := tx.OpenStructureForUpdate(ctx, empID)
-		if err != nil {
-			return err
-		}
-		if prev != nil {
-			pf, _ := time.Parse("2006-01-02", prev.EffectiveFrom)
-			if !from.After(pf) {
-				return domerr.Conflict("the new structure must start after the current one (" + prev.EffectiveFrom + ")")
-			}
-			if err := tx.CloseStructure(ctx, prev.ID, from); err != nil {
-				return err
-			}
-		}
-		sid, err := tx.InsertStructure(ctx, empID, from, pv.AnnualCTCPaise, pv.MonthlyGrossPaise, pv.MonthlyNetPaise, in.Note, a.UserID)
-		if err != nil {
-			return err
-		}
-		for code, c := range comps {
-			h := used[code]
-			if err := tx.InsertComponent(ctx, sid, h.ID, full[code], nullIfBlank(c.FormulaOverride)); err != nil {
-				return err
-			}
-		}
-		if prev != nil {
-			if err := queueRevisionArrears(ctx, tx, empID, from, pv.MonthlyGrossPaise-prev.MonthlyGrossPaise, a.UserID); err != nil {
-				return err
-			}
-		}
-		var pvAny any
-		if prev != nil {
-			pvAny = *prev
-		}
-		if err := audit(ctx, tx, cid, "SALARY_FIXED", "employee_salary_structures", sid.String(), pvAny,
-			map[string]any{"employee_id": empID, "emp_code": e.Code, "effective_from": in.EffectiveFrom, "monthly_gross_paise": pv.MonthlyGrossPaise, "annual_ctc_paise": pv.AnnualCTCPaise, "components": in.Components}, in.Note); err != nil {
 			return err
 		}
 		out, err = loadHistory(ctx, tx, empID)
@@ -288,6 +244,69 @@ func (s *Service) AssignStructure(ctx context.Context, a domain.Actor, empID uui
 		return err
 	})
 	return
+}
+
+// fixSalary fixes or revises one employee's salary from `from`: it validates the structure, closes the open one the day
+// before, stores the new structure with its components, queues arrears for a backdated revision and audits it.
+// tmpl is the group template the structure comes from (nil for an individual fixation).
+func fixSalary(ctx context.Context, tx Tx, cid uuid.UUID, a domain.Actor, e EmpFacts, from time.Time, in StructureInput, heads []HeadView, tmpl *uuid.UUID) (PreviewView, error) {
+	var zero PreviewView
+	if from.Before(e.DOJ) {
+		return zero, domerr.Validation(map[string]string{"effective_from": "cannot be before the date of joining (" + timeutil.DisplayDate(e.DOJ) + ")"})
+	}
+	defs, fixed, used, comps, err := resolveComponents(in.Components, heads)
+	if err != nil {
+		return zero, err
+	}
+	pv, full, err := previewStructure(ctx, tx, e, defs, fixed, used, from)
+	if err != nil {
+		return zero, err
+	}
+	if pv.MonthlyGrossPaise <= 0 {
+		return zero, domerr.Validation(map[string]string{"components": "the structure must have a positive gross"})
+	}
+	prev, err := tx.OpenStructureForUpdate(ctx, e.ID)
+	if err != nil {
+		return zero, err
+	}
+	if prev != nil {
+		pf, _ := time.Parse("2006-01-02", prev.EffectiveFrom)
+		if !from.After(pf) {
+			return zero, domerr.Conflict("the new structure must start after the current one (" + prev.EffectiveFrom + ")")
+		}
+		if err := tx.CloseStructure(ctx, prev.ID, from); err != nil {
+			return zero, err
+		}
+	}
+	sid, err := tx.InsertStructure(ctx, e.ID, from, pv.AnnualCTCPaise, pv.MonthlyGrossPaise, pv.MonthlyNetPaise, in.Note, a.UserID)
+	if err != nil {
+		return zero, err
+	}
+	for code, c := range comps {
+		h := used[code]
+		if err := tx.InsertComponent(ctx, sid, h.ID, full[code], nullIfBlank(c.FormulaOverride)); err != nil {
+			return zero, err
+		}
+	}
+	if tmpl != nil {
+		if err := tx.SetStructureTemplate(ctx, sid, *tmpl); err != nil {
+			return zero, err
+		}
+	}
+	if prev != nil {
+		if err := queueRevisionArrears(ctx, tx, e.ID, from, pv.MonthlyGrossPaise-prev.MonthlyGrossPaise, a.UserID); err != nil {
+			return zero, err
+		}
+	}
+	var pvAny any
+	if prev != nil {
+		pvAny = *prev
+	}
+	next := map[string]any{"employee_id": e.ID, "emp_code": e.Code, "effective_from": from.Format("2006-01-02"), "monthly_gross_paise": pv.MonthlyGrossPaise, "annual_ctc_paise": pv.AnnualCTCPaise, "components": in.Components}
+	if tmpl != nil {
+		next["template_id"] = *tmpl
+	}
+	return pv, audit(ctx, tx, cid, "SALARY_FIXED", "employee_salary_structures", sid.String(), pvAny, next, in.Note)
 }
 
 func nullIfBlank(s *string) *string {

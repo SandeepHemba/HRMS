@@ -250,6 +250,10 @@ func (t *financeTx) Advances(ctx context.Context, sc finance.Scope, status strin
 			w = ` AND e.supervisor_id=$2`
 		}
 	}
+	if sc.Project != nil {
+		args = append(args, *sc.Project)
+		w += ` AND e.project_id=$` + itoa(len(args))
+	}
 	if status != "" {
 		args = append(args, status)
 		w += ` AND a.status=$` + itoa(len(args))

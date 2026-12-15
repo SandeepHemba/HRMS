@@ -9,6 +9,8 @@ import (
 	"strings"
 	"testing"
 
+	"github.com/google/uuid"
+
 	"github.com/SandeepHemba/HRMS/shared/events"
 )
 
@@ -118,5 +120,39 @@ func TestAttendanceLeavePayrollAndAuthMails(t *testing.T) {
 	}
 	if !strings.Contains(m.out[2].body, "₹45678.90") || !strings.Contains(m.out[3].body, "123456") || m.out[3].to[0] != "t@x.co" {
 		t.Fatalf("bodies: %q / %q", m.out[2].body, m.out[3].body)
+	}
+}
+
+type settleSpy struct {
+	status, msg string
+	calls       int
+}
+
+func (s *settleSpy) Settle(_ context.Context, _, _ uuid.UUID, status, msg string) error {
+	s.status, s.msg = status, msg
+	s.calls++
+	return nil
+}
+
+type failingMailer struct{}
+
+func (failingMailer) Send(context.Context, []string, string, string) error {
+	return errors.New("smtp: connection refused")
+}
+
+func TestAttendanceNoticeSettlesTheDeliveryLog(t *testing.T) {
+	ctx := context.Background()
+	m, log := &mailerSpy{}, &settleSpy{}
+	n := &AttendanceNotifier{Mailer: m, Log: quiet, Deliveries: log}
+	ev := events.AttendanceNotice{CompanyID: uuid.New(), LogID: uuid.New(), To: []string{"a@x.co"}, Subject: "Reminder", Body: "hello"}
+	if err := n.Handle(ctx, msg(t, events.SubjectAttNotice, ev)); err != nil || len(m.out) != 1 || log.status != "SENT" || log.msg != "" {
+		t.Fatalf("sent: %v %+v %+v", err, m.out, log)
+	}
+	n.Mailer = failingMailer{}
+	if err := n.Handle(ctx, msg(t, events.SubjectAttNotice, ev)); err == nil || log.status != "FAILED" || !strings.Contains(log.msg, "connection refused") {
+		t.Fatalf("a failed send is recorded and retried: %v %+v", err, log)
+	}
+	if err := n.Handle(ctx, Message{Subject: events.SubjectAttNotice, Data: []byte("{")}); !isPermanent(err) {
+		t.Fatalf("undecodable is permanent: %v", err)
 	}
 }

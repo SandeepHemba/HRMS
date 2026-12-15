@@ -32,13 +32,13 @@ export const platformApi = {
 }
 
 export const orgApi = {
-  list: <V>(kind: 'departments' | 'designations' | 'locations' | 'shifts') => http.get<T.Items<V>>(`/org/${kind}`),
+  list: <V>(kind: 'departments' | 'designations' | 'locations' | 'shifts' | 'projects') => http.get<T.Items<V>>(`/org/${kind}`),
   create: <V>(kind: string, body: unknown) => http.post<V>(`/org/${kind}`, body),
   update: <V>(kind: string, id: string, body: unknown) => http.put<V>(`/org/${kind}/${id}`, body),
 }
 
 export const employeeApi = {
-  list: (q: { q?: string; status?: string; department_id?: string; supervisor_id?: string; page?: number; page_size?: number }) =>
+  list: (q: { q?: string; status?: string; department_id?: string; project_id?: string; supervisor_id?: string; page?: number; page_size?: number }) =>
     http.get<T.EmployeePage>('/employees', q),
   get: (id: string) => http.get<T.Employee>(`/employees/${id}`),
   me: () => http.get<T.Employee>('/employees/me'),
@@ -47,6 +47,8 @@ export const employeeApi = {
   setStatus: (id: string, b: { status: T.EmployeeStatus; exit_date?: string; reason?: string }) =>
     http.post<T.Employee>(`/employees/${id}/status`, b),
   resetPassword: (id: string) => http.post<T.EmployeeCreated>(`/employees/${id}/reset-password`, {}),
+  movements: (id: string | 'me') => http.get<T.Items<T.Movement>>(`/employees/${id}/transfers`),
+  recordMovement: (id: string, b: T.MovementInput) => http.post<T.Employee>(`/employees/${id}/transfers`, b),
 }
 
 export const attendanceApi = {
@@ -54,7 +56,7 @@ export const attendanceApi = {
   checkIn: (pos?: { lat: number; lng: number }) => http.post<T.AttSession>('/attendance/check-in', pos),
   checkOut: (pos?: { lat: number; lng: number }) => http.post<T.AttSession>('/attendance/check-out', pos),
   mine: (from?: string, to?: string) => http.get<T.Items<T.DayRow>>('/attendance/me', { from, to }),
-  team: (q: { from?: string; to?: string; employee_id?: string }) => http.get<T.Items<T.DayRow>>('/attendance/team', q),
+  team: (q: { from?: string; to?: string; employee_id?: string; project_id?: string }) => http.get<T.Items<T.DayRow>>('/attendance/team', q),
   autoAbsent: (from?: string, to?: string) => http.get<T.Items<T.AutoAbsent>>('/attendance/auto-absent', { from, to }),
   verifyDay: (b: { employee_id: string; business_date: string; note?: string }) => http.post<T.EntryResult>('/attendance/team/verify', b),
   teamEntry: (b: T.EntryInput) => http.put<T.EntryResult>('/attendance/team/entry', b),

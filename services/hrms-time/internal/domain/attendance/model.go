@@ -139,6 +139,7 @@ type DaySummary struct {
 type DailyRecord struct {
 	CompanyID    uuid.UUID
 	EmployeeID   uuid.UUID
+	ProjectCode  *string
 	BusinessDate time.Time
 	Status       string
 	FirstIn      *time.Time
@@ -254,4 +255,5 @@ type TeamFilter struct {
 	From, To        time.Time
 	ScopeSupervisor *uuid.UUID
 	EmployeeID      *uuid.UUID
+	ProjectID       *uuid.UUID
 }

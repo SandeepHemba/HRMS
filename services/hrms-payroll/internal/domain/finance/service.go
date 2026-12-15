@@ -100,6 +100,8 @@ func employee(ctx context.Context, tx Tx, id uuid.UUID) (EmpInfo, error) {
 type Scope struct {
 	Mode string
 	Me   uuid.UUID
+	// Project limits a list to the employees of one project (nil: no limit).
+	Project *uuid.UUID
 }
 
 func scopeOf(ctx context.Context, tx Tx, a domain.Actor, mode string) (Scope, error) {

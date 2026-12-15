@@ -13,6 +13,7 @@ import (
 type Tx interface {
 	MasterTx
 	StructureTx
+	TemplateTx
 	LoaderTx
 	TaxDeclTx
 	ComputeTx

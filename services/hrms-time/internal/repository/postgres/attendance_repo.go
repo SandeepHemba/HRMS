@@ -246,10 +246,10 @@ func (t *attTx) DailyRange(ctx context.Context, employeeID uuid.UUID, from, to t
 }
 
 func (t *attTx) TeamDaily(ctx context.Context, f attendance.TeamFilter) ([]attendance.DailyRecord, error) {
-	rows, err := t.q.ListTeamDaily(ctx, db.ListTeamDailyParams{FromDate: f.From, ToDate: f.To, ScopeSupervisor: f.ScopeSupervisor, EmployeeID: f.EmployeeID})
+	rows, err := t.q.ListTeamDaily(ctx, db.ListTeamDailyParams{FromDate: f.From, ToDate: f.To, ScopeSupervisor: f.ScopeSupervisor, EmployeeID: f.EmployeeID, ProjectID: f.ProjectID})
 	var out []attendance.DailyRecord
 	for _, r := range rows {
-		out = append(out, attendance.DailyRecord{EmployeeID: r.EmployeeID, EmpCode: r.EmpCode, EmployeeName: r.EmployeeName, BusinessDate: r.BusinessDate,
+		out = append(out, attendance.DailyRecord{EmployeeID: r.EmployeeID, EmpCode: r.EmpCode, EmployeeName: r.EmployeeName, ProjectCode: r.ProjectCode, BusinessDate: r.BusinessDate,
 			Status: string(r.Status), FirstIn: r.FirstIn, LastOut: r.LastOut, WorkedMin: int(r.WorkedMin), LateMin: int(r.LateMin),
 			Source: string(r.Source), VerifiedBy: r.VerifiedBy, VerifiedAt: r.VerifiedAt, VerificationNote: deref(r.VerificationNote),
 			ClientReference: deref(r.ClientReference)})

@@ -32,6 +32,8 @@ type ItemView struct {
 	EmployeeID   uuid.UUID  `json:"employee_id"`
 	EmpCode      string     `json:"emp_code"`
 	EmployeeName string     `json:"employee_name"`
+	ProjectID    *uuid.UUID `json:"project_id,omitempty"`
+	ProjectCode  string     `json:"project_code,omitempty"`
 	PaidDays     float64    `json:"paid_days"`
 	LOPDays      float64    `json:"lop_days"`
 	OTMinutes    int        `json:"overtime_minutes"`
@@ -145,6 +147,8 @@ type EmpRow struct {
 	PAN, UAN, ESIC, BankName, Last4, IFSC string
 	WeeklyOff                             []int16
 	FullDayMin                            int
+	ProjectID                             *uuid.UUID
+	ProjectCode                           string
 }
 
 // StructRow is a salary structure in force, with its components.

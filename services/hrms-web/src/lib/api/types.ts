@@ -52,6 +52,11 @@ export interface PresignedFile { url: string; expires_at: string }
 export interface Department { id: string; code: string; name: string; parent_id?: string; active: boolean }
 export interface Designation { id: string; code: string; name: string; id_prefix: string; active: boolean }
 export interface Location { id: string; code: string; name: string; address: string; capture_gps: boolean; active: boolean }
+export type ProjectStatus = 'PLANNED' | 'ACTIVE' | 'ON_HOLD' | 'COMPLETED'
+export interface Project {
+  id: string; code: string; name: string; client_name: string; location_id?: string; location?: string
+  start_date?: string; end_date?: string; status: ProjectStatus; employee_count: number
+}
 export interface Shift {
   id: string; code: string; name: string; start_time: string; end_time: string; is_overnight: boolean
   grace_in_min: number; half_day_min: number; full_day_min: number; weekly_off: number[]; active: boolean
@@ -63,15 +68,25 @@ export interface Employee {
   id: string; user_id: string; emp_code: string; first_name: string; last_name: string
   gender?: string; dob?: string; email?: string; mobile?: string; role: Role
   department_id?: string; department?: string; designation_id: string; designation?: string
-  location_id?: string; location?: string; shift_id?: string; shift?: string
+  location_id?: string; location?: string; project_id?: string; project_code?: string; project?: string; shift_id?: string; shift?: string
   supervisor_id?: string; supervisor_code?: string; supervisor_name?: string
   doj: string; doj_locked?: boolean; status: EmployeeStatus; exit_date?: string; exit_reason?: string; account_status: string; created_at: string
+}
+export type MovementType = 'TRANSFER' | 'PROMOTION' | 'TRANSFER_AND_PROMOTION'
+export interface MovementChange { from: string | null; to: string | null }
+export interface Movement {
+  id: string; type: MovementType; effective_date: string; remarks: string; source: 'ACTION' | 'PROFILE_UPDATE'; approved_by: string; created_at: string
+  department?: MovementChange; designation?: MovementChange; location?: MovementChange; project?: MovementChange; supervisor?: MovementChange
+}
+export interface MovementInput {
+  effective_date: string; remarks: string
+  department_id?: string; designation_id?: string; location_id?: string; project_id?: string; supervisor_id?: string
 }
 export interface EmployeeCreated extends Employee { temporary_password: string }
 export interface EmployeePage { items: Employee[]; total: number; page: number; page_size: number }
 export interface EmployeeInput {
   first_name: string; last_name?: string; gender?: string; dob?: string; email?: string; mobile?: string
-  department_id?: string | null; designation_id: string; location_id?: string | null; shift_id?: string | null
+  department_id?: string | null; designation_id: string; location_id?: string | null; project_id?: string | null; shift_id?: string | null
   supervisor_id?: string | null; doj?: string; role?: 'EMPLOYEE' | 'SUPERVISOR'
 }
 
@@ -84,7 +99,7 @@ export interface Today {
   state: 'CHECKED_IN' | 'NOT_CHECKED_IN'; business_date: string; open_session?: AttSession; sessions: AttSession[]
 }
 export interface DayRow {
-  employee_id: string; emp_code?: string; employee_name?: string; business_date: string
+  employee_id: string; emp_code?: string; employee_name?: string; project_code?: string; business_date: string
   status: string; first_in?: string; last_out?: string; worked_min: number; late_min: number
   /** Payable overtime: time worked inside an approved slot. */
   approved_ot_minutes?: number

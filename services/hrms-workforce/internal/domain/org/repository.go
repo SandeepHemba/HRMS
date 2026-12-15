@@ -26,6 +26,11 @@ type Tx interface {
 	CreateLocation(ctx context.Context, companyID uuid.UUID, code, name, address string, gps bool) (Location, error)
 	UpdateLocation(ctx context.Context, id uuid.UUID, name, address string, gps, active bool) (Location, error)
 
+	ListProjects(ctx context.Context) ([]Project, error)
+	GetProject(ctx context.Context, id uuid.UUID) (Project, error)
+	CreateProject(ctx context.Context, companyID uuid.UUID, code string, spec ProjectSpec) (Project, error)
+	UpdateProject(ctx context.Context, id uuid.UUID, spec ProjectSpec) (Project, error)
+
 	ListShifts(ctx context.Context) ([]Shift, error)
 	GetShift(ctx context.Context, id uuid.UUID) (Shift, error)
 	CreateShift(ctx context.Context, companyID uuid.UUID, code, name string, spec ShiftSpec) (Shift, error)

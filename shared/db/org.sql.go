@@ -7,6 +7,7 @@ package db
 
 import (
 	"context"
+	"time"
 
 	"github.com/google/uuid"
 	"github.com/jackc/pgx/v5/pgtype"
@@ -105,6 +106,50 @@ func (q *Queries) CreateLocation(ctx context.Context, arg CreateLocationParams) 
 		&i.Address,
 		&i.CaptureGps,
 		&i.Active,
+		&i.CreatedAt,
+		&i.UpdatedAt,
+	)
+	return i, err
+}
+
+const createProject = `-- name: CreateProject :one
+INSERT INTO projects (company_id, code, name, client_name, location_id, start_date, end_date, status)
+VALUES ($1, $2, $3, $4, $5, $6, $7, $8) RETURNING id, company_id, code, name, client_name, location_id, start_date, end_date, status, created_at, updated_at
+`
+
+type CreateProjectParams struct {
+	CompanyID  uuid.UUID
+	Code       string
+	Name       string
+	ClientName string
+	LocationID *uuid.UUID
+	StartDate  *time.Time
+	EndDate    *time.Time
+	Status     string
+}
+
+func (q *Queries) CreateProject(ctx context.Context, arg CreateProjectParams) (Project, error) {
+	row := q.db.QueryRow(ctx, createProject,
+		arg.CompanyID,
+		arg.Code,
+		arg.Name,
+		arg.ClientName,
+		arg.LocationID,
+		arg.StartDate,
+		arg.EndDate,
+		arg.Status,
+	)
+	var i Project
+	err := row.Scan(
+		&i.ID,
+		&i.CompanyID,
+		&i.Code,
+		&i.Name,
+		&i.ClientName,
+		&i.LocationID,
+		&i.StartDate,
+		&i.EndDate,
+		&i.Status,
 		&i.CreatedAt,
 		&i.UpdatedAt,
 	)
@@ -214,6 +259,29 @@ func (q *Queries) GetLocation(ctx context.Context, id uuid.UUID) (Location, erro
 		&i.Address,
 		&i.CaptureGps,
 		&i.Active,
+		&i.CreatedAt,
+		&i.UpdatedAt,
+	)
+	return i, err
+}
+
+const getProject = `-- name: GetProject :one
+SELECT id, company_id, code, name, client_name, location_id, start_date, end_date, status, created_at, updated_at FROM projects WHERE id = $1
+`
+
+func (q *Queries) GetProject(ctx context.Context, id uuid.UUID) (Project, error) {
+	row := q.db.QueryRow(ctx, getProject, id)
+	var i Project
+	err := row.Scan(
+		&i.ID,
+		&i.CompanyID,
+		&i.Code,
+		&i.Name,
+		&i.ClientName,
+		&i.LocationID,
+		&i.StartDate,
+		&i.EndDate,
+		&i.Status,
 		&i.CreatedAt,
 		&i.UpdatedAt,
 	)
@@ -337,6 +405,63 @@ func (q *Queries) ListLocations(ctx context.Context) ([]Location, error) {
 			&i.Active,
 			&i.CreatedAt,
 			&i.UpdatedAt,
+		); err != nil {
+			return nil, err
+		}
+		items = append(items, i)
+	}
+	if err := rows.Err(); err != nil {
+		return nil, err
+	}
+	return items, nil
+}
+
+const listProjects = `-- name: ListProjects :many
+SELECT p.id, p.company_id, p.code, p.name, p.client_name, p.location_id, p.start_date, p.end_date, p.status, p.created_at, p.updated_at, l.name AS location_name,
+       (SELECT count(*) FROM employees e WHERE e.project_id = p.id AND e.status <> 'EXITED')::bigint AS employee_count
+FROM projects p LEFT JOIN locations l ON l.id = p.location_id
+ORDER BY p.code
+`
+
+type ListProjectsRow struct {
+	ID            uuid.UUID
+	CompanyID     uuid.UUID
+	Code          string
+	Name          string
+	ClientName    string
+	LocationID    *uuid.UUID
+	StartDate     *time.Time
+	EndDate       *time.Time
+	Status        string
+	CreatedAt     time.Time
+	UpdatedAt     time.Time
+	LocationName  *string
+	EmployeeCount int64
+}
+
+func (q *Queries) ListProjects(ctx context.Context) ([]ListProjectsRow, error) {
+	rows, err := q.db.Query(ctx, listProjects)
+	if err != nil {
+		return nil, err
+	}
+	defer rows.Close()
+	items := []ListProjectsRow{}
+	for rows.Next() {
+		var i ListProjectsRow
+		if err := rows.Scan(
+			&i.ID,
+			&i.CompanyID,
+			&i.Code,
+			&i.Name,
+			&i.ClientName,
+			&i.LocationID,
+			&i.StartDate,
+			&i.EndDate,
+			&i.Status,
+			&i.CreatedAt,
+			&i.UpdatedAt,
+			&i.LocationName,
+			&i.EmployeeCount,
 		); err != nil {
 			return nil, err
 		}
@@ -480,6 +605,49 @@ func (q *Queries) UpdateLocation(ctx context.Context, arg UpdateLocationParams) 
 		&i.Address,
 		&i.CaptureGps,
 		&i.Active,
+		&i.CreatedAt,
+		&i.UpdatedAt,
+	)
+	return i, err
+}
+
+const updateProject = `-- name: UpdateProject :one
+UPDATE projects SET name = $1, client_name = $2, location_id = $3,
+       start_date = $4, end_date = $5, status = $6
+WHERE id = $7 RETURNING id, company_id, code, name, client_name, location_id, start_date, end_date, status, created_at, updated_at
+`
+
+type UpdateProjectParams struct {
+	Name       string
+	ClientName string
+	LocationID *uuid.UUID
+	StartDate  *time.Time
+	EndDate    *time.Time
+	Status     string
+	ID         uuid.UUID
+}
+
+func (q *Queries) UpdateProject(ctx context.Context, arg UpdateProjectParams) (Project, error) {
+	row := q.db.QueryRow(ctx, updateProject,
+		arg.Name,
+		arg.ClientName,
+		arg.LocationID,
+		arg.StartDate,
+		arg.EndDate,
+		arg.Status,
+		arg.ID,
+	)
+	var i Project
+	err := row.Scan(
+		&i.ID,
+		&i.CompanyID,
+		&i.Code,
+		&i.Name,
+		&i.ClientName,
+		&i.LocationID,
+		&i.StartDate,
+		&i.EndDate,
+		&i.Status,
 		&i.CreatedAt,
 		&i.UpdatedAt,
 	)

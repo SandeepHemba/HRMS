@@ -47,12 +47,12 @@ func (t *financeTx) UpdateExpenseHead(ctx context.Context, id uuid.UUID, in fina
 // Claims
 // ---------------------------------------------------------------------------
 
-const claimSelect = `SELECT c.id, c.claim_no, c.employee_id, e.emp_code, trim(e.first_name||' '||e.last_name), c.title, c.program_advance_id, pa.program_name, c.status,
+const claimSelect = `SELECT c.id, c.claim_no, c.employee_id, e.emp_code, trim(e.first_name||' '||e.last_name), pr.code, c.title, c.program_advance_id, pa.program_name, c.status,
 	c.total_claimed_paise, c.total_approved_paise, c.advance_adjusted_paise, c.net_payable_paise, c.payment_ref, c.supervisor_notes, c.admin_notes, to_char(c.created_at AT TIME ZONE 'UTC','YYYY-MM-DD"T"HH24:MI:SS"Z"')
-	FROM expense_claims c JOIN employees e ON e.id=c.employee_id LEFT JOIN program_advances pa ON pa.id=c.program_advance_id`
+	FROM expense_claims c JOIN employees e ON e.id=c.employee_id LEFT JOIN projects pr ON pr.id=e.project_id LEFT JOIN program_advances pa ON pa.id=c.program_advance_id`
 
 func scanClaim(r pgx.Row) (v finance.ClaimView, err error) {
-	err = r.Scan(&v.ID, &v.No, &v.EmployeeID, &v.EmpCode, &v.EmployeeName, &v.Title, &v.AdvanceID, &v.Program, &v.Status, &v.Claimed, &v.Approved, &v.Adjusted, &v.NetPayable, &v.PaymentRef, &v.SupNotes, &v.AdminNotes, &v.CreatedAt)
+	err = r.Scan(&v.ID, &v.No, &v.EmployeeID, &v.EmpCode, &v.EmployeeName, &v.ProjectCode, &v.Title, &v.AdvanceID, &v.Program, &v.Status, &v.Claimed, &v.Approved, &v.Adjusted, &v.NetPayable, &v.PaymentRef, &v.SupNotes, &v.AdminNotes, &v.CreatedAt)
 	return
 }
 
@@ -102,6 +102,10 @@ func (t *financeTx) Claims(ctx context.Context, sc finance.Scope, status string,
 		} else {
 			w = ` AND e.supervisor_id=$2`
 		}
+	}
+	if sc.Project != nil {
+		args = append(args, *sc.Project)
+		w += ` AND e.project_id=$` + itoa(len(args))
 	}
 	if status != "" {
 		args = append(args, status)

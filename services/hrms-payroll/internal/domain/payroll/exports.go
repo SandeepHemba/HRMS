@@ -33,6 +33,7 @@ type ExportRow struct {
 	Status                  string
 	ExitDate                *time.Time
 	Payout                  string // PAYABLE, ON_HOLD or RELEASED
+	ProjectID               *uuid.UUID
 }
 
 type exItem struct {
@@ -67,6 +68,12 @@ func (e exItem) line(code string) int64 {
 
 // BuildExport assembles the report tables for a run: register, statutory or tds-24q.
 func (s *Service) BuildExport(ctx context.Context, a domain.Actor, runID uuid.UUID, typ, format string) (tables []Table, base string, err error) {
+	return s.BuildExportFor(ctx, a, runID, typ, format, nil)
+}
+
+// BuildExportFor is BuildExport limited to the employees of one project (nil: everyone). The file name carries the
+// filter so a project file is never mistaken for the whole run.
+func (s *Service) BuildExportFor(ctx context.Context, a domain.Actor, runID uuid.UUID, typ, format string, project *uuid.UUID) (tables []Table, base string, err error) {
 	switch typ {
 	case "register", "bank-advice", "statutory", "tds-24q", "epf-ecr", "esic", "pt-lwf":
 	default:
@@ -81,12 +88,18 @@ func (s *Service) BuildExport(ctx context.Context, a domain.Actor, runID uuid.UU
 			return domerr.Conflict("process the run before downloading reports")
 		}
 		base = fmt.Sprintf("%s-%d-%02d", typ, run.PayYear, run.PayMonth)
+		if project != nil {
+			base += "-project"
+		}
 		rows, err := tx.ExportRows(ctx, runID)
 		if err != nil {
 			return err
 		}
 		var items []exItem
 		for _, r := range rows {
+			if project != nil && (r.ProjectID == nil || *r.ProjectID != *project) {
+				continue
+			}
 			it := exItem{EmpID: r.EmpID, Code: r.Code, Name: r.Name, PaidDays: r.PaidDays, LOPDays: r.LOPDays, Gross: r.Gross, Deduct: r.Deduct, Net: r.Net, TDS: r.TDS,
 				Status: r.Status, ExitDate: r.ExitDate, Payout: r.Payout}
 			_ = json.Unmarshal(r.Snapshot, &it.Snap)

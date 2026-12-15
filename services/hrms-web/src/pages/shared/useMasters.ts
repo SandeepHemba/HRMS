@@ -1,6 +1,6 @@
 import { useQuery } from '@tanstack/react-query'
 import { employeeApi, orgApi } from '@/lib/api/endpoints'
-import type { Department, Designation, Location, Shift } from '@/lib/api/types'
+import type { Department, Designation, Location, Project, Shift } from '@/lib/api/types'
 
 /** Shared lookups for dropdowns; cached across pages. */
 export function useMasters() {
@@ -10,6 +10,13 @@ export function useMasters() {
   const shf = useQuery({ queryKey: ['org', 'shifts'], queryFn: () => orgApi.list<Shift>('shifts') })
   const act = <T extends { active: boolean }>(d?: { items: T[] }) => (d?.items ?? []).filter((x) => x.active)
   return { departments: act(dep.data), designations: act(des.data), locations: act(loc.data), shifts: act(shf.data), loading: dep.isLoading || des.isLoading || loc.isLoading || shf.isLoading }
+}
+
+/** Projects an employee can still be assigned to (everything but COMPLETED), for dropdowns. */
+export function useProjects(all = false) {
+  const q = useQuery({ queryKey: ['org', 'projects'], queryFn: () => orgApi.list<Project>('projects') })
+  const items = (q.data?.items ?? []).filter((p) => all || p.status !== 'COMPLETED')
+  return { projects: items, loading: q.isLoading }
 }
 
 export function useSupervisors() {

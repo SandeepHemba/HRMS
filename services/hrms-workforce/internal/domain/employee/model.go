@@ -53,6 +53,7 @@ type Input struct {
 	DepartmentID  *uuid.UUID `json:"department_id"`
 	DesignationID uuid.UUID  `json:"designation_id" binding:"required"`
 	LocationID    *uuid.UUID `json:"location_id"`
+	ProjectID     *uuid.UUID `json:"project_id"`
 	ShiftID       *uuid.UUID `json:"shift_id"`
 	SupervisorID  *uuid.UUID `json:"supervisor_id"`
 	DOJ           string     `json:"doj"` // required on create
@@ -77,6 +78,9 @@ type View struct {
 	Designation    *string    `json:"designation,omitempty"`
 	LocationID     *uuid.UUID `json:"location_id,omitempty"`
 	Location       *string    `json:"location,omitempty"`
+	ProjectID      *uuid.UUID `json:"project_id,omitempty"`
+	ProjectCode    *string    `json:"project_code,omitempty"`
+	Project        *string    `json:"project,omitempty"`
 	ShiftID        *uuid.UUID `json:"shift_id,omitempty"`
 	Shift          *string    `json:"shift,omitempty"`
 	SupervisorID   *uuid.UUID `json:"supervisor_id,omitempty"`
@@ -110,6 +114,7 @@ type StatusInput struct {
 type ListParams struct {
 	Status       string
 	DepartmentID *uuid.UUID
+	ProjectID    *uuid.UUID
 	SupervisorID *uuid.UUID
 	Q            string
 	Page, Size   int
@@ -131,6 +136,11 @@ type Master struct {
 	Active   bool
 }
 
+// ProjectRef is the part of a project the employee rules need.
+type ProjectRef struct {
+	Code, Status string
+}
+
 // Company carries the employee-ID settings of a company.
 type Company struct {
 	Code        string
@@ -147,12 +157,12 @@ type Record struct {
 
 // Fields are the editable employee columns after validation.
 type Fields struct {
-	FirstName, LastName                             string
-	Gender                                          *string
-	DOB                                             *time.Time
-	Email, Mobile                                   *string
-	DepartmentID, LocationID, ShiftID, SupervisorID *uuid.UUID
-	DesignationID                                   uuid.UUID
+	FirstName, LastName                                        string
+	Gender                                                     *string
+	DOB                                                        *time.Time
+	Email, Mobile                                              *string
+	DepartmentID, LocationID, ProjectID, ShiftID, SupervisorID *uuid.UUID
+	DesignationID                                              uuid.UUID
 }
 
 // NewEmployee is everything needed to create the login account and the employee row.
@@ -169,10 +179,10 @@ type NewEmployee struct {
 
 // ListQuery is the storage-level directory query.
 type ListQuery struct {
-	Status                                      *string
-	DepartmentID, SupervisorID, ScopeSupervisor *uuid.UUID
-	Q                                           *string
-	Size, Offset                                int
+	Status                                                 *string
+	DepartmentID, ProjectID, SupervisorID, ScopeSupervisor *uuid.UUID
+	Q                                                      *string
+	Size, Offset                                           int
 }
 
 func dstr(t *time.Time) *string {

@@ -59,13 +59,14 @@ func (s *Service) RequestAdvance(ctx context.Context, a domain.Actor, in Advance
 	return
 }
 
-func (s *Service) ListAdvances(ctx context.Context, a domain.Actor, mode, status string) (out []AdvanceView, err error) {
+func (s *Service) ListAdvances(ctx context.Context, a domain.Actor, mode, status string, project *uuid.UUID) (out []AdvanceView, err error) {
 	out = []AdvanceView{}
 	err = s.do(ctx, a, "program advance", func(ctx context.Context, tx Tx, _ uuid.UUID) error {
 		sc, err := scopeOf(ctx, tx, a, mode)
 		if err != nil {
 			return err
 		}
+		sc.Project = project
 		out, err = tx.Advances(ctx, sc, status)
 		return err
 	})
