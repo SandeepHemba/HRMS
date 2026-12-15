@@ -1,112 +1,69 @@
 package render
 
 import (
-	"bytes"
 	"fmt"
-	"strings"
 	"time"
-
-	"github.com/go-pdf/fpdf"
 
 	"github.com/SandeepHemba/HRMS/services/hrms-payroll/internal/domain/finance"
 
 	"github.com/SandeepHemba/HRMS/shared/timeutil"
 )
 
-// RenderFnf draws the F&F statement of account.
+// Fnf draws the full and final settlement statement of account.
 func (Renderer) Fnf(company string, v finance.FnfView, bd finance.FnfBreakdown, at time.Time) ([]byte, error) {
-	pdf := fpdf.New("P", "mm", "A4", "")
-	pdf.SetMargins(14, 14, 14)
-	pdf.SetAutoPageBreak(true, 14)
-	pdf.SetTitle("Full and final settlement "+v.EmpCode, false)
-	pdf.AddPage()
-	tr := pdf.UnicodeTranslatorFromDescriptor("")
-	pdf.SetFillColor(30, 64, 175)
-	pdf.SetTextColor(255, 255, 255)
-	pdf.SetFont("Helvetica", "B", 15)
-	pdf.CellFormat(182, 10, tr(company), "", 1, "L", true, 0, "")
-	pdf.SetTextColor(20, 20, 20)
-	pdf.Ln(2)
-	pdf.SetFont("Helvetica", "B", 12)
-	pdf.CellFormat(182, 8, "Full and Final Settlement", "", 1, "C", false, 0, "")
-	row := func(l, r string) {
-		pdf.SetFont("Helvetica", "", 9)
-		pdf.SetTextColor(100, 100, 100)
-		pdf.CellFormat(46, 5.5, l, "", 0, "L", false, 0, "")
-		pdf.SetTextColor(20, 20, 20)
-		pdf.SetFont("Helvetica", "B", 9)
-		pdf.CellFormat(136, 5.5, tr(r), "", 1, "L", false, 0, "")
+	d := newDoc("P", "Full and final settlement "+v.EmpCode, company,
+		fmt.Sprintf("Full and final settlement - %s (%s)", v.EmployeeName, v.EmpCode),
+		"Generated "+timeutil.DisplayDateTime(at)+". Computer-generated; it does not require a signature.")
+
+	d.band(blue, company, 15, "")
+	d.font("B", 12, ink)
+	d.CellFormat(d.w, 8, "Full and Final Settlement", "", 1, "C", false, 0, "")
+	field := func(l, r string) {
+		d.row(5.5, false, cell{w: 46, text: l, rgb: grey}, cell{w: 136, text: orDash(r), style: "B"})
 	}
-	row("Employee", v.EmployeeName+" ("+v.EmpCode+")")
-	row("Designation", v.Designation)
-	row("Date of joining", timeutil.DisplayISODate(v.DOJ))
-	row("Last working day", timeutil.DisplayISODate(v.LastWorkingDay))
-	row("Completed service", fmt.Sprintf("%d year(s)", v.CompletedYears))
-	row("Reason for exit", v.ExitReason)
-	pdf.Ln(2)
-	line := func(label, note string, amt int64, bold bool) {
+	field("Employee", v.EmployeeName+" ("+v.EmpCode+")")
+	field("Designation", v.Designation)
+	field("Date of joining", timeutil.DisplayISODate(v.DOJ))
+	field("Last working day", timeutil.DisplayISODate(v.LastWorkingDay))
+	field("Completed service", plural(v.CompletedYears, "year", "years"))
+	field("Reason for exit", v.ExitReason)
+	d.Ln(2)
+
+	line := func(lbl, note string, amt int64, bold bool) {
 		st := ""
 		if bold {
 			st = "B"
 		}
-		pdf.SetFont("Helvetica", st, 9)
-		pdf.CellFormat(100, 6, tr(label), "B", 0, "L", false, 0, "")
-		pdf.SetFont("Helvetica", "", 8)
-		pdf.CellFormat(42, 6, tr(note), "B", 0, "L", false, 0, "")
-		pdf.SetFont("Helvetica", st, 9)
-		pdf.CellFormat(40, 6, "Rs. "+inr(amt), "B", 1, "R", false, 0, "")
-	}
-	head := func(t string) {
-		pdf.Ln(1.5)
-		pdf.SetFont("Helvetica", "B", 10)
-		pdf.SetFillColor(238, 242, 255)
-		pdf.CellFormat(182, 6.5, t, "", 1, "L", true, 0, "")
+		d.row(6, true, cell{w: 88, text: lbl, style: st}, cell{w: 54, text: note, size: 8, rgb: grey}, cell{w: 40, text: money(amt), style: st, align: "R"})
 	}
 	rows := finance.StatementLines(v, bd)
 	section := func(recovery bool) {
 		for _, l := range rows {
 			if l.Recovery == recovery {
-				note := []rune(l.Note)
-				if len(note) > 34 {
-					note = append(note[:33], '.')
-				}
-				line(l.Label, string(note), l.Amount, false)
+				line(l.Label, l.Note, l.Amount, false)
 			}
 		}
 	}
-	head("Payable to the employee")
+	d.Ln(1.5)
+	d.heading("Payable to the employee", ink)
 	section(false)
 	line("Total payable", "", v.TotalEarningsPaise, true)
-	head("Recovered from the employee")
+	d.Ln(1.5)
+	d.heading("Recovered from the employee", ink)
 	section(true)
 	line("Total recovered", "", v.TotalRecoveriesPaise, true)
-	pdf.Ln(2)
-	pdf.SetFont("Helvetica", "B", 11)
-	label := "Net amount payable to the employee"
-	if v.NetPayablePaise < 0 {
-		label = "Net amount recoverable from the employee"
-	}
-	pdf.CellFormat(142, 8, label, "", 0, "L", false, 0, "")
-	n := v.NetPayablePaise
+	d.Ln(2)
+
+	name, n := "Net amount payable to the employee", v.NetPayablePaise
 	if n < 0 {
-		n = -n
+		name, n = "Net amount recoverable from the employee", -n
 	}
-	pdf.CellFormat(40, 8, "Rs. "+inr(n), "", 1, "R", false, 0, "")
+	d.total(name, money(n), true)
 	if v.GratuityPaise > 0 {
-		pdf.SetFont("Helvetica", "", 8)
-		pdf.CellFormat(182, 5, "Gratuity exempt from tax: Rs. "+inr(v.GratuityExemptPaise)+"; taxable: Rs. "+inr(v.GratuityTaxablePaise)+".", "", 1, "L", false, 0, "")
+		d.row(5, false, cell{w: d.w, size: 8, text: "Gratuity exempt from tax: " + money(v.GratuityExemptPaise) + "; taxable: " + money(v.GratuityTaxablePaise) + "."})
 	}
 	if v.PaidOn != nil && v.PaymentMode != nil && v.PaymentReference != nil {
-		pdf.SetFont("Helvetica", "B", 9)
-		pdf.CellFormat(182, 6, tr("Paid on "+timeutil.DisplayISODate(*v.PaidOn)+" by "+strings.ReplaceAll(*v.PaymentMode, "_", " ")+", reference "+*v.PaymentReference), "", 1, "L", false, 0, "")
+		d.row(6, false, cell{w: d.w, style: "B", text: "Paid on " + timeutil.DisplayISODate(*v.PaidOn) + " by " + label(*v.PaymentMode) + ", reference " + *v.PaymentReference})
 	}
-	pdf.Ln(4)
-	pdf.SetFont("Helvetica", "I", 8)
-	pdf.SetTextColor(110, 110, 110)
-	pdf.CellFormat(182, 5, "Generated "+timeutil.DisplayDateTime(at)+".", "", 1, "L", false, 0, "")
-	var buf bytes.Buffer
-	if err := pdf.Output(&buf); err != nil {
-		return nil, err
-	}
-	return buf.Bytes(), nil
+	return d.bytes()
 }

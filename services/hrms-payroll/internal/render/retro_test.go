@@ -2,9 +2,6 @@ package render
 
 import (
 	"bytes"
-	"compress/zlib"
-	"io"
-	"regexp"
 	"strings"
 	"testing"
 	"time"
@@ -12,19 +9,13 @@ import (
 	"github.com/google/uuid"
 
 	"github.com/SandeepHemba/HRMS/services/hrms-payroll/internal/domain/payroll"
+	"github.com/SandeepHemba/HRMS/shared/pdftext"
 )
 
-// pdfText returns the text of every compressed stream of a PDF, enough to find what a page says.
+// pdfText returns what a PDF says, read back from its content streams.
 func pdfText(t *testing.T, b []byte) string {
 	t.Helper()
-	var out strings.Builder
-	for _, m := range regexp.MustCompile(`(?s)stream\r?\n(.*?)\r?\nendstream`).FindAllSubmatch(b, -1) {
-		if r, err := zlib.NewReader(bytes.NewReader(m[1])); err == nil {
-			d, _ := io.ReadAll(r)
-			out.Write(d)
-		}
-	}
-	return strings.NewReplacer(`\(`, "(", `\)`, ")").Replace(out.String()) // PDF strings escape parentheses
+	return pdftext.Extract(b)
 }
 
 func i64(v int64) *int64 { return &v }
@@ -59,7 +50,7 @@ func TestPayslipShowsPaymentsAndRecoveryOnlyWhenThereAreAny(t *testing.T) {
 		t.Fatalf("pdf: %d vs %d %v", len(rich), len(plain), err)
 	}
 	txt := pdfText(t, rich)
-	for _, want := range []string{"Payment Details & Retroactive Attendance Recovery", "UTR20261204", "NEFT", "10-11-2026", "ABSENT -> PRESENT", "no record -> PRESENT",
+	for _, want := range []string{"Payment Details & Retroactive Attendance Recovery", "UTR20261204", "NEFT", "Supervisor entry", "Client import", "10-11-2026", "Absent → Present", "No record → Present", "₹",
 		"Sita Supervisor", "Asha Admin", "Missed attendance of Nov 2026", "off-cycle", "CL-77", "worked, register missed"} {
 		if !strings.Contains(txt, want) {
 			t.Errorf("payslip is missing %q", want)
