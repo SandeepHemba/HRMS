@@ -22,6 +22,27 @@ export interface Line { code: string; name: string; type: 'EARNING' | 'DEDUCTION
 export interface Component { head_id?: string; head_code: string; head_name?: string; amount_paise: number; formula_override?: string | null }
 export interface Structure { id: string; effective_from: string; effective_to: string | null; annual_ctc_paise: number; monthly_gross_paise: number; monthly_net_paise: number; note: string | null; components?: Component[] }
 export interface Preview { monthly_gross_paise: number; monthly_deductions_paise: number; monthly_net_paise: number; employer_contribution_paise: number; annual_ctc_paise: number; lines: Line[]; warnings: string[] }
+export interface SalaryTemplate {
+  id: string; code: string; name: string; description: string; scope: 'GLOBAL' | 'SCOPED'
+  project_id: string | null; project: string | null; location_id: string | null; location: string | null
+  department_id: string | null; department: string | null; designation_id: string | null; designation: string | null
+  area_code: string; annual_ctc_paise: number; monthly_gross_paise: number; is_active: boolean; updated_at: string; components?: Component[]
+}
+export interface TemplateInput {
+  code?: string; name: string; description: string; project_id: string | null; location_id: string | null; department_id: string | null; designation_id: string | null
+  area_code: string; is_active?: boolean; components: Component[]
+}
+export interface BulkFilters { project_id?: string; location_id?: string; department_id?: string; designation_id?: string; area_code?: string }
+export interface BulkInput extends BulkFilters { effective_from: string; overwrite_existing: boolean; exclude_employee_ids: string[]; note: string }
+export interface BulkRow {
+  employee_id: string; emp_code: string; name: string; department: string; designation: string; project: string; location: string
+  action: 'APPLY' | 'SKIP'; skip_reason?: string; has_structure: boolean; current_from: string | null; current_ctc_paise: number | null; current_gross_paise: number | null
+  proposed_ctc_paise: number; proposed_gross_paise: number; proposed_net_paise: number; delta_ctc_paise: number
+  in_draft_run: boolean; arrears_periods: number; warnings: string[]; lines?: Line[]
+}
+export interface BulkPreview { template_id: string; effective_from: string; total: number; will_apply: number; skipped: number; in_draft_run: number; rows: BulkRow[] }
+export interface BulkResult { application_id: string; template_id: string; effective_from: string; applied: number; skipped: number; rows: BulkRow[] }
+export interface TemplateApplication { id: string; template_id: string; effective_from: string; applied_count: number; skipped_count: number; overwrite: boolean; note: string; applied_by: string; created_at: string }
 export interface StructureDoc { employee_id: string; current: Structure | null; history: Structure[]; preview?: Preview }
 export interface Profile { employee_id: string; pan: string | null; uan: string | null; esic_no: string | null; state_code: string | null; bank_name: string | null; bank_account_last4: string | null; ifsc: string | null }
 export interface DeclDoc { sec_80c_paise: number; sec_80d_paise: number; nps_80ccd1b_paise: number; hra_rent_annual_paise: number; hra_metro: boolean; other_paise: number; hra_exemption_paise?: number; landlord_pan?: string }
@@ -86,6 +107,13 @@ export const payrollApi = {
   taxSlabs: (financial_year?: string) => http.get<{ params: TaxParams[]; slabs: Slab[] }>(`${A}/tax-slabs`, { financial_year }),
   putParams: (b: TaxParams) => http.put<TaxParams>(`${A}/tax-params`, b),
   updateSlab: (id: string, b: Partial<Slab>) => http.put<Slab>(`${A}/tax-slabs/${id}`, b),
+  templates: () => http.get<{ items: SalaryTemplate[] }>(`${A}/templates`),
+  template: (id: string) => http.get<SalaryTemplate>(`${A}/templates/${id}`),
+  createTemplate: (b: TemplateInput) => http.post<SalaryTemplate>(`${A}/templates`, b),
+  updateTemplate: (id: string, b: TemplateInput) => http.put<SalaryTemplate>(`${A}/templates/${id}`, b),
+  previewTemplate: (id: string, b: Omit<BulkInput, 'note'> & { note?: string }) => http.post<BulkPreview>(`${A}/templates/${id}/preview`, b),
+  applyTemplate: (id: string, b: BulkInput) => http.post<BulkResult>(`${A}/templates/${id}/apply`, b),
+  templateApplications: (id: string) => http.get<{ items: TemplateApplication[] }>(`${A}/templates/${id}/applications`),
   structure: (emp: string) => http.get<StructureDoc>(`${A}/employees/${emp}/structure`),
   previewStructure: (emp: string, b: unknown) => http.post<StructureDoc>(`${A}/employees/${emp}/structure/preview`, b),
   assignStructure: (emp: string, b: unknown) => http.post<StructureDoc>(`${A}/employees/${emp}/structure`, b),

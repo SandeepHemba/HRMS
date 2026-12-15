@@ -16,6 +16,7 @@ import { employeeApi } from '@/lib/api/endpoints'
 import { payrollApi, type Component, type Preview, type Profile } from '@/lib/api/payroll'
 import type { Employee } from '@/lib/api/types'
 import { fmtDate, fullName } from '@/lib/format'
+import { SalaryTemplates } from './SalaryTemplates'
 import { fmtPaise, paiseToRupees, rupeesToPaise } from '@/lib/money'
 
 export function LinesTable({ lines }: { lines: { code: string; name: string; type: string; amount_paise: number }[] }) {
@@ -116,7 +117,7 @@ function ProfileEditor({ emp }: { emp: Employee }) {
   )
 }
 
-export function SalaryFixationPage() {
+function IndividualFixation() {
   const [sel, setSel] = useState<Employee | null>(null)
   const q = useQuery({ queryKey: ['employees', 'payroll-list'], queryFn: () => employeeApi.list({ status: 'ACTIVE', page_size: 100 }) })
   const cols: ColumnDef<Employee, any>[] = [
@@ -125,11 +126,17 @@ export function SalaryFixationPage() {
     { accessorKey: 'designation', header: 'Designation' }, { accessorKey: 'department', header: 'Department' },
   ]
   return (<>
-    <PageHeader title="Salary Fixation" crumbs={[{ label: 'Payroll' }]} subtitle="Assign salary structures and payroll details to employees." />
     <DataTable<Employee> columns={cols} data={q.data?.items ?? []} loading={q.isLoading} getRowId={(r) => r.id} exportName="Salary fixation"
       rowActions={(r) => <IconButton label={`Fix salary for ${fullName(r)}`} onClick={() => setSel(r)}><Wallet className="size-4" /></IconButton>} />
     <Modal open={!!sel} onClose={() => setSel(null)} size="lg" title={sel ? `${fullName(sel)} · ${sel.emp_code}` : ''}>
       {sel && <Tabs tabs={[{ id: 's', label: 'Salary structure', content: <StructureEditor emp={sel} /> }, { id: 'p', label: 'Payroll profile', content: <ProfileEditor emp={sel} /> }]} />}
     </Modal>
+  </>)
+}
+
+export function SalaryFixationPage() {
+  return (<>
+    <PageHeader title="Salary Fixation" crumbs={[{ label: 'Payroll' }]} subtitle="Assign salary structures and payroll details to employees, one by one or for a whole group." />
+    <Tabs tabs={[{ id: 'one', label: 'Individual', content: <div className="pt-4"><IndividualFixation /></div> }, { id: 'groups', label: 'Group templates', content: <div className="pt-4"><SalaryTemplates /></div> }]} />
   </>)
 }
