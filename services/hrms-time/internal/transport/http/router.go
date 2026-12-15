@@ -7,6 +7,7 @@ import (
 	"github.com/gin-gonic/gin"
 
 	"github.com/SandeepHemba/HRMS/services/hrms-time/internal/domain/attendance"
+	"github.com/SandeepHemba/HRMS/services/hrms-time/internal/domain/attnotify"
 	"github.com/SandeepHemba/HRMS/services/hrms-time/internal/domain/inbox"
 	"github.com/SandeepHemba/HRMS/services/hrms-time/internal/domain/leave"
 	"github.com/SandeepHemba/HRMS/shared/domain"
@@ -18,6 +19,7 @@ type Handlers struct {
 	Attendance *attendance.Service
 	Leave      *leave.Service
 	Inbox      *inbox.Service
+	AttNotify  *attnotify.Service
 }
 
 // Register mounts every time route under rg (normally /api/v1).

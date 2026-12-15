@@ -43,6 +43,7 @@ func (h *Handlers) registerAttendance(rg *gin.RouterGroup, mw *middleware.Auth) 
 	g.DELETE("/ot-slots/:id", assign, h.cancelOTSlot)
 
 	h.registerRegularizations(g, mw)
+	h.registerAttNotify(g, mw)
 }
 
 func (h *Handlers) adminEntry(c *gin.Context) {

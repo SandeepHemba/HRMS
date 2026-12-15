@@ -32,6 +32,9 @@ const (
 	SubjectAttRegDecided   = "hrms.attendance.reg_decided"
 	SubjectAttVerified     = "hrms.attendance.verified"   // a supervisor verified a day
 	SubjectAttOverridden   = "hrms.attendance.overridden" // a supervisor, client file or admin added or changed a day
+	// SubjectAttNotice carries one scheduled reminder or report from the attendance notification engine; the notifier
+	// mails it and records the outcome in attendance_notification_logs.
+	SubjectAttNotice = "hrms.attendance.notice"
 	// AttendanceFilter selects every attendance event.
 	AttendanceFilter = "hrms.attendance.*"
 )
@@ -51,6 +54,15 @@ type AttendanceEvent struct {
 	Remarks      string    `json:"remarks,omitempty"`
 	Reason       string    `json:"reason,omitempty"`
 	To           []string  `json:"to"`
+}
+
+// AttendanceNotice is the payload of SubjectAttNotice: a finished message for one recipient plus the delivery-log row to update.
+type AttendanceNotice struct {
+	CompanyID uuid.UUID `json:"company_id"`
+	LogID     uuid.UUID `json:"log_id"`
+	To        []string  `json:"to"`
+	Subject   string    `json:"subject"`
+	Body      string    `json:"body"`
 }
 
 const (

@@ -285,14 +285,8 @@ func (s *Service) CheckIn(ctx context.Context, a domain.Actor, in CheckInput, ip
 			EntityID: sess.ID.String(), New: map[string]any{"business_date": bd.Format(DateLayout), "late_min": late}}); err != nil {
 			return err
 		}
-		if late > 0 {
-			ev := baseEvent(emp, bd)
-			ev.CheckInAt, ev.LateMin = now.Format(time.RFC3339), late
-			ev.To = tx.Recipients(ctx, emp, true, true, false)
-			if err := tx.Publish(ctx, emp.CompanyID, events.SubjectAttLate, ev); err != nil {
-				return err
-			}
-		}
+		// Late-arrival alerts are raised by the attendance notification engine (attnotify), which honours the company's
+		// settings and writes the delivery log.
 		out = sessView(sess)
 		return nil
 	})

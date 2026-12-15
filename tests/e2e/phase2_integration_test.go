@@ -238,9 +238,20 @@ func TestPhase2OrgEmployeesAttendance(t *testing.T) {
 	if err := p.env.Owner.QueryRow(context.Background(), `SELECT check_in_lat FROM att_sessions WHERE id=$1`, s1["id"]).Scan(&lat); err != nil || lat == nil {
 		t.Fatalf("GPS must be stored for a capture_gps location (err=%v lat=%v)", err, lat)
 	}
-	late := p.outbox("hrms.attendance.late")
-	if len(late) != 1 || !contains(late[0]["to"], "ravi@acme.co") || !contains(late[0]["to"], "sita@acme.co") {
-		t.Fatalf("late alert recipients: %v", late)
+	// Late alerts come from the attendance notification engine: one notice and one delivery-log row per recipient.
+	p.must("POST", "/api/v1/attendance/admin/notifications/run", p.admin, nil, 200)
+	late := p.outbox("hrms.attendance.notice")
+	if len(late) != 2 {
+		t.Fatalf("late alert notices: %v", late)
+	}
+	got := map[string]bool{}
+	for _, n := range late {
+		for _, to := range n["to"].([]any) {
+			got[to.(string)] = true
+		}
+	}
+	if !got["ravi@acme.co"] || !got["sita@acme.co"] {
+		t.Fatalf("late alert recipients: %v", got)
 	}
 
 	// 10 h later -> check out -> PRESENT
