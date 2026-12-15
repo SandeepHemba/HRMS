@@ -3,7 +3,11 @@
 // contracts; it knows nothing about SQL, pgx or HTTP.
 package org
 
-import "github.com/google/uuid"
+import (
+	"time"
+
+	"github.com/google/uuid"
+)
 
 // DepartmentInput is the create/update payload for a department.
 type DepartmentInput struct {
@@ -92,4 +96,45 @@ type ShiftSpec struct {
 	Grace      int32
 	Half, Full int32
 	WeeklyOff  []int
+}
+
+// Project statuses. A COMPLETED project cannot receive new employees.
+const (
+	ProjectPlanned   = "PLANNED"
+	ProjectActive    = "ACTIVE"
+	ProjectOnHold    = "ON_HOLD"
+	ProjectCompleted = "COMPLETED"
+)
+
+// ProjectInput is the create/update payload for a project. Dates are YYYY-MM-DD.
+type ProjectInput struct {
+	Code       string     `json:"code" binding:"required,max=20"`
+	Name       string     `json:"name" binding:"required,max=120"`
+	ClientName string     `json:"client_name" binding:"max=120"`
+	LocationID *uuid.UUID `json:"location_id"`
+	StartDate  string     `json:"start_date"`
+	EndDate    string     `json:"end_date"`
+	Status     string     `json:"status" binding:"omitempty,oneof=PLANNED ACTIVE ON_HOLD COMPLETED"`
+}
+
+// Project is a stored project.
+type Project struct {
+	ID            uuid.UUID  `json:"id"`
+	Code          string     `json:"code"`
+	Name          string     `json:"name"`
+	ClientName    string     `json:"client_name"`
+	LocationID    *uuid.UUID `json:"location_id,omitempty"`
+	Location      *string    `json:"location,omitempty"`
+	StartDate     *string    `json:"start_date,omitempty"`
+	EndDate       *string    `json:"end_date,omitempty"`
+	Status        string     `json:"status"`
+	EmployeeCount int64      `json:"employee_count"`
+}
+
+// ProjectSpec is a validated project ready to be stored.
+type ProjectSpec struct {
+	Name, ClientName string
+	LocationID       *uuid.UUID
+	Start, End       *time.Time
+	Status           string
 }

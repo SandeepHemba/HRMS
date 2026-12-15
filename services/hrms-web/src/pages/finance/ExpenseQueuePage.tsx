@@ -1,3 +1,4 @@
+import { ProjectFilter } from '@/components/data/ProjectFilter'
 import { useMutation, useQuery, useQueryClient } from '@tanstack/react-query'
 import type { ColumnDef } from '@tanstack/react-table'
 import { useState } from 'react'
@@ -23,10 +24,11 @@ const statusOpts = (a: string[]) => a.map((s) => ({ value: s, label: label(s) })
 function Advances() {
   const qc = useQueryClient(); const toast = useToast()
   const [status, setStatus] = useState('')
+  const [project, setProject] = useState('')
   const [sel, setSel] = useState<Advance | null>(null)
   const [dlg, setDlg] = useState<'decide' | 'settle' | null>(null)
   const [f, setF] = useState({ amount: '', ref: '', mode: 'REFUND' })
-  const q = useQuery({ queryKey: ['fin', 'advances', 'admin', status], queryFn: () => financeApi.advances('admin', status || undefined) })
+  const q = useQuery({ queryKey: ['fin', 'advances', 'admin', status, project], queryFn: () => financeApi.advances('admin', status || undefined, project || undefined) })
   const done = (m: string) => { toast.success(m); setDlg(null); setSel(null); void qc.invalidateQueries({ queryKey: ['fin'] }) }
   const decide = useMutation({ mutationFn: (v: { approve: boolean; notes: string }) => financeApi.decideAdvance(sel!.id, { approve: v.approve, notes: v.notes, payment_ref: f.ref || undefined, approved_paise: f.amount ? rupeesToPaise(f.amount) : undefined }), onSuccess: (a) => done(a.status === 'REJECTED' ? 'Rejected' : 'Approved and disbursed'), onError: toast.error })
   const settle = useMutation({ mutationFn: () => financeApi.settleAdvance(sel!.id, { mode: f.mode as 'REFUND' | 'PAYROLL' }), onSuccess: () => done('Advance settled'), onError: toast.error })
@@ -37,7 +39,7 @@ function Advances() {
   ]
   return (<>
     <DataTable<Advance> columns={cols} data={q.data?.items ?? []} loading={q.isLoading} getRowId={(r) => r.id} exportName="Program advances" emptyTitle="No program advances"
-      toolbar={<Select label="Status" placeholder="All" wrapperClassName="w-full sm:w-52" value={status} onChange={(e) => setStatus(e.target.value)} options={statusOpts(ADV)} />}
+      toolbar={<><Select label="Status" placeholder="All" wrapperClassName="w-full sm:w-52" value={status} onChange={(e) => setStatus(e.target.value)} options={statusOpts(ADV)} /><ProjectFilter value={project} onChange={setProject} /></>}
       rowActions={(r) => <ViewButton name={r.program_name} onClick={() => { setSel(r); setF({ amount: paiseToRupees(r.requested_paise), ref: '', mode: 'REFUND' }) }} />} />
     <Drawer open={!!sel && !dlg} onClose={() => setSel(null)} title={sel?.program_name ?? ''} subtitle={sel?.employee_name}
       footer={sel && (sel.status === 'PENDING_ADMIN' || sel.status === 'PENDING_SUPERVISOR' ? <Button onClick={() => setDlg('decide')}>Review</Button> : sel.status === 'DISBURSED' || sel.status === 'PARTIALLY_ADJUSTED' ? <Button onClick={() => setDlg('settle')}>Settle balance</Button> : null)}>
@@ -57,10 +59,11 @@ function Advances() {
 function Claims() {
   const qc = useQueryClient(); const toast = useToast()
   const [status, setStatus] = useState('')
+  const [project, setProject] = useState('')
   const [sel, setSel] = useState<string | null>(null)
   const [dlg, setDlg] = useState<'decide' | 'pay' | null>(null)
   const [appr, setAppr] = useState<Record<string, string>>({})
-  const q = useQuery({ queryKey: ['fin', 'claims', 'admin', status], queryFn: () => financeApi.claims('admin', status || undefined) })
+  const q = useQuery({ queryKey: ['fin', 'claims', 'admin', status, project], queryFn: () => financeApi.claims('admin', status || undefined, project || undefined) })
   const one = useQuery({ queryKey: ['fin', 'claim', 'admin', sel], queryFn: () => financeApi.claim('admin', sel!), enabled: !!sel })
   const c = one.data
   const open = (id: string) => { setSel(id); setAppr({}) }
@@ -70,12 +73,13 @@ function Claims() {
   const pay = useMutation({ mutationFn: (ref: string) => financeApi.reimburse(sel!, ref), onSuccess: () => done('Marked reimbursed'), onError: toast.error })
   const cols: ColumnDef<Claim, any>[] = [
     { accessorKey: 'claim_no', header: 'Claim #' }, { accessorKey: 'emp_code', header: 'ID', meta: { filter: 'text' } }, { accessorKey: 'employee_name', header: 'Employee', meta: { filter: 'text' } },
+    { accessorKey: 'project_code', header: 'Project', cell: (x) => x.getValue<string | undefined>() ?? '—', meta: { exportValue: (r: Claim) => r.project_code ?? '' } },
     { accessorKey: 'title', header: 'Title', meta: { filter: 'text' } }, { accessorKey: 'total_claimed_paise', header: 'Claimed', cell: (x) => fmtPaise(x.getValue<number>()), meta: { exportValue: (r: Claim) => r.total_claimed_paise / 100 } },
     { accessorKey: 'net_payable_paise', header: 'Net payable', cell: (x) => fmtPaise(x.getValue<number>()) }, { accessorKey: 'status', header: 'Status', cell: (x) => <StatusBadge status={x.getValue<string>()} /> },
   ]
   return (<>
     <DataTable<Claim> columns={cols} data={q.data?.items ?? []} loading={q.isLoading} getRowId={(r) => r.id} exportName="Expense claims" emptyTitle="No expense claims"
-      toolbar={<Select label="Status" placeholder="All" wrapperClassName="w-full sm:w-52" value={status} onChange={(e) => setStatus(e.target.value)} options={statusOpts(CLM)} />}
+      toolbar={<><Select label="Status" placeholder="All" wrapperClassName="w-full sm:w-52" value={status} onChange={(e) => setStatus(e.target.value)} options={statusOpts(CLM)} /><ProjectFilter value={project} onChange={setProject} /></>}
       rowActions={(r) => <ViewButton name={r.title} onClick={() => open(r.id)} />} />
     <Drawer open={!!sel} onClose={() => setSel(null)} title={c ? `Claim #${c.claim_no} · ${c.title}` : 'Claim'} subtitle={c?.employee_name} width="w-[min(100vw,680px)]"
       footer={c && (c.status === 'PENDING_ADMIN' || c.status === 'PENDING_SUPERVISOR' ? <Button onClick={() => setDlg('decide')}>Review</Button> : c.status === 'APPROVED' ? <Button onClick={() => setDlg('pay')}>Mark reimbursed</Button> : null)}>

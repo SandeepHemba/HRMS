@@ -1,3 +1,4 @@
+import { ProjectFilter } from '@/components/data/ProjectFilter'
 import { useMutation, useQuery, useQueryClient } from '@tanstack/react-query'
 import type { ColumnDef } from '@tanstack/react-table'
 import { Download, Eye, PauseCircle, PlayCircle } from 'lucide-react'
@@ -93,6 +94,7 @@ export function RunDetailPage() {
   const [paying, setPaying] = useState(false)
   const [picked, setItem] = useState<RunItem | null>(null)
   const [holding, setHolding] = useState<RunItem | null>(null)
+  const [project, setProject] = useState('')
   // always the current figures of the picked employee: a manual line recalculates the run
   const item = picked && (q.data?.items.find((i) => i.employee_id === picked.employee_id) ?? picked)
   // The run grid carries the lines; the single-item read adds the payment history and any missed-attendance recovery.
@@ -102,18 +104,21 @@ export function RunDetailPage() {
     onSuccess: () => { toast.success('Run updated'); setConfirm(null); void qc.invalidateQueries({ queryKey: ['payroll'] }) }, onError: (e) => { toast.error(e); setConfirm(null) } })
   const markPaid = useMutation({ mutationFn: (b: PaidInput) => payrollApi.markPaid(id, b),
     onSuccess: () => { toast.success('Run marked as paid'); setPaying(false); void qc.invalidateQueries({ queryKey: ['payroll'] }) } })
-  const dl = (t: 'register' | 'bank-advice' | 'statutory' | 'tds-24q', f: 'csv' | 'xlsx') => downloadExport(id, t, f).catch(toast.error)
+  const dl = (t: 'register' | 'bank-advice' | 'statutory' | 'tds-24q', f: 'csv' | 'xlsx') => downloadExport(id, t, f, project || undefined).catch(toast.error)
   if (q.isLoading) return <PageLoader />
   if (!q.data?.run) return (<>
     <PageHeader title="Payroll run" crumbs={[{ label: 'Payroll' }, { label: 'Runs', to: '/admin/payroll/runs' }]} />
     <Card><EmptyState title="Payroll run not found or access denied" description="The run does not exist, or your role cannot open it."
       action={<Button variant="outlined" onClick={() => nav('/admin/payroll/runs')}>Back to the list</Button>} /></Card>
   </>)
-  const { run, items, totals } = q.data
+  const { run, items: all, totals } = q.data
+  const items = project ? all.filter((i) => i.project_id === project) : all
+  const sub = items.reduce((a, i) => ({ gross: a.gross + i.gross_paise, net: a.net + i.net_paise }), { gross: 0, net: 0 })
   const label = monthLabel(run.pay_month, run.pay_year)
   const text = { process: ['Process this run?', 'Recalculates everyone and freezes attendance for the period.', 'Process'], lock: ['Lock this run?', 'Payslips are generated, employees are told they are ready, and the figures can no longer change.', 'Lock'] } as const
   const cols: ColumnDef<RunItem, any>[] = [
     { accessorKey: 'emp_code', header: 'ID', meta: { filter: 'text' } }, { accessorKey: 'employee_name', header: 'Name', meta: { filter: 'text' } },
+    { accessorKey: 'project_code', header: 'Project', cell: (c) => c.getValue<string | undefined>() ?? '—', meta: { exportValue: (r: RunItem) => r.project_code ?? '' } },
     { accessorKey: 'paid_days', header: 'Paid days' }, { accessorKey: 'lop_days', header: 'LOP' },
     ...(['gross_paise', 'total_deductions_paise', 'tds_paise', 'net_paise'] as const).map((k) => ({ accessorKey: k, header: { gross_paise: 'Gross', total_deductions_paise: 'Deductions', tds_paise: 'TDS', net_paise: 'Net' }[k], cell: (c: any) => fmtPaise(c.getValue()), meta: { exportValue: (r: RunItem) => r[k] / 100 } })),
     { id: 'payout', header: 'Payout', accessorFn: (r) => ({ PAYABLE: 'Payable', ON_HOLD: 'On Hold', RELEASED: 'Released' })[r.payout_status] ?? 'Payable', cell: (c) => c.row.original.payout_status === 'PAYABLE' ? 'Payable' : <PayoutBadge item={c.row.original} /> },
@@ -135,7 +140,8 @@ export function RunDetailPage() {
       <Stat l="Employees" v={String(totals.employees)} /><Stat l="Gross" v={fmtPaise(totals.gross_paise)} /><Stat l="Net pay" v={fmtPaise(totals.net_paise)} /><Stat l="Employer cost" v={fmtPaise(totals.employer_cost_paise)} />
       {!!totals.held_employees && <Stat l={`On hold (${totals.held_employees})`} v={fmtPaise(totals.held_net_paise ?? 0)} />}</CardBody></Card>
     <p className="mb-3 text-small text-ink-muted">Attendance {fmtDate(q.data.cutoff_start_date)} to {fmtDate(q.data.cutoff_end_date)}{run.processed_at && ` · processed ${fmtDateTime(run.processed_at)}`}{run.locked_at && ` · locked ${fmtDateTime(run.locked_at)}`}</p>
-    <DataTable<RunItem> columns={cols} data={items} getRowId={(r) => r.employee_id} exportName={`Payroll ${label}`}
+    {project && <p className="mb-3 text-small text-ink-muted" role="status">Project filter: {items.length} of {all.length} employees · gross {fmtPaise(sub.gross)} · net pay {fmtPaise(sub.net)}. Report downloads are limited to this project.</p>}
+    <DataTable<RunItem> columns={cols} data={items} getRowId={(r) => r.employee_id} exportName={`Payroll ${label}`} toolbar={<ProjectFilter value={project} onChange={setProject} />}
       rowActions={(r) => <span className="inline-flex">
         <IconButton label={`View breakup for ${r.employee_name}`} onClick={() => setItem(r)}><Eye className="size-4" /></IconButton>
         {holdAction(run, r) && <IconButton label={`${holdAction(run, r)} for ${r.employee_name}`} onClick={() => setHolding(r)}>{holdAction(run, r) === 'Hold Salary' ? <PauseCircle className="size-4" /> : <PlayCircle className="size-4" />}</IconButton>}</span>} />

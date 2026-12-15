@@ -22,10 +22,10 @@ const (
 // designation_code and doj are required. Codes refer to the company's masters,
 // supervisor_emp_code to an existing supervisor.
 var BulkColumns = []string{"first_name", "last_name", "gender", "dob", "email", "mobile", "designation_code", "department_code",
-	"location_code", "shift_code", "supervisor_emp_code", "doj", "role"}
+	"location_code", "project_code", "shift_code", "supervisor_emp_code", "doj", "role"}
 
 // BulkTemplateRow is the example row of the downloadable template.
-var BulkTemplateRow = []string{"Asha", "Verma", "FEMALE", "12-04-1995", "asha@example.com", "9876543210", "OPR", "", "", "", "", "01-12-2026", "EMPLOYEE"}
+var BulkTemplateRow = []string{"Asha", "Verma", "FEMALE", "12-04-1995", "asha@example.com", "9876543210", "OPR", "", "", "", "", "", "01-12-2026", "EMPLOYEE"}
 
 // BulkRow is the outcome for one CSV row.
 type BulkRow struct {
@@ -50,13 +50,13 @@ type BulkResult struct {
 // BulkRefs are the look-ups used to validate a CSV: active masters by upper-cased code,
 // active supervisors by employee code, and the e-mails/mobiles already in use.
 type BulkRefs struct {
-	Desg, Dept, Loc, Shift, Sup map[string]uuid.UUID
-	Emails, Mobiles             map[string]bool
+	Desg, Dept, Loc, Proj, Shift, Sup map[string]uuid.UUID
+	Emails, Mobiles                   map[string]bool
 }
 
 // NewBulkRefs returns empty look-ups.
 func NewBulkRefs() *BulkRefs {
-	return &BulkRefs{Desg: map[string]uuid.UUID{}, Dept: map[string]uuid.UUID{}, Loc: map[string]uuid.UUID{}, Shift: map[string]uuid.UUID{},
+	return &BulkRefs{Desg: map[string]uuid.UUID{}, Dept: map[string]uuid.UUID{}, Loc: map[string]uuid.UUID{}, Proj: map[string]uuid.UUID{}, Shift: map[string]uuid.UUID{},
 		Sup: map[string]uuid.UUID{}, Emails: map[string]bool{}, Mobiles: map[string]bool{}}
 }
 
@@ -185,6 +185,7 @@ func validateRows(hdr map[string]int, data [][]string, refs *BulkRefs, mode stri
 		}
 		in.DepartmentID = lookup("department_code", refs.Dept, false)
 		in.LocationID = lookup("location_code", refs.Loc, false)
+		in.ProjectID = lookup("project_code", refs.Proj, false)
 		in.ShiftID = lookup("shift_code", refs.Shift, false)
 		in.SupervisorID = lookup("supervisor_emp_code", refs.Sup, false)
 		if in.Gender != "" && in.Gender != "MALE" && in.Gender != "FEMALE" && in.Gender != "OTHER" {

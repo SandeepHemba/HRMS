@@ -1,3 +1,4 @@
+import { ProjectFilter } from '@/components/data/ProjectFilter'
 import { useMutation, useQuery } from '@tanstack/react-query'
 import { Download, FileSpreadsheet, FileText } from 'lucide-react'
 import { useMemo, useState } from 'react'
@@ -33,12 +34,14 @@ function RunReports() {
   const ready = useMemo(() => (runs.data?.items ?? []).filter((r) => r.status !== 'DRAFT'), [runs.data])
   const [runId, setRunId] = useState('')
   const sel = runId || ready[0]?.id || ''
-  const dl = useMutation({ mutationFn: (v: { type: RunReport; format: FileFormat }) => reportsApi.runReport(sel, v.type, v.format), onError: toast.error })
+  const [project, setProject] = useState('')
+  const dl = useMutation({ mutationFn: (v: { type: RunReport; format: FileFormat }) => reportsApi.runReport(sel, v.type, v.format, project || undefined), onError: toast.error })
   if (runs.isLoading) return <PageLoader />
   if (ready.length === 0) return <EmptyState title="No processed payroll runs" description="Process a payroll run to download its statutory reports." />
   return (<>
-    <div className="max-w-sm"><Select label="Payroll run" placeholder={null} value={sel} onChange={(e) => setRunId(e.target.value)}
+    <div className="flex flex-wrap items-end gap-3"><div className="w-full max-w-sm"><Select label="Payroll run" placeholder={null} value={sel} onChange={(e) => setRunId(e.target.value)}
       options={ready.map((r) => ({ value: r.id, label: `${monthLabel(r.pay_month, r.pay_year)} · ${r.status.toLowerCase()}` }))} /></div>
+      <ProjectFilter value={project} onChange={setProject} /></div>
     <div className="grid grid-cols-1 gap-4 pt-4 md:grid-cols-2 xl:grid-cols-3 [&>*]:min-w-0">
       {REPORTS.map((r) => (
         <Card key={r.type}><CardHeader title={r.title} /><CardBody className="space-y-3">

@@ -2,6 +2,7 @@ package httptransport
 
 import (
 	"github.com/gin-gonic/gin"
+	"github.com/google/uuid"
 
 	"github.com/SandeepHemba/HRMS/services/hrms-payroll/internal/domain/finance"
 	"github.com/SandeepHemba/HRMS/shared/domerr"
@@ -32,7 +33,7 @@ func (h *Handlers) expenseRoutes(g financeGroups) {
 		}
 	})
 	a.GET("/program-advances", g.expenses, func(c *gin.Context) {
-		v, err := s.ListAdvances(c.Request.Context(), actorOf(c), "admin", c.Query("status"))
+		v, err := s.ListAdvances(c.Request.Context(), actorOf(c), "admin", c.Query("status"), queryProject(c))
 		items(c, v, err)
 	})
 	a.POST("/program-advances/:id/decide", g.expenses, func(c *gin.Context) {
@@ -56,7 +57,7 @@ func (h *Handlers) expenseRoutes(g financeGroups) {
 		}
 	})
 	a.GET("/expense-claims", g.expenses, func(c *gin.Context) {
-		v, err := s.ListClaims(c.Request.Context(), actorOf(c), "admin", c.Query("status"))
+		v, err := s.ListClaims(c.Request.Context(), actorOf(c), "admin", c.Query("status"), queryProject(c))
 		items(c, v, err)
 	})
 	a.GET("/expense-claims/:id", g.expenses, h.getClaim)
@@ -85,7 +86,7 @@ func (h *Handlers) expenseRoutes(g financeGroups) {
 	// ---- supervisor: direct reports only ----
 	t := g.team
 	t.GET("/program-advances", func(c *gin.Context) {
-		v, err := s.ListAdvances(c.Request.Context(), actorOf(c), "team", c.Query("status"))
+		v, err := s.ListAdvances(c.Request.Context(), actorOf(c), "team", c.Query("status"), queryProject(c))
 		items(c, v, err)
 	})
 	t.POST("/program-advances/:id/review", func(c *gin.Context) {
@@ -99,7 +100,7 @@ func (h *Handlers) expenseRoutes(g financeGroups) {
 		}
 	})
 	t.GET("/expense-claims", func(c *gin.Context) {
-		v, err := s.ListClaims(c.Request.Context(), actorOf(c), "team", c.Query("status"))
+		v, err := s.ListClaims(c.Request.Context(), actorOf(c), "team", c.Query("status"), queryProject(c))
 		items(c, v, err)
 	})
 	t.GET("/expense-claims/:id", h.getClaim)
@@ -119,7 +120,7 @@ func (h *Handlers) expenseRoutes(g financeGroups) {
 	e := g.self
 	e.GET("/expense-heads", func(c *gin.Context) { v, err := s.ListExpenseHeads(c.Request.Context(), actorOf(c)); items(c, v, err) })
 	e.GET("/my-advances", func(c *gin.Context) {
-		v, err := s.ListAdvances(c.Request.Context(), actorOf(c), "mine", c.Query("status"))
+		v, err := s.ListAdvances(c.Request.Context(), actorOf(c), "mine", c.Query("status"), nil)
 		items(c, v, err)
 	})
 	e.POST("/my-advances", func(c *gin.Context) {
@@ -129,7 +130,7 @@ func (h *Handlers) expenseRoutes(g financeGroups) {
 		}
 	})
 	e.GET("/my-claims", func(c *gin.Context) {
-		v, err := s.ListClaims(c.Request.Context(), actorOf(c), "mine", c.Query("status"))
+		v, err := s.ListClaims(c.Request.Context(), actorOf(c), "mine", c.Query("status"), nil)
 		items(c, v, err)
 	})
 	e.GET("/my-claims/:id", h.getClaim)
@@ -180,4 +181,13 @@ func (h *Handlers) receipt(c *gin.Context) {
 		v, err := h.Finance.ReceiptURL(c.Request.Context(), actorOf(c), id)
 		respond(c, 200, v, err)
 	}
+}
+
+// queryProject reads the optional project_id filter; anything that is not a UUID is ignored (an unknown project lists nothing).
+func queryProject(c *gin.Context) *uuid.UUID {
+	id, err := uuid.Parse(c.Query("project_id"))
+	if err != nil {
+		return nil
+	}
+	return &id
 }

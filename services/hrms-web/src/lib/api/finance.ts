@@ -42,7 +42,7 @@ export interface ClaimLine {
   distance_km: number | null; claimed_paise: number; approved_paise: number; has_receipt: boolean; receipt_filename: string | null
 }
 export interface Claim {
-  id: string; claim_no: number; employee_id: string; emp_code: string; employee_name: string; title: string; program_advance_id: string | null
+  id: string; claim_no: number; employee_id: string; emp_code: string; employee_name: string; project_code?: string; title: string; program_advance_id: string | null
   program_name: string | null; status: ClaimStatus; total_claimed_paise: number; total_approved_paise: number; advance_adjusted_paise: number
   net_payable_paise: number; payment_ref: string | null; supervisor_notes: string | null; admin_notes: string | null; created_at: string; lines?: ClaimLine[]
 }
@@ -67,13 +67,13 @@ export const financeApi = {
   skip: (id: string, no: number, reason: string) => http.post<Loan>(`${P.admin}/loans/${id}/installments/${no}/skip`, { reason }),
   prepay: (id: string, b: { amount_paise?: number; foreclose?: boolean; note?: string }) => http.post<Loan>(`${P.admin}/loans/${id}/prepay`, b),
 
-  advances: (scope: Scope, status?: string) => http.get<{ items: Advance[] }>(scope === 'mine' ? `${P.mine}/my-advances` : `${P[scope]}/program-advances`, { status }),
+  advances: (scope: Scope, status?: string, project_id?: string) => http.get<{ items: Advance[] }>(scope === 'mine' ? `${P.mine}/my-advances` : `${P[scope]}/program-advances`, { status, project_id }),
   requestAdvance: (b: { program_name: string; purpose?: string; requested_paise: number }) => http.post<Advance>(`${P.mine}/my-advances`, b),
   reviewAdvance: (id: string, b: { approve: boolean; notes?: string }) => http.post<Advance>(`${P.team}/program-advances/${id}/review`, b),
   decideAdvance: (id: string, b: { approve: boolean; approved_paise?: number; payment_ref?: string; notes?: string }) => http.post<Advance>(`${P.admin}/program-advances/${id}/decide`, b),
   settleAdvance: (id: string, b: { mode: 'REFUND' | 'PAYROLL'; note?: string }) => http.post<Advance>(`${P.admin}/program-advances/${id}/settle`, b),
 
-  claims: (scope: Scope, status?: string) => http.get<{ items: Claim[] }>(scope === 'mine' ? `${P.mine}/my-claims` : `${P[scope]}/expense-claims`, { status }),
+  claims: (scope: Scope, status?: string, project_id?: string) => http.get<{ items: Claim[] }>(scope === 'mine' ? `${P.mine}/my-claims` : `${P[scope]}/expense-claims`, { status, project_id }),
   claim: (scope: Scope, id: string) => http.get<Claim>(scope === 'mine' ? `${P.mine}/my-claims/${id}` : `${P[scope]}/expense-claims/${id}`),
   createClaim: (b: { title: string; program_advance_id?: string | null; lines: ClaimLineInput[] }) => http.post<Claim>(`${P.mine}/my-claims`, b),
   submitClaim: (id: string) => http.post<Claim>(`${P.mine}/my-claims/${id}/submit`, {}),

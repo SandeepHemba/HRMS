@@ -14,14 +14,14 @@ import { PageHeader } from '@/components/layout/PageHeader'
 import { employeeApi } from '@/lib/api/endpoints'
 import type { EmployeeCreated, EmployeeInput } from '@/lib/api/types'
 import { todayIso } from '@/lib/format'
-import { useMasters, useSupervisors } from '../shared/useMasters'
+import { useMasters, useProjects, useSupervisors } from '../shared/useMasters'
 
 const schema = z.object({
   first_name: z.string().trim().min(1, 'Required').max(80), last_name: z.string().trim().max(80).optional(),
   gender: z.string().optional(), dob: z.string().optional(),
   email: z.union([z.literal(''), z.email('Enter a valid email')]).optional(), mobile: z.string().trim().regex(/^([+\d][\d\s-]{9,14})?$/, 'Enter a valid mobile number').optional(),
   role: z.enum(['EMPLOYEE', 'SUPERVISOR']), designation_id: z.string().min(1, 'Select a designation'),
-  department_id: z.string().optional(), location_id: z.string().optional(), shift_id: z.string().optional(), supervisor_id: z.string().optional(),
+  department_id: z.string().optional(), location_id: z.string().optional(), project_id: z.string().optional(), shift_id: z.string().optional(), supervisor_id: z.string().optional(),
   doj: z.string().min(1, 'Required'),
 }).refine((v) => !!v.email || !!v.mobile, { path: ['email'], message: 'Provide an email or a mobile number to sign in with' })
 type F = z.infer<typeof schema>
@@ -54,20 +54,21 @@ export function EmployeeFormPage({ base = '/admin/employees' }: { base?: string 
   const qc = useQueryClient()
   const toast = useToast()
   const m = useMasters()
+  const { projects } = useProjects()
   const sups = useSupervisors()
   const [created, setCreated] = useState<EmployeeCreated | null>(null)
   const emp = useQuery({ queryKey: ['employees', id], queryFn: () => employeeApi.get(id!), enabled: editing })
-  const form = useZodForm<F>(schema, { first_name: '', last_name: '', gender: '', dob: '', email: '', mobile: '', role: 'EMPLOYEE', designation_id: '', department_id: '', location_id: '', shift_id: '', supervisor_id: '', doj: todayIso() })
+  const form = useZodForm<F>(schema, { first_name: '', last_name: '', gender: '', dob: '', email: '', mobile: '', role: 'EMPLOYEE', designation_id: '', department_id: '', location_id: '', project_id: '', shift_id: '', supervisor_id: '', doj: todayIso() })
   useEffect(() => {
     const e = emp.data
-    if (e) form.reset({ first_name: e.first_name, last_name: e.last_name, gender: e.gender ?? '', dob: e.dob ?? '', email: e.email ?? '', mobile: e.mobile ?? '', role: e.role === 'SUPERVISOR' ? 'SUPERVISOR' : 'EMPLOYEE', designation_id: e.designation_id, department_id: e.department_id ?? '', location_id: e.location_id ?? '', shift_id: e.shift_id ?? '', supervisor_id: e.supervisor_id ?? '', doj: e.doj })
+    if (e) form.reset({ first_name: e.first_name, last_name: e.last_name, gender: e.gender ?? '', dob: e.dob ?? '', email: e.email ?? '', mobile: e.mobile ?? '', role: e.role === 'SUPERVISOR' ? 'SUPERVISOR' : 'EMPLOYEE', designation_id: e.designation_id, department_id: e.department_id ?? '', location_id: e.location_id ?? '', project_id: e.project_id ?? '', shift_id: e.shift_id ?? '', supervisor_id: e.supervisor_id ?? '', doj: e.doj })
   }, [emp.data]) // eslint-disable-line react-hooks/exhaustive-deps
 
   const desig = m.designations.find((d) => d.id === form.watch('designation_id'))
   const save = useMutation({
     mutationFn: (v: F) => {
       const body: EmployeeInput = { first_name: v.first_name, last_name: v.last_name || undefined, gender: v.gender || undefined, dob: v.dob || undefined, email: v.email || undefined, mobile: v.mobile || undefined,
-        designation_id: v.designation_id, department_id: nul(v.department_id), location_id: nul(v.location_id), shift_id: nul(v.shift_id), supervisor_id: nul(v.supervisor_id), doj: emp.data?.doj_locked ? emp.data.doj : v.doj, role: v.role }
+        designation_id: v.designation_id, department_id: nul(v.department_id), location_id: nul(v.location_id), project_id: nul(v.project_id), shift_id: nul(v.shift_id), supervisor_id: nul(v.supervisor_id), doj: emp.data?.doj_locked ? emp.data.doj : v.doj, role: v.role }
       return editing ? employeeApi.update(id!, body) : employeeApi.create(body)
     },
     onSuccess: (r) => { void qc.invalidateQueries({ queryKey: ['employees'] }); if (editing) { toast.success('Employee updated'); nav(`${base}/${id}`) } else setCreated(r as EmployeeCreated) },
@@ -93,6 +94,7 @@ export function EmployeeFormPage({ base = '/admin/employees' }: { base?: string 
               <FormField<F> name="designation_id" label="Designation" kind="select" required options={opts(m.designations)} />
               <FormField<F> name="department_id" label="Department" kind="select" options={opts(m.departments)} />
               <FormField<F> name="location_id" label="Work location" kind="select" options={opts(m.locations)} />
+              <FormField<F> name="project_id" label="Project" kind="select" options={projects.map((p) => ({ value: p.id, label: `${p.code} · ${p.name}` }))} />
               <FormField<F> name="shift_id" label="Shift" kind="select" options={opts(m.shifts)} />
               <FormField<F> name="role" label="Role" kind="select" required options={[{ value: 'EMPLOYEE', label: 'Employee' }, { value: 'SUPERVISOR', label: 'Supervisor' }]} />
               <FormField<F> name="supervisor_id" label="Reports to" kind="select" options={(sups.data ?? []).filter((s) => s.id !== id).map((s) => ({ value: s.id, label: `${s.first_name} ${s.last_name} (${s.emp_code})` }))} />

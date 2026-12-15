@@ -85,11 +85,13 @@ SELECT * FROM att_daily WHERE employee_id = @employee_id AND business_date BETWE
 ORDER BY business_date DESC;
 
 -- name: ListTeamDaily :many
-SELECT d.*, e.emp_code, trim(e.first_name || ' ' || e.last_name) AS employee_name
+SELECT d.*, e.emp_code, trim(e.first_name || ' ' || e.last_name) AS employee_name, pr.code AS project_code
 FROM att_daily d JOIN employees e ON e.id = d.employee_id
+LEFT JOIN projects pr ON pr.id = e.project_id
 WHERE d.business_date BETWEEN @from_date AND @to_date
   AND (sqlc.narg(scope_supervisor)::uuid IS NULL OR e.supervisor_id = sqlc.narg(scope_supervisor))
   AND (sqlc.narg(employee_id)::uuid IS NULL OR d.employee_id = sqlc.narg(employee_id))
+  AND (sqlc.narg(project_id)::uuid IS NULL OR e.project_id = sqlc.narg(project_id))
 ORDER BY d.business_date DESC, e.emp_code LIMIT 1000;
 
 -- name: ListMySessions :many

@@ -400,6 +400,7 @@ type DayView struct {
 	EmployeeID   uuid.UUID  `json:"employee_id"`
 	EmpCode      string     `json:"emp_code,omitempty"`
 	EmployeeName string     `json:"employee_name,omitempty"`
+	ProjectCode  *string    `json:"project_code,omitempty"`
 	BusinessDate string     `json:"business_date"`
 	Status       string     `json:"status"`
 	FirstIn      *time.Time `json:"first_in,omitempty"`
@@ -438,7 +439,7 @@ func Range(from, to string, now time.Time) (time.Time, time.Time, error) {
 }
 
 func dayView(r DailyRecord) DayView {
-	return DayView{EmployeeID: r.EmployeeID, EmpCode: r.EmpCode, EmployeeName: r.EmployeeName, BusinessDate: r.BusinessDate.Format(DateLayout),
+	return DayView{EmployeeID: r.EmployeeID, EmpCode: r.EmpCode, EmployeeName: r.EmployeeName, ProjectCode: r.ProjectCode, BusinessDate: r.BusinessDate.Format(DateLayout),
 		Status: r.Status, FirstIn: r.FirstIn, LastOut: r.LastOut, WorkedMin: r.WorkedMin, LateMin: r.LateMin,
 		Source: manualSource(r.Source), VerifiedBy: r.VerifiedBy, VerifiedAt: r.VerifiedAt, VerificationNote: r.VerificationNote, ClientReference: r.ClientReference, ApprovedOTMin: r.ApprovedOTMin}
 }
@@ -473,14 +474,14 @@ func (s *Service) scope(ctx context.Context, tx Tx, a domain.Actor) (*uuid.UUID,
 }
 
 // TeamDaily returns the daily roll-up of the caller's team (everyone, for admins).
-func (s *Service) TeamDaily(ctx context.Context, a domain.Actor, from, to time.Time, employeeID *uuid.UUID) ([]DayView, error) {
+func (s *Service) TeamDaily(ctx context.Context, a domain.Actor, from, to time.Time, employeeID, projectID *uuid.UUID) ([]DayView, error) {
 	out := []DayView{}
 	err := s.UoW.Do(ctx, a, "attendance", func(ctx context.Context, tx Tx) error {
 		sc, err := s.scope(ctx, tx, a)
 		if err != nil {
 			return err
 		}
-		rows, err := tx.TeamDaily(ctx, TeamFilter{From: from, To: to, ScopeSupervisor: sc, EmployeeID: employeeID})
+		rows, err := tx.TeamDaily(ctx, TeamFilter{From: from, To: to, ScopeSupervisor: sc, EmployeeID: employeeID, ProjectID: projectID})
 		for _, r := range rows {
 			out = append(out, dayView(r))
 		}

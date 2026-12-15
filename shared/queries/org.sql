@@ -36,6 +36,24 @@ INSERT INTO locations (company_id, code, name, address, capture_gps) VALUES (@co
 -- name: UpdateLocation :one
 UPDATE locations SET name = @name, address = @address, capture_gps = @capture_gps, active = @active WHERE id = @id RETURNING *;
 
+-- name: ListProjects :many
+SELECT p.*, l.name AS location_name,
+       (SELECT count(*) FROM employees e WHERE e.project_id = p.id AND e.status <> 'EXITED')::bigint AS employee_count
+FROM projects p LEFT JOIN locations l ON l.id = p.location_id
+ORDER BY p.code;
+
+-- name: GetProject :one
+SELECT * FROM projects WHERE id = $1;
+
+-- name: CreateProject :one
+INSERT INTO projects (company_id, code, name, client_name, location_id, start_date, end_date, status)
+VALUES (@company_id, @code, @name, @client_name, sqlc.narg(location_id), sqlc.narg(start_date), sqlc.narg(end_date), @status) RETURNING *;
+
+-- name: UpdateProject :one
+UPDATE projects SET name = @name, client_name = @client_name, location_id = sqlc.narg(location_id),
+       start_date = sqlc.narg(start_date), end_date = sqlc.narg(end_date), status = @status
+WHERE id = @id RETURNING *;
+
 -- name: ListShifts :many
 SELECT * FROM shifts ORDER BY code;
 

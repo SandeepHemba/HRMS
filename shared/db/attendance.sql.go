@@ -988,11 +988,13 @@ func (q *Queries) ListRegularizations(ctx context.Context, arg ListRegularizatio
 }
 
 const listTeamDaily = `-- name: ListTeamDaily :many
-SELECT d.id, d.company_id, d.employee_id, d.business_date, d.status, d.first_in, d.last_out, d.worked_min, d.late_min, d.updated_at, d.source, d.verified_by, d.verified_at, d.verification_note, d.client_reference, e.emp_code, trim(e.first_name || ' ' || e.last_name) AS employee_name
+SELECT d.id, d.company_id, d.employee_id, d.business_date, d.status, d.first_in, d.last_out, d.worked_min, d.late_min, d.updated_at, d.source, d.verified_by, d.verified_at, d.verification_note, d.client_reference, e.emp_code, trim(e.first_name || ' ' || e.last_name) AS employee_name, pr.code AS project_code
 FROM att_daily d JOIN employees e ON e.id = d.employee_id
+LEFT JOIN projects pr ON pr.id = e.project_id
 WHERE d.business_date BETWEEN $1 AND $2
   AND ($3::uuid IS NULL OR e.supervisor_id = $3)
   AND ($4::uuid IS NULL OR d.employee_id = $4)
+  AND ($5::uuid IS NULL OR e.project_id = $5)
 ORDER BY d.business_date DESC, e.emp_code LIMIT 1000
 `
 
@@ -1001,6 +1003,7 @@ type ListTeamDailyParams struct {
 	ToDate          time.Time
 	ScopeSupervisor *uuid.UUID
 	EmployeeID      *uuid.UUID
+	ProjectID       *uuid.UUID
 }
 
 type ListTeamDailyRow struct {
@@ -1021,6 +1024,7 @@ type ListTeamDailyRow struct {
 	ClientReference  *string
 	EmpCode          string
 	EmployeeName     string
+	ProjectCode      *string
 }
 
 func (q *Queries) ListTeamDaily(ctx context.Context, arg ListTeamDailyParams) ([]ListTeamDailyRow, error) {
@@ -1029,6 +1033,7 @@ func (q *Queries) ListTeamDaily(ctx context.Context, arg ListTeamDailyParams) ([
 		arg.ToDate,
 		arg.ScopeSupervisor,
 		arg.EmployeeID,
+		arg.ProjectID,
 	)
 	if err != nil {
 		return nil, err
@@ -1055,6 +1060,7 @@ func (q *Queries) ListTeamDaily(ctx context.Context, arg ListTeamDailyParams) ([
 			&i.ClientReference,
 			&i.EmpCode,
 			&i.EmployeeName,
+			&i.ProjectCode,
 		); err != nil {
 			return nil, err
 		}

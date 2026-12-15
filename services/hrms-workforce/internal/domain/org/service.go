@@ -7,6 +7,7 @@ import (
 	"github.com/google/uuid"
 
 	"github.com/SandeepHemba/HRMS/shared/domain"
+	"github.com/SandeepHemba/HRMS/shared/domerr"
 )
 
 // Service implements the master-data use cases on top of a UnitOfWork.
@@ -265,6 +266,78 @@ func (s *Service) UpdateShift(ctx context.Context, a domain.Actor, id uuid.UUID,
 		}
 		out = r
 		return tx.Audit(ctx, domain.AuditEntry{CompanyID: &cid, Action: "SHIFT_UPDATED", EntityType: "shift", EntityID: id.String(), Previous: before, New: out})
+	})
+	return &out, err
+}
+
+// ---- Projects --------------------------------------------------------------
+
+func (s *Service) ListProjects(ctx context.Context, a domain.Actor) ([]Project, error) {
+	return list(ctx, s, a, "project", func(ctx context.Context, tx Tx) ([]Project, error) { return tx.ListProjects(ctx) })
+}
+
+// checkProjectLocation rejects an unknown or inactive location.
+func checkProjectLocation(ctx context.Context, tx Tx, sp ProjectSpec) error {
+	if sp.LocationID == nil {
+		return nil
+	}
+	if l, e := tx.GetLocation(ctx, *sp.LocationID); e != nil || !l.Active {
+		return domerr.Validation(map[string]string{"location_id": "unknown or inactive location"})
+	}
+	return nil
+}
+
+func (s *Service) CreateProject(ctx context.Context, a domain.Actor, in ProjectInput) (*Project, error) {
+	cid, err := companyOf(a)
+	if err != nil {
+		return nil, err
+	}
+	v := map[string]string{}
+	code := validCode(v, in.Code)
+	sp := in.normalise(v, "")
+	if err := fail(v); err != nil {
+		return nil, err
+	}
+	var out Project
+	err = s.UoW.Do(ctx, a, "project", func(ctx context.Context, tx Tx) error {
+		if e := checkProjectLocation(ctx, tx, sp); e != nil {
+			return e
+		}
+		p, e := tx.CreateProject(ctx, cid, code, sp)
+		if e != nil {
+			return e
+		}
+		out = p
+		return tx.Audit(ctx, domain.AuditEntry{CompanyID: &cid, Action: "PROJECT_CREATED", EntityType: "project", EntityID: p.ID.String(), New: out})
+	})
+	return &out, err
+}
+
+func (s *Service) UpdateProject(ctx context.Context, a domain.Actor, id uuid.UUID, in ProjectInput) (*Project, error) {
+	cid, err := companyOf(a)
+	if err != nil {
+		return nil, err
+	}
+	var out Project
+	err = s.UoW.Do(ctx, a, "project", func(ctx context.Context, tx Tx) error {
+		before, e := tx.GetProject(ctx, id)
+		if e != nil {
+			return e
+		}
+		v := map[string]string{}
+		sp := in.normalise(v, before.Status)
+		if err := fail(v); err != nil {
+			return err
+		}
+		if e := checkProjectLocation(ctx, tx, sp); e != nil {
+			return e
+		}
+		p, e := tx.UpdateProject(ctx, id, sp)
+		if e != nil {
+			return e
+		}
+		out = p
+		return tx.Audit(ctx, domain.AuditEntry{CompanyID: &cid, Action: "PROJECT_UPDATED", EntityType: "project", EntityID: id.String(), Previous: before, New: out})
 	})
 	return &out, err
 }

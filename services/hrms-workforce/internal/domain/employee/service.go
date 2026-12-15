@@ -130,7 +130,7 @@ func (s *Service) List(ctx context.Context, a domain.Actor, lp ListParams) (*Pag
 	if lp.Size < 1 || lp.Size > MaxPageSize {
 		lp.Size = DefaultPageSize
 	}
-	q := ListQuery{DepartmentID: lp.DepartmentID, SupervisorID: lp.SupervisorID, Size: lp.Size, Offset: (lp.Page - 1) * lp.Size}
+	q := ListQuery{DepartmentID: lp.DepartmentID, ProjectID: lp.ProjectID, SupervisorID: lp.SupervisorID, Size: lp.Size, Offset: (lp.Page - 1) * lp.Size}
 	if lp.Status != "" {
 		if !validStatus[lp.Status] {
 			return nil, domerr.Validation(map[string]string{"status": "unknown status"})

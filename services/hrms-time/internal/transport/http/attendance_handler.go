@@ -201,7 +201,16 @@ func (h *Handlers) team(c *gin.Context) {
 		}
 		emp = &id
 	}
-	out, err := h.Attendance.TeamDaily(c.Request.Context(), actorOf(c), from, to, emp)
+	var proj *uuid.UUID
+	if s := c.Query("project_id"); s != "" {
+		id, err := uuid.Parse(s)
+		if err != nil {
+			httpx.Fail(c, domerr.Validation(map[string]string{"project_id": "must be a UUID"}))
+			return
+		}
+		proj = &id
+	}
+	out, err := h.Attendance.TeamDaily(c.Request.Context(), actorOf(c), from, to, emp, proj)
 	if err != nil {
 		httpx.Fail(c, err)
 		return

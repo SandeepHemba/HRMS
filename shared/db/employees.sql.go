@@ -15,11 +15,11 @@ import (
 const createEmployee = `-- name: CreateEmployee :one
 INSERT INTO employees (
     company_id, user_id, emp_code, first_name, last_name, gender, dob, email, mobile,
-    department_id, designation_id, location_id, shift_id, supervisor_id, doj, created_by
+    department_id, designation_id, location_id, project_id, shift_id, supervisor_id, doj, created_by
 ) VALUES (
     $1, $2, $3, $4, $5, $6, $7, $8::citext, $9,
-    $10, $11, $12, $13, $14, $15, $16
-) RETURNING id, company_id, user_id, emp_code, first_name, last_name, gender, dob, email, mobile, department_id, designation_id, location_id, shift_id, supervisor_id, doj, status, exit_date, exit_reason, created_by, created_at, updated_at
+    $10, $11, $12, $13, $14, $15, $16, $17
+) RETURNING id, company_id, user_id, emp_code, first_name, last_name, gender, dob, email, mobile, department_id, designation_id, location_id, shift_id, supervisor_id, doj, status, exit_date, exit_reason, created_by, created_at, updated_at, project_id
 `
 
 type CreateEmployeeParams struct {
@@ -35,6 +35,7 @@ type CreateEmployeeParams struct {
 	DepartmentID  *uuid.UUID
 	DesignationID uuid.UUID
 	LocationID    *uuid.UUID
+	ProjectID     *uuid.UUID
 	ShiftID       *uuid.UUID
 	SupervisorID  *uuid.UUID
 	Doj           time.Time
@@ -55,6 +56,7 @@ func (q *Queries) CreateEmployee(ctx context.Context, arg CreateEmployeeParams) 
 		arg.DepartmentID,
 		arg.DesignationID,
 		arg.LocationID,
+		arg.ProjectID,
 		arg.ShiftID,
 		arg.SupervisorID,
 		arg.Doj,
@@ -84,6 +86,7 @@ func (q *Queries) CreateEmployee(ctx context.Context, arg CreateEmployeeParams) 
 		&i.CreatedBy,
 		&i.CreatedAt,
 		&i.UpdatedAt,
+		&i.ProjectID,
 	)
 	return i, err
 }
@@ -110,7 +113,7 @@ func (q *Queries) EmployeeSupervisorUser(ctx context.Context, id uuid.UUID) (Emp
 }
 
 const getEmployeeByCode = `-- name: GetEmployeeByCode :one
-SELECT id, company_id, user_id, emp_code, first_name, last_name, gender, dob, email, mobile, department_id, designation_id, location_id, shift_id, supervisor_id, doj, status, exit_date, exit_reason, created_by, created_at, updated_at FROM employees WHERE upper(emp_code) = upper($1)
+SELECT id, company_id, user_id, emp_code, first_name, last_name, gender, dob, email, mobile, department_id, designation_id, location_id, shift_id, supervisor_id, doj, status, exit_date, exit_reason, created_by, created_at, updated_at, project_id FROM employees WHERE upper(emp_code) = upper($1)
 `
 
 func (q *Queries) GetEmployeeByCode(ctx context.Context, upper interface{}) (Employee, error) {
@@ -139,12 +142,13 @@ func (q *Queries) GetEmployeeByCode(ctx context.Context, upper interface{}) (Emp
 		&i.CreatedBy,
 		&i.CreatedAt,
 		&i.UpdatedAt,
+		&i.ProjectID,
 	)
 	return i, err
 }
 
 const getEmployeeByID = `-- name: GetEmployeeByID :one
-SELECT id, company_id, user_id, emp_code, first_name, last_name, gender, dob, email, mobile, department_id, designation_id, location_id, shift_id, supervisor_id, doj, status, exit_date, exit_reason, created_by, created_at, updated_at FROM employees WHERE id = $1
+SELECT id, company_id, user_id, emp_code, first_name, last_name, gender, dob, email, mobile, department_id, designation_id, location_id, shift_id, supervisor_id, doj, status, exit_date, exit_reason, created_by, created_at, updated_at, project_id FROM employees WHERE id = $1
 `
 
 func (q *Queries) GetEmployeeByID(ctx context.Context, id uuid.UUID) (Employee, error) {
@@ -173,12 +177,13 @@ func (q *Queries) GetEmployeeByID(ctx context.Context, id uuid.UUID) (Employee, 
 		&i.CreatedBy,
 		&i.CreatedAt,
 		&i.UpdatedAt,
+		&i.ProjectID,
 	)
 	return i, err
 }
 
 const getEmployeeByUser = `-- name: GetEmployeeByUser :one
-SELECT id, company_id, user_id, emp_code, first_name, last_name, gender, dob, email, mobile, department_id, designation_id, location_id, shift_id, supervisor_id, doj, status, exit_date, exit_reason, created_by, created_at, updated_at FROM employees WHERE user_id = $1
+SELECT id, company_id, user_id, emp_code, first_name, last_name, gender, dob, email, mobile, department_id, designation_id, location_id, shift_id, supervisor_id, doj, status, exit_date, exit_reason, created_by, created_at, updated_at, project_id FROM employees WHERE user_id = $1
 `
 
 func (q *Queries) GetEmployeeByUser(ctx context.Context, userID uuid.UUID) (Employee, error) {
@@ -207,12 +212,13 @@ func (q *Queries) GetEmployeeByUser(ctx context.Context, userID uuid.UUID) (Empl
 		&i.CreatedBy,
 		&i.CreatedAt,
 		&i.UpdatedAt,
+		&i.ProjectID,
 	)
 	return i, err
 }
 
 const getEmployeeForUpdate = `-- name: GetEmployeeForUpdate :one
-SELECT id, company_id, user_id, emp_code, first_name, last_name, gender, dob, email, mobile, department_id, designation_id, location_id, shift_id, supervisor_id, doj, status, exit_date, exit_reason, created_by, created_at, updated_at FROM employees WHERE id = $1 FOR UPDATE
+SELECT id, company_id, user_id, emp_code, first_name, last_name, gender, dob, email, mobile, department_id, designation_id, location_id, shift_id, supervisor_id, doj, status, exit_date, exit_reason, created_by, created_at, updated_at, project_id FROM employees WHERE id = $1 FOR UPDATE
 `
 
 func (q *Queries) GetEmployeeForUpdate(ctx context.Context, id uuid.UUID) (Employee, error) {
@@ -241,13 +247,15 @@ func (q *Queries) GetEmployeeForUpdate(ctx context.Context, id uuid.UUID) (Emplo
 		&i.CreatedBy,
 		&i.CreatedAt,
 		&i.UpdatedAt,
+		&i.ProjectID,
 	)
 	return i, err
 }
 
 const getEmployeeRow = `-- name: GetEmployeeRow :one
-SELECT e.id, e.company_id, e.user_id, e.emp_code, e.first_name, e.last_name, e.gender, e.dob, e.email, e.mobile, e.department_id, e.designation_id, e.location_id, e.shift_id, e.supervisor_id, e.doj, e.status, e.exit_date, e.exit_reason, e.created_by, e.created_at, e.updated_at, u.role AS user_role, u.status AS user_status,
+SELECT e.id, e.company_id, e.user_id, e.emp_code, e.first_name, e.last_name, e.gender, e.dob, e.email, e.mobile, e.department_id, e.designation_id, e.location_id, e.shift_id, e.supervisor_id, e.doj, e.status, e.exit_date, e.exit_reason, e.created_by, e.created_at, e.updated_at, e.project_id, u.role AS user_role, u.status AS user_status,
        d.name AS department_name, g.name AS designation_name, l.name AS location_name, s.name AS shift_name,
+       pr.code AS project_code, pr.name AS project_name,
        sup.emp_code AS supervisor_code, COALESCE(trim(sup.first_name || ' ' || sup.last_name), '')::text AS supervisor_name
 FROM employees e
 JOIN users u ON u.id = e.user_id
@@ -255,6 +263,7 @@ LEFT JOIN departments  d   ON d.id = e.department_id
 LEFT JOIN designations g   ON g.id = e.designation_id
 LEFT JOIN locations    l   ON l.id = e.location_id
 LEFT JOIN shifts       s   ON s.id = e.shift_id
+LEFT JOIN projects     pr  ON pr.id = e.project_id
 LEFT JOIN employees    sup ON sup.id = e.supervisor_id
 WHERE e.id = $1
 `
@@ -282,12 +291,15 @@ type GetEmployeeRowRow struct {
 	CreatedBy       *uuid.UUID
 	CreatedAt       time.Time
 	UpdatedAt       time.Time
+	ProjectID       *uuid.UUID
 	UserRole        UserRole
 	UserStatus      UserStatus
 	DepartmentName  *string
 	DesignationName *string
 	LocationName    *string
 	ShiftName       *string
+	ProjectCode     *string
+	ProjectName     *string
 	SupervisorCode  *string
 	SupervisorName  string
 }
@@ -318,12 +330,15 @@ func (q *Queries) GetEmployeeRow(ctx context.Context, id uuid.UUID) (GetEmployee
 		&i.CreatedBy,
 		&i.CreatedAt,
 		&i.UpdatedAt,
+		&i.ProjectID,
 		&i.UserRole,
 		&i.UserStatus,
 		&i.DepartmentName,
 		&i.DesignationName,
 		&i.LocationName,
 		&i.ShiftName,
+		&i.ProjectCode,
+		&i.ProjectName,
 		&i.SupervisorCode,
 		&i.SupervisorName,
 	)
@@ -356,8 +371,9 @@ func (q *Queries) ListCompanyAdminEmails(ctx context.Context, companyID *uuid.UU
 }
 
 const listEmployeeRows = `-- name: ListEmployeeRows :many
-SELECT e.id, e.company_id, e.user_id, e.emp_code, e.first_name, e.last_name, e.gender, e.dob, e.email, e.mobile, e.department_id, e.designation_id, e.location_id, e.shift_id, e.supervisor_id, e.doj, e.status, e.exit_date, e.exit_reason, e.created_by, e.created_at, e.updated_at, u.role AS user_role, u.status AS user_status,
+SELECT e.id, e.company_id, e.user_id, e.emp_code, e.first_name, e.last_name, e.gender, e.dob, e.email, e.mobile, e.department_id, e.designation_id, e.location_id, e.shift_id, e.supervisor_id, e.doj, e.status, e.exit_date, e.exit_reason, e.created_by, e.created_at, e.updated_at, e.project_id, u.role AS user_role, u.status AS user_status,
        d.name AS department_name, g.name AS designation_name, l.name AS location_name, s.name AS shift_name,
+       pr.code AS project_code, pr.name AS project_name,
        sup.emp_code AS supervisor_code, COALESCE(trim(sup.first_name || ' ' || sup.last_name), '')::text AS supervisor_name,
        count(*) OVER()::bigint AS total
 FROM employees e
@@ -366,21 +382,24 @@ LEFT JOIN departments  d   ON d.id = e.department_id
 LEFT JOIN designations g   ON g.id = e.designation_id
 LEFT JOIN locations    l   ON l.id = e.location_id
 LEFT JOIN shifts       s   ON s.id = e.shift_id
+LEFT JOIN projects     pr  ON pr.id = e.project_id
 LEFT JOIN employees    sup ON sup.id = e.supervisor_id
 WHERE ($1::employee_status IS NULL OR e.status = $1)
   AND ($2::uuid IS NULL OR e.department_id = $2)
-  AND ($3::uuid IS NULL OR e.supervisor_id = $3)
+  AND ($3::uuid IS NULL OR e.project_id = $3)
   AND ($4::uuid IS NULL OR e.supervisor_id = $4)
-  AND ($5::text IS NULL
-       OR e.emp_code ILIKE '%' || $5 || '%'
-       OR (e.first_name || ' ' || e.last_name) ILIKE '%' || $5 || '%')
+  AND ($5::uuid IS NULL OR e.supervisor_id = $5)
+  AND ($6::text IS NULL
+       OR e.emp_code ILIKE '%' || $6 || '%'
+       OR (e.first_name || ' ' || e.last_name) ILIKE '%' || $6 || '%')
 ORDER BY e.emp_code
-LIMIT $7 OFFSET $6
+LIMIT $8 OFFSET $7
 `
 
 type ListEmployeeRowsParams struct {
 	Status          *EmployeeStatus
 	DepartmentID    *uuid.UUID
+	ProjectID       *uuid.UUID
 	SupervisorID    *uuid.UUID
 	ScopeSupervisor *uuid.UUID
 	Q               *string
@@ -411,12 +430,15 @@ type ListEmployeeRowsRow struct {
 	CreatedBy       *uuid.UUID
 	CreatedAt       time.Time
 	UpdatedAt       time.Time
+	ProjectID       *uuid.UUID
 	UserRole        UserRole
 	UserStatus      UserStatus
 	DepartmentName  *string
 	DesignationName *string
 	LocationName    *string
 	ShiftName       *string
+	ProjectCode     *string
+	ProjectName     *string
 	SupervisorCode  *string
 	SupervisorName  string
 	Total           int64
@@ -426,6 +448,7 @@ func (q *Queries) ListEmployeeRows(ctx context.Context, arg ListEmployeeRowsPara
 	rows, err := q.db.Query(ctx, listEmployeeRows,
 		arg.Status,
 		arg.DepartmentID,
+		arg.ProjectID,
 		arg.SupervisorID,
 		arg.ScopeSupervisor,
 		arg.Q,
@@ -462,12 +485,15 @@ func (q *Queries) ListEmployeeRows(ctx context.Context, arg ListEmployeeRowsPara
 			&i.CreatedBy,
 			&i.CreatedAt,
 			&i.UpdatedAt,
+			&i.ProjectID,
 			&i.UserRole,
 			&i.UserStatus,
 			&i.DepartmentName,
 			&i.DesignationName,
 			&i.LocationName,
 			&i.ShiftName,
+			&i.ProjectCode,
+			&i.ProjectName,
 			&i.SupervisorCode,
 			&i.SupervisorName,
 			&i.Total,
@@ -506,7 +532,7 @@ func (q *Queries) NextEmployeeSeq(ctx context.Context, arg NextEmployeeSeqParams
 
 const setEmployeeExit = `-- name: SetEmployeeExit :one
 UPDATE employees SET status = $1, exit_date = $2, exit_reason = $3
-WHERE id = $4 RETURNING id, company_id, user_id, emp_code, first_name, last_name, gender, dob, email, mobile, department_id, designation_id, location_id, shift_id, supervisor_id, doj, status, exit_date, exit_reason, created_by, created_at, updated_at
+WHERE id = $4 RETURNING id, company_id, user_id, emp_code, first_name, last_name, gender, dob, email, mobile, department_id, designation_id, location_id, shift_id, supervisor_id, doj, status, exit_date, exit_reason, created_by, created_at, updated_at, project_id
 `
 
 type SetEmployeeExitParams struct {
@@ -547,6 +573,7 @@ func (q *Queries) SetEmployeeExit(ctx context.Context, arg SetEmployeeExitParams
 		&i.CreatedBy,
 		&i.CreatedAt,
 		&i.UpdatedAt,
+		&i.ProjectID,
 	)
 	return i, err
 }
@@ -556,8 +583,8 @@ UPDATE employees SET
     first_name = $1, last_name = $2, gender = $3, dob = $4,
     email = $5::citext, mobile = $6,
     department_id = $7, designation_id = $8,
-    location_id = $9, shift_id = $10, supervisor_id = $11
-WHERE id = $12 RETURNING id, company_id, user_id, emp_code, first_name, last_name, gender, dob, email, mobile, department_id, designation_id, location_id, shift_id, supervisor_id, doj, status, exit_date, exit_reason, created_by, created_at, updated_at
+    location_id = $9, project_id = $10, shift_id = $11, supervisor_id = $12
+WHERE id = $13 RETURNING id, company_id, user_id, emp_code, first_name, last_name, gender, dob, email, mobile, department_id, designation_id, location_id, shift_id, supervisor_id, doj, status, exit_date, exit_reason, created_by, created_at, updated_at, project_id
 `
 
 type UpdateEmployeeParams struct {
@@ -570,6 +597,7 @@ type UpdateEmployeeParams struct {
 	DepartmentID  *uuid.UUID
 	DesignationID uuid.UUID
 	LocationID    *uuid.UUID
+	ProjectID     *uuid.UUID
 	ShiftID       *uuid.UUID
 	SupervisorID  *uuid.UUID
 	ID            uuid.UUID
@@ -586,6 +614,7 @@ func (q *Queries) UpdateEmployee(ctx context.Context, arg UpdateEmployeeParams) 
 		arg.DepartmentID,
 		arg.DesignationID,
 		arg.LocationID,
+		arg.ProjectID,
 		arg.ShiftID,
 		arg.SupervisorID,
 		arg.ID,
@@ -614,6 +643,7 @@ func (q *Queries) UpdateEmployee(ctx context.Context, arg UpdateEmployeeParams) 
 		&i.CreatedBy,
 		&i.CreatedAt,
 		&i.UpdatedAt,
+		&i.ProjectID,
 	)
 	return i, err
 }

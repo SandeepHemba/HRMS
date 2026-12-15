@@ -9,6 +9,7 @@ import { EmployeeFormPage } from '@/pages/admin/EmployeeFormPage'
 import { EmployeeListPage } from '@/pages/admin/EmployeeListPage'
 import { HolidaysPage } from '@/pages/admin/HolidaysPage'
 import { LeaveTypesPage } from '@/pages/admin/LeaveTypesPage'
+import { ProjectsPage } from '@/pages/admin/ProjectsPage'
 import { DepartmentsPage, DesignationsPage, LocationsPage, ShiftsPage } from '@/pages/admin/MasterPages'
 import { ChangePasswordPage } from '@/pages/auth/ChangePasswordPage'
 import { ForgotPasswordPage } from '@/pages/auth/ForgotPasswordPage'
@@ -96,6 +97,7 @@ export function App() {
           <Route path="/admin/masters/departments" element={<DepartmentsPage />} />
           <Route path="/admin/masters/designations" element={<DesignationsPage />} />
           <Route path="/admin/masters/locations" element={<LocationsPage />} />
+          <Route path="/admin/masters/projects" element={<ProjectsPage />} />
           <Route path="/admin/masters/shifts" element={<ShiftsPage />} />
           <Route path="/admin/masters/holidays" element={<HolidaysPage />} />
           <Route path="/admin/masters/attendance-policy" element={<AttendancePolicyPage />} />

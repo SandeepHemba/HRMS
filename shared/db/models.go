@@ -887,6 +887,23 @@ type AttDailyHistory struct {
 	CreatedAt       time.Time
 }
 
+type AttOtSlot struct {
+	ID           uuid.UUID
+	CompanyID    uuid.UUID
+	EmployeeID   uuid.UUID
+	BusinessDate time.Time
+	StartsAt     time.Time
+	EndsAt       time.Time
+	MaxMinutes   int32
+	Reason       string
+	Status       string
+	CreatedBy    uuid.UUID
+	CreatedAt    time.Time
+	UpdatedAt    time.Time
+	CancelledBy  *uuid.UUID
+	CancelledAt  *time.Time
+}
+
 type AttRegularization struct {
 	ID           uuid.UUID
 	CompanyID    uuid.UUID
@@ -1025,6 +1042,7 @@ type Employee struct {
 	CreatedBy     *uuid.UUID
 	CreatedAt     time.Time
 	UpdatedAt     time.Time
+	ProjectID     *uuid.UUID
 }
 
 type EmployeeIDSequence struct {
@@ -1118,6 +1136,18 @@ type Location struct {
 	UpdatedAt  time.Time
 }
 
+type Notification struct {
+	ID        uuid.UUID
+	CompanyID uuid.UUID
+	UserID    uuid.UUID
+	Kind      string
+	Title     string
+	Body      string
+	Link      string
+	ReadAt    *time.Time
+	CreatedAt time.Time
+}
+
 type OutboxEvent struct {
 	ID            uuid.UUID
 	CompanyID     *uuid.UUID
@@ -1142,6 +1172,20 @@ type PasswordHistory struct {
 type Permission struct {
 	Code        string
 	Description string
+}
+
+type Project struct {
+	ID         uuid.UUID
+	CompanyID  uuid.UUID
+	Code       string
+	Name       string
+	ClientName string
+	LocationID *uuid.UUID
+	StartDate  *time.Time
+	EndDate    *time.Time
+	Status     string
+	CreatedAt  time.Time
+	UpdatedAt  time.Time
 }
 
 type RolePermission struct {

@@ -178,3 +178,45 @@ func (t *orgTx) UpdateShift(ctx context.Context, id uuid.UUID, name string, sp o
 		GraceInMin: sp.Grace, HalfDayMin: sp.Half, FullDayMin: sp.Full, WeeklyOff: weeklyOff(sp.WeeklyOff), Active: active})
 	return shiftOf(r), err
 }
+
+// ---- Projects --------------------------------------------------------------
+
+func projectOf(p db.Project, location *string, employees int64) org.Project {
+	return org.Project{ID: p.ID, Code: p.Code, Name: p.Name, ClientName: p.ClientName, LocationID: p.LocationID, Location: location,
+		StartDate: dateStr(p.StartDate), EndDate: dateStr(p.EndDate), Status: p.Status, EmployeeCount: employees}
+}
+
+func dateStr(t *time.Time) *string {
+	if t == nil {
+		return nil
+	}
+	s := t.Format(time.DateOnly)
+	return &s
+}
+
+func (t *orgTx) ListProjects(ctx context.Context) ([]org.Project, error) {
+	rows, err := t.q.ListProjects(ctx)
+	var out []org.Project
+	for _, r := range rows {
+		out = append(out, projectOf(db.Project{ID: r.ID, CompanyID: r.CompanyID, Code: r.Code, Name: r.Name, ClientName: r.ClientName, LocationID: r.LocationID,
+			StartDate: r.StartDate, EndDate: r.EndDate, Status: r.Status}, r.LocationName, r.EmployeeCount))
+	}
+	return out, err
+}
+
+func (t *orgTx) GetProject(ctx context.Context, id uuid.UUID) (org.Project, error) {
+	p, err := t.q.GetProject(ctx, id)
+	return projectOf(p, nil, 0), err
+}
+
+func (t *orgTx) CreateProject(ctx context.Context, cid uuid.UUID, code string, sp org.ProjectSpec) (org.Project, error) {
+	p, err := t.q.CreateProject(ctx, db.CreateProjectParams{CompanyID: cid, Code: code, Name: sp.Name, ClientName: sp.ClientName, LocationID: sp.LocationID,
+		StartDate: sp.Start, EndDate: sp.End, Status: sp.Status})
+	return projectOf(p, nil, 0), err
+}
+
+func (t *orgTx) UpdateProject(ctx context.Context, id uuid.UUID, sp org.ProjectSpec) (org.Project, error) {
+	p, err := t.q.UpdateProject(ctx, db.UpdateProjectParams{ID: id, Name: sp.Name, ClientName: sp.ClientName, LocationID: sp.LocationID,
+		StartDate: sp.Start, EndDate: sp.End, Status: sp.Status})
+	return projectOf(p, nil, 0), err
+}

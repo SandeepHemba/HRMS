@@ -16,6 +16,7 @@ type Tx interface {
 	Designation(ctx context.Context, id uuid.UUID) (Master, error)
 	Department(ctx context.Context, id uuid.UUID) (Master, error)
 	Location(ctx context.Context, id uuid.UUID) (Master, error)
+	Project(ctx context.Context, id uuid.UUID) (ProjectRef, error)
 	Shift(ctx context.Context, id uuid.UUID) (Master, error)
 	Company(ctx context.Context, id uuid.UUID) (Company, error)
 	// SupervisorOf returns the supervisor of an employee (nil for none).

@@ -204,13 +204,14 @@ func (s *Service) CreateClaim(ctx context.Context, a domain.Actor, in ClaimInput
 	return
 }
 
-func (s *Service) ListClaims(ctx context.Context, a domain.Actor, mode, status string) (out []ClaimView, err error) {
+func (s *Service) ListClaims(ctx context.Context, a domain.Actor, mode, status string, project *uuid.UUID) (out []ClaimView, err error) {
 	out = []ClaimView{}
 	err = s.do(ctx, a, "expense claim", func(ctx context.Context, tx Tx, _ uuid.UUID) error {
 		sc, err := scopeOf(ctx, tx, a, mode)
 		if err != nil {
 			return err
 		}
+		sc.Project = project
 		out, err = tx.Claims(ctx, sc, status, mode == "mine")
 		return err
 	})

@@ -3,8 +3,10 @@ package org
 import (
 	"regexp"
 	"strings"
+	"time"
 
 	"github.com/SandeepHemba/HRMS/shared/domerr"
+	"github.com/SandeepHemba/HRMS/shared/timeutil"
 )
 
 var (
@@ -106,4 +108,34 @@ func (in ShiftInput) normalise(v map[string]string, keep *Shift) ShiftSpec {
 		}
 	}
 	return s
+}
+
+// normalise validates a project payload. Status defaults to ACTIVE on create and keeps the stored one on update.
+func (in ProjectInput) normalise(v map[string]string, keepStatus string) ProjectSpec {
+	sp := ProjectSpec{Name: validName(v, "name", in.Name), ClientName: strings.TrimSpace(in.ClientName), LocationID: in.LocationID, Status: ProjectActive}
+	if len([]rune(sp.ClientName)) > 120 {
+		v["client_name"] = "at most 120 characters"
+	}
+	if keepStatus != "" {
+		sp.Status = keepStatus
+	}
+	if in.Status != "" {
+		sp.Status = in.Status
+	}
+	date := func(field, s string) *time.Time {
+		if strings.TrimSpace(s) == "" {
+			return nil
+		}
+		d, err := timeutil.ParseDate(strings.TrimSpace(s))
+		if err != nil || d.Year() < 2000 || d.Year() > 2100 {
+			v[field] = "use a valid date (YYYY-MM-DD)"
+			return nil
+		}
+		return &d
+	}
+	sp.Start, sp.End = date("start_date", in.StartDate), date("end_date", in.EndDate)
+	if sp.Start != nil && sp.End != nil && sp.End.Before(*sp.Start) {
+		v["end_date"] = "cannot be before the start date"
+	}
+	return sp
 }

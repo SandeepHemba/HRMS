@@ -1,3 +1,4 @@
+import { ProjectFilter } from '@/components/data/ProjectFilter'
 import { useQuery } from '@tanstack/react-query'
 import type { ColumnDef } from '@tanstack/react-table'
 import { BadgeCheck, Clock, FileUp, Pencil, PencilLine, Plus } from 'lucide-react'
@@ -19,6 +20,7 @@ import { AssignOvertimeDialog, OvertimeSlotList } from './OvertimeSlots'
 const cols: ColumnDef<DayRow>[] = [
   { accessorKey: 'emp_code', header: 'Emp ID', meta: { filter: 'text' } },
   { accessorKey: 'employee_name', header: 'Name', meta: { filter: 'text' } },
+  { accessorKey: 'project_code', header: 'Project', cell: (c) => c.getValue<string | undefined>() ?? '—', meta: { exportValue: (r) => r.project_code ?? '' } },
   { accessorKey: 'business_date', header: 'Date', cell: (c) => fmtDate(c.getValue<string>()), meta: { exportValue: (r) => r.business_date } },
   { accessorKey: 'status', header: 'Status', cell: (c) => <StatusBadge status={c.getValue<string>()} />, meta: { filter: 'select', options: ['PRESENT', 'ABSENT', 'HALF_DAY', 'LEAVE', 'HOLIDAY', 'WEEK_OFF', 'AUTO_ABSENT'].map((v) => ({ value: v, label: v })) } },
   { accessorKey: 'first_in', header: 'In', cell: (c) => fmtTime(c.getValue<string>()), meta: { exportValue: (r) => fmtTime(r.first_in) } },
@@ -40,10 +42,11 @@ export function TeamAttendancePage({ title = 'Team Attendance' }: { title?: stri
   const [from, setFrom] = useState(today)
   const [to, setTo] = useState(today)
   const [view, setView] = useState('days')
+  const [project, setProject] = useState('')
   const [verify, setVerify] = useState<DayRow | null>(null)
   const [entry, setEntry] = useState<{ row?: DayRow } | null>(null)
   const [overtime, setOvertime] = useState(false)
-  const q = useQuery({ queryKey: ['attendance', 'team', from, to], queryFn: () => attendanceApi.team({ from, to }) })
+  const q = useQuery({ queryKey: ['attendance', 'team', from, to, project], queryFn: () => attendanceApi.team({ from, to, project_id: project || undefined }) })
   const auto = useQuery({ queryKey: ['attendance', 'auto-absent', from, to], queryFn: () => attendanceApi.autoAbsent(from, to), enabled: view === 'auto' })
   // A supervisor can only verify or enter their direct reports; the server enforces it, the UI just offers the action where it applies.
   const me = useQuery({ queryKey: ['employees', 'me'], queryFn: employeeApi.me, enabled: isSup })
@@ -67,6 +70,7 @@ export function TeamAttendancePage({ title = 'Team Attendance' }: { title?: stri
         toolbar={<>
           <DatePicker label="From" value={from} onChange={(e) => setFrom(e.target.value)} wrapperClassName="w-full sm:w-44" />
           <DatePicker label="To" value={to} onChange={(e) => setTo(e.target.value)} wrapperClassName="w-full sm:w-44" />
+          <ProjectFilter value={project} onChange={setProject} className="w-full sm:w-52" />
           <Select label="View" placeholder={null} value={view} onChange={(e) => setView(e.target.value)} wrapperClassName="w-full sm:w-44" options={[{ value: 'days', label: 'Daily status' }, { value: 'auto', label: 'Auto-absent log' }, { value: 'ot', label: 'Overtime slots' }]} />
         </>} />
       {view === 'auto' && (

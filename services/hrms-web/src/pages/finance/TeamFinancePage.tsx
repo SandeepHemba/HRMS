@@ -1,3 +1,4 @@
+import { ProjectFilter } from '@/components/data/ProjectFilter'
 import { useMutation, useQuery, useQueryClient } from '@tanstack/react-query'
 import type { ColumnDef } from '@tanstack/react-table'
 import { useState } from 'react'
@@ -45,8 +46,9 @@ function TeamLoans() {
 function TeamAdvances() {
   const qc = useQueryClient(); const toast = useToast()
   const [status, setStatus] = useState('PENDING_SUPERVISOR')
+  const [project, setProject] = useState('')
   const [sel, setSel] = useState<Advance | null>(null); const [dlg, setDlg] = useState(false)
-  const q = useQuery({ queryKey: ['fin', 'advances', 'team', status], queryFn: () => financeApi.advances('team', status || undefined) })
+  const q = useQuery({ queryKey: ['fin', 'advances', 'team', status, project], queryFn: () => financeApi.advances('team', status || undefined, project || undefined) })
   const review = useMutation({ mutationFn: (v: { approve: boolean; notes: string }) => financeApi.reviewAdvance(sel!.id, v), onSuccess: () => { toast.success('Saved'); setDlg(false); setSel(null); void qc.invalidateQueries({ queryKey: ['fin'] }) }, onError: toast.error })
   const cols: ColumnDef<Advance, any>[] = [
     { accessorKey: 'employee_name', header: 'Employee', meta: { filter: 'text' } }, { accessorKey: 'program_name', header: 'Program' },
@@ -54,7 +56,7 @@ function TeamAdvances() {
     { accessorKey: 'status', header: 'Status', cell: (c) => <StatusBadge status={c.getValue<string>()} /> },
   ]
   return (<>
-    <DataTable<Advance> columns={cols} data={q.data?.items ?? []} loading={q.isLoading} getRowId={(r) => r.id} emptyTitle="No program advances" toolbar={statusFilter(status, setStatus)} rowActions={(r) => <ViewButton name={r.program_name} onClick={() => setSel(r)} />} />
+    <DataTable<Advance> columns={cols} data={q.data?.items ?? []} loading={q.isLoading} getRowId={(r) => r.id} emptyTitle="No program advances" toolbar={<>{statusFilter(status, setStatus)}<ProjectFilter value={project} onChange={setProject} /></>} rowActions={(r) => <ViewButton name={r.program_name} onClick={() => setSel(r)} />} />
     <Drawer open={!!sel} onClose={() => setSel(null)} title={sel?.program_name ?? ''} subtitle={sel?.employee_name} footer={sel?.status === 'PENDING_SUPERVISOR' && <Button onClick={() => setDlg(true)}>Review</Button>}>
       {sel && <dl className="grid grid-cols-2 gap-3"><KV k="Status"><StatusBadge status={sel.status} /></KV><KV k="Requested">{fmtPaise(sel.requested_paise)}</KV><div className="col-span-2"><KV k="Purpose">{sel.purpose}</KV></div></dl>}
     </Drawer>
@@ -65,19 +67,21 @@ function TeamAdvances() {
 function TeamClaims() {
   const qc = useQueryClient(); const toast = useToast()
   const [status, setStatus] = useState('PENDING_SUPERVISOR')
+  const [project, setProject] = useState('')
   const [sel, setSel] = useState<string | null>(null); const [dlg, setDlg] = useState(false); const [appr, setAppr] = useState<Record<string, string>>({})
-  const q = useQuery({ queryKey: ['fin', 'claims', 'team', status], queryFn: () => financeApi.claims('team', status || undefined) })
+  const q = useQuery({ queryKey: ['fin', 'claims', 'team', status, project], queryFn: () => financeApi.claims('team', status || undefined, project || undefined) })
   const one = useQuery({ queryKey: ['fin', 'claim', 'team', sel], queryFn: () => financeApi.claim('team', sel!), enabled: !!sel })
   const c = one.data
   const review = useMutation({ mutationFn: (v: { approve: boolean; notes: string }) => financeApi.reviewClaim(sel!, { approve: v.approve, notes: v.notes,
     lines: v.approve ? (c?.lines ?? []).map((l) => ({ id: l.id, approved_paise: appr[l.id] !== undefined && appr[l.id] !== '' ? rupeesToPaise(appr[l.id]!) : l.claimed_paise })) : undefined }),
     onSuccess: () => { toast.success('Saved'); setDlg(false); setSel(null); void qc.invalidateQueries({ queryKey: ['fin'] }) }, onError: toast.error })
   const cols: ColumnDef<Claim, any>[] = [
-    { accessorKey: 'claim_no', header: 'Claim #' }, { accessorKey: 'employee_name', header: 'Employee', meta: { filter: 'text' } }, { accessorKey: 'title', header: 'Title' },
+    { accessorKey: 'claim_no', header: 'Claim #' }, { accessorKey: 'employee_name', header: 'Employee', meta: { filter: 'text' } },
+    { accessorKey: 'project_code', header: 'Project', cell: (x) => x.getValue<string | undefined>() ?? '—', meta: { exportValue: (r: Claim) => r.project_code ?? '' } }, { accessorKey: 'title', header: 'Title' },
     { accessorKey: 'total_claimed_paise', header: 'Claimed', cell: (x) => fmtPaise(x.getValue<number>()) }, { accessorKey: 'status', header: 'Status', cell: (x) => <StatusBadge status={x.getValue<string>()} /> },
   ]
   return (<>
-    <DataTable<Claim> columns={cols} data={q.data?.items ?? []} loading={q.isLoading} getRowId={(r) => r.id} emptyTitle="No team expense claims" toolbar={statusFilter(status, setStatus)} rowActions={(r) => <ViewButton name={r.title} onClick={() => { setSel(r.id); setAppr({}) }} />} />
+    <DataTable<Claim> columns={cols} data={q.data?.items ?? []} loading={q.isLoading} getRowId={(r) => r.id} emptyTitle="No team expense claims" toolbar={<>{statusFilter(status, setStatus)}<ProjectFilter value={project} onChange={setProject} /></>} rowActions={(r) => <ViewButton name={r.title} onClick={() => { setSel(r.id); setAppr({}) }} />} />
     <Drawer open={!!sel} onClose={() => setSel(null)} title={c ? `Claim #${c.claim_no} · ${c.title}` : 'Claim'} subtitle={c?.employee_name} width="w-[min(100vw,680px)]" footer={c?.status === 'PENDING_SUPERVISOR' && <Button onClick={() => setDlg(true)}>Review</Button>}>
       {c && <div className="space-y-4"><dl className="grid grid-cols-2 gap-3"><KV k="Status"><StatusBadge status={c.status} /></KV><KV k="Program advance">{c.program_name}</KV><KV k="Claimed">{fmtPaise(c.total_claimed_paise)}</KV></dl><ClaimLines claim={c} scope="team" /></div>}
     </Drawer>

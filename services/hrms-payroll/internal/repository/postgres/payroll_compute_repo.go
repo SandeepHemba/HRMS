@@ -18,17 +18,18 @@ func (t *payrollTx) Employees(ctx context.Context, start, end time.Time) ([]payr
 	rows, err := t.tx.Query(ctx, `SELECT e.id, e.emp_code, trim(e.first_name || ' ' || e.last_name), COALESCE(e.gender::text,''), e.location_id, COALESCE(p.state_code::text,''),
 			e.doj, e.exit_date, COALESCE(dg.name,''), COALESCE(dp.name,''), COALESCE(e.email::text,''),
 			COALESCE(p.pan,''), COALESCE(p.uan,''), COALESCE(p.esic_no,''), COALESCE(p.bank_name,''), COALESCE(p.bank_account_last4,''), COALESCE(p.ifsc,''),
-			COALESCE(sh.weekly_off, '{0}'::smallint[]), COALESCE(sh.full_day_min, 480)
+			COALESCE(sh.weekly_off, '{0}'::smallint[]), COALESCE(sh.full_day_min, 480), e.project_id, COALESCE(pr.code,'')
 		FROM employees e
 		LEFT JOIN employee_payroll_profiles p ON p.employee_id = e.id
 		LEFT JOIN designations dg ON dg.id = e.designation_id
 		LEFT JOIN departments dp ON dp.id = e.department_id
 		LEFT JOIN shifts sh ON sh.id = e.shift_id
+		LEFT JOIN projects pr ON pr.id = e.project_id
 		WHERE e.company_id=$1 AND e.doj <= $3 AND (e.exit_date IS NULL OR e.exit_date >= $2)
 		ORDER BY e.emp_code`, t.cid, start, end)
 	return collect(rows, err, func(r pgx.Row) (e payroll.EmpRow, err error) {
 		err = r.Scan(&e.ID, &e.Code, &e.Name, &e.Gender, &e.LocationID, &e.State, &e.DOJ, &e.ExitDate, &e.Designation, &e.Department, &e.Email,
-			&e.PAN, &e.UAN, &e.ESIC, &e.BankName, &e.Last4, &e.IFSC, &e.WeeklyOff, &e.FullDayMin)
+			&e.PAN, &e.UAN, &e.ESIC, &e.BankName, &e.Last4, &e.IFSC, &e.WeeklyOff, &e.FullDayMin, &e.ProjectID, &e.ProjectCode)
 		return
 	})
 }

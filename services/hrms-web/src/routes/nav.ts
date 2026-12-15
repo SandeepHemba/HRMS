@@ -1,5 +1,5 @@
 import {
-  Building2, CalendarCheck, CalendarDays, CalendarRange, ClipboardCheck, ClipboardList, Clock, FileCheck2, Fingerprint, LayoutDashboard,
+  FolderKanban, Building2, CalendarCheck, CalendarDays, CalendarRange, ClipboardCheck, ClipboardList, Clock, FileCheck2, Fingerprint, LayoutDashboard,
   MapPin, Network, House, Settings2, ShieldCheck, Timer, UserCog, UserRound, Users, Briefcase, Banknote, Calculator, Boxes, Shirt, Package, Receipt, Repeat, BarChart3, ReceiptText, Wallet, HandCoins, Plane, FileUp, FileSpreadsheet, History, Target, HeartPulse, Megaphone, LifeBuoy, FolderOpen, DoorOpen, type LucideIcon,
 } from 'lucide-react'
 import type { Role } from '@/lib/api/types'
@@ -34,6 +34,7 @@ const NAV: Record<Role, NavItem[]> = {
         { label: 'Department', to: '/admin/masters/departments', icon: Building2 },
         { label: 'Designation', to: '/admin/masters/designations', icon: Briefcase },
         { label: 'Work Location', to: '/admin/masters/locations', icon: MapPin },
+        { label: 'Project', to: '/admin/masters/projects', icon: FolderKanban },
         { label: 'Shift', to: '/admin/masters/shifts', icon: Clock },
         { label: 'Holiday', to: '/admin/masters/holidays', icon: CalendarRange },
         { label: 'Attendance Policy', to: '/admin/masters/attendance-policy', icon: Settings2 },

@@ -24,7 +24,7 @@ type parsed struct {
 
 func (p *parsed) fields() Fields {
 	return Fields{FirstName: p.in.FirstName, LastName: p.in.LastName, Gender: p.gender, DOB: p.dob, Email: p.email, Mobile: p.mobile,
-		DepartmentID: p.in.DepartmentID, LocationID: p.in.LocationID, ShiftID: p.in.ShiftID, SupervisorID: p.in.SupervisorID,
+		DepartmentID: p.in.DepartmentID, LocationID: p.in.LocationID, ProjectID: p.in.ProjectID, ShiftID: p.in.ShiftID, SupervisorID: p.in.SupervisorID,
 		DesignationID: p.in.DesignationID}
 }
 
@@ -113,6 +113,15 @@ func checkRefs(ctx context.Context, tx Tx, p *parsed, self *uuid.UUID) error {
 			v["location_id"] = "unknown or inactive location"
 		}
 	}
+	if p.in.ProjectID != nil {
+		pr, err := tx.Project(ctx, *p.in.ProjectID)
+		switch {
+		case err != nil:
+			v["project_id"] = "unknown project"
+		case pr.Status == "COMPLETED" && !sameProject(ctx, tx, self, *p.in.ProjectID):
+			v["project_id"] = "the project is completed and takes no new employees"
+		}
+	}
 	if p.in.ShiftID != nil {
 		if s, err := tx.Shift(ctx, *p.in.ShiftID); err != nil || !s.Active {
 			v["shift_id"] = "unknown or inactive shift"
@@ -147,4 +156,13 @@ func checkRefs(ctx context.Context, tx Tx, p *parsed, self *uuid.UUID) error {
 		return domerr.Validation(v)
 	}
 	return nil
+}
+
+// sameProject reports whether the employee already belongs to the project (a completed project keeps its people).
+func sameProject(ctx context.Context, tx Tx, self *uuid.UUID, project uuid.UUID) bool {
+	if self == nil {
+		return false
+	}
+	cur, err := tx.View(ctx, *self)
+	return err == nil && cur.ProjectID != nil && *cur.ProjectID == project
 }

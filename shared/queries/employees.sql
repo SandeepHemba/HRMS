@@ -9,15 +9,16 @@ RETURNING next_val;
 -- name: CreateEmployee :one
 INSERT INTO employees (
     company_id, user_id, emp_code, first_name, last_name, gender, dob, email, mobile,
-    department_id, designation_id, location_id, shift_id, supervisor_id, doj, created_by
+    department_id, designation_id, location_id, project_id, shift_id, supervisor_id, doj, created_by
 ) VALUES (
     @company_id, @user_id, @emp_code, @first_name, @last_name, sqlc.narg(gender), sqlc.narg(dob), sqlc.narg(email)::citext, sqlc.narg(mobile),
-    sqlc.narg(department_id), @designation_id, sqlc.narg(location_id), sqlc.narg(shift_id), sqlc.narg(supervisor_id), @doj, sqlc.narg(created_by)
+    sqlc.narg(department_id), @designation_id, sqlc.narg(location_id), sqlc.narg(project_id), sqlc.narg(shift_id), sqlc.narg(supervisor_id), @doj, sqlc.narg(created_by)
 ) RETURNING *;
 
 -- name: GetEmployeeRow :one
 SELECT e.*, u.role AS user_role, u.status AS user_status,
        d.name AS department_name, g.name AS designation_name, l.name AS location_name, s.name AS shift_name,
+       pr.code AS project_code, pr.name AS project_name,
        sup.emp_code AS supervisor_code, COALESCE(trim(sup.first_name || ' ' || sup.last_name), '')::text AS supervisor_name
 FROM employees e
 JOIN users u ON u.id = e.user_id
@@ -25,6 +26,7 @@ LEFT JOIN departments  d   ON d.id = e.department_id
 LEFT JOIN designations g   ON g.id = e.designation_id
 LEFT JOIN locations    l   ON l.id = e.location_id
 LEFT JOIN shifts       s   ON s.id = e.shift_id
+LEFT JOIN projects     pr  ON pr.id = e.project_id
 LEFT JOIN employees    sup ON sup.id = e.supervisor_id
 WHERE e.id = $1;
 
@@ -37,6 +39,7 @@ SELECT * FROM employees WHERE id = $1 FOR UPDATE;
 -- name: ListEmployeeRows :many
 SELECT e.*, u.role AS user_role, u.status AS user_status,
        d.name AS department_name, g.name AS designation_name, l.name AS location_name, s.name AS shift_name,
+       pr.code AS project_code, pr.name AS project_name,
        sup.emp_code AS supervisor_code, COALESCE(trim(sup.first_name || ' ' || sup.last_name), '')::text AS supervisor_name,
        count(*) OVER()::bigint AS total
 FROM employees e
@@ -45,9 +48,11 @@ LEFT JOIN departments  d   ON d.id = e.department_id
 LEFT JOIN designations g   ON g.id = e.designation_id
 LEFT JOIN locations    l   ON l.id = e.location_id
 LEFT JOIN shifts       s   ON s.id = e.shift_id
+LEFT JOIN projects     pr  ON pr.id = e.project_id
 LEFT JOIN employees    sup ON sup.id = e.supervisor_id
 WHERE (sqlc.narg(status)::employee_status IS NULL OR e.status = sqlc.narg(status))
   AND (sqlc.narg(department_id)::uuid IS NULL OR e.department_id = sqlc.narg(department_id))
+  AND (sqlc.narg(project_id)::uuid IS NULL OR e.project_id = sqlc.narg(project_id))
   AND (sqlc.narg(supervisor_id)::uuid IS NULL OR e.supervisor_id = sqlc.narg(supervisor_id))
   AND (sqlc.narg(scope_supervisor)::uuid IS NULL OR e.supervisor_id = sqlc.narg(scope_supervisor))
   AND (sqlc.narg(q)::text IS NULL
@@ -61,7 +66,7 @@ UPDATE employees SET
     first_name = @first_name, last_name = @last_name, gender = sqlc.narg(gender), dob = sqlc.narg(dob),
     email = sqlc.narg(email)::citext, mobile = sqlc.narg(mobile),
     department_id = sqlc.narg(department_id), designation_id = @designation_id,
-    location_id = sqlc.narg(location_id), shift_id = sqlc.narg(shift_id), supervisor_id = sqlc.narg(supervisor_id)
+    location_id = sqlc.narg(location_id), project_id = sqlc.narg(project_id), shift_id = sqlc.narg(shift_id), supervisor_id = sqlc.narg(supervisor_id)
 WHERE id = @id RETURNING *;
 
 -- name: SetEmployeeExit :one

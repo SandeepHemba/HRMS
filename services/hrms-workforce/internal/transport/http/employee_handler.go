@@ -53,6 +53,10 @@ func (h *Handlers) list(c *gin.Context) {
 	if !ok {
 		return
 	}
+	proj, ok := optUUID(c, "project_id")
+	if !ok {
+		return
+	}
 	sup, ok := optUUID(c, "supervisor_id")
 	if !ok {
 		return
@@ -63,7 +67,7 @@ func (h *Handlers) list(c *gin.Context) {
 		return
 	}
 	out, err := h.Employee.List(c.Request.Context(), actorOf(c), employee.ListParams{
-		Status: c.Query("status"), DepartmentID: dep, SupervisorID: sup, Q: c.Query("q"), Page: page, Size: size})
+		Status: c.Query("status"), DepartmentID: dep, ProjectID: proj, SupervisorID: sup, Q: c.Query("q"), Page: page, Size: size})
 	if err != nil {
 		httpx.Fail(c, err)
 		return

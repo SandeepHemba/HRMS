@@ -74,7 +74,7 @@ export function ProfilePage({ self, base = '/admin/employees' }: { self?: boolea
               <Row k="Employee ID" v={e.emp_code} /><Row k="Name" v={fullName(e)} /><Row k="Role" v={e.role.replace('_', ' ').toLowerCase()} />
               <Row k="Email" v={e.email} /><Row k="Mobile" v={e.mobile} /><Row k="Gender" v={e.gender?.toLowerCase()} />
               <Row k="Date of birth" v={e.dob && fmtDate(e.dob)} /><Row k="Date of joining" v={fmtDate(e.doj)} /><Row k="Department" v={e.department} />
-              <Row k="Designation" v={e.designation} /><Row k="Location" v={e.location} /><Row k="Shift" v={e.shift} />
+              <Row k="Designation" v={e.designation} /><Row k="Location" v={e.location} /><Row k="Project" v={e.project_code ? `${e.project_code} · ${e.project}` : undefined} /><Row k="Shift" v={e.shift} />
               <Row k="Reports to" v={e.supervisor_name && `${e.supervisor_name} (${e.supervisor_code})`} />
               {e.exit_date && <Row k="Exit date" v={fmtDate(e.exit_date)} />}{e.exit_reason && <Row k="Exit reason" v={e.exit_reason} />}
             </dl>

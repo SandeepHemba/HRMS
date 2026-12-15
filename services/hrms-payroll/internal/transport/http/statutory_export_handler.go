@@ -4,6 +4,7 @@ import (
 	"net/http"
 
 	"github.com/gin-gonic/gin"
+	"github.com/google/uuid"
 
 	"github.com/SandeepHemba/HRMS/services/hrms-payroll/internal/domain/payroll"
 	"github.com/SandeepHemba/HRMS/shared/domerr"
@@ -32,7 +33,16 @@ func (h *Handlers) runExport(c *gin.Context) {
 		httpx.Fail(c, domerr.BadRequest("format must be csv or xlsx (txt for epf-ecr)"))
 		return
 	}
-	tables, base, err := h.Payroll.BuildExport(c.Request.Context(), actorOf(c), id, c.Param("type"), format)
+	var project *uuid.UUID
+	if s := c.Query("project_id"); s != "" {
+		p, err := uuid.Parse(s)
+		if err != nil {
+			httpx.Fail(c, domerr.Validation(map[string]string{"project_id": "must be a UUID"}))
+			return
+		}
+		project = &p
+	}
+	tables, base, err := h.Payroll.BuildExportFor(c.Request.Context(), actorOf(c), id, c.Param("type"), format, project)
 	if err != nil {
 		httpx.Fail(c, err)
 		return

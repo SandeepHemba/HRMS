@@ -248,3 +248,32 @@ func TestBulkImportRejectsBadFiles(t *testing.T) {
 		t.Error("company required")
 	}
 }
+
+func TestBulkProjectCode(t *testing.T) {
+	refs := NewBulkRefs()
+	desg, proj := uuid.New(), uuid.New()
+	refs.Desg["OPR"] = desg
+	refs.Proj["ALPHA"] = proj
+	hdr := map[string]int{}
+	for i, c := range BulkColumns {
+		hdr[c] = i
+	}
+	row := func(email, project string) []string {
+		r := make([]string, len(BulkColumns))
+		r[hdr["first_name"]], r[hdr["email"]], r[hdr["designation_code"]], r[hdr["doj"]], r[hdr["project_code"]] = "A", email, "OPR", time.Now().Format(dateLayout), project
+		return r
+	}
+	res, in := validateRows(hdr, [][]string{row("a@example.com", "alpha"), row("b@example.com", ""), row("c@example.com", "NOPE")}, refs, "preview")
+	if res.Valid != 2 || res.Invalid != 1 {
+		t.Fatalf("%+v", res)
+	}
+	if in[0] == nil || in[0].ProjectID == nil || *in[0].ProjectID != proj {
+		t.Fatalf("project not resolved from its code: %+v", in[0])
+	}
+	if in[1] == nil || in[1].ProjectID != nil {
+		t.Fatalf("a blank project must stay unassigned: %+v", in[1])
+	}
+	if !strings.HasPrefix(res.Rows[2].Errors["project_code"], "unknown") {
+		t.Fatalf("unknown project code accepted: %+v", res.Rows[2])
+	}
+}
