@@ -345,6 +345,63 @@ func (q *Queries) GetEmployeeRow(ctx context.Context, id uuid.UUID) (GetEmployee
 	return i, err
 }
 
+const insertEmployeeMovement = `-- name: InsertEmployeeMovement :one
+INSERT INTO employee_transfers_promotions (
+    company_id, employee_id, type, effective_date,
+    old_department_id, new_department_id, old_designation_id, new_designation_id, old_location_id, new_location_id,
+    old_project_id, new_project_id, old_supervisor_id, new_supervisor_id, remarks, source, approved_by
+) VALUES (
+    $1, $2, $3, $4,
+    $5, $6, $7, $8, $9, $10,
+    $11, $12, $13, $14, $15, $16, $17
+) RETURNING id
+`
+
+type InsertEmployeeMovementParams struct {
+	CompanyID        uuid.UUID
+	EmployeeID       uuid.UUID
+	Type             string
+	EffectiveDate    time.Time
+	OldDepartmentID  *uuid.UUID
+	NewDepartmentID  *uuid.UUID
+	OldDesignationID *uuid.UUID
+	NewDesignationID *uuid.UUID
+	OldLocationID    *uuid.UUID
+	NewLocationID    *uuid.UUID
+	OldProjectID     *uuid.UUID
+	NewProjectID     *uuid.UUID
+	OldSupervisorID  *uuid.UUID
+	NewSupervisorID  *uuid.UUID
+	Remarks          string
+	Source           string
+	ApprovedBy       *uuid.UUID
+}
+
+func (q *Queries) InsertEmployeeMovement(ctx context.Context, arg InsertEmployeeMovementParams) (uuid.UUID, error) {
+	row := q.db.QueryRow(ctx, insertEmployeeMovement,
+		arg.CompanyID,
+		arg.EmployeeID,
+		arg.Type,
+		arg.EffectiveDate,
+		arg.OldDepartmentID,
+		arg.NewDepartmentID,
+		arg.OldDesignationID,
+		arg.NewDesignationID,
+		arg.OldLocationID,
+		arg.NewLocationID,
+		arg.OldProjectID,
+		arg.NewProjectID,
+		arg.OldSupervisorID,
+		arg.NewSupervisorID,
+		arg.Remarks,
+		arg.Source,
+		arg.ApprovedBy,
+	)
+	var id uuid.UUID
+	err := row.Scan(&id)
+	return id, err
+}
+
 const listCompanyAdminEmails = `-- name: ListCompanyAdminEmails :many
 SELECT email::text AS email FROM users
 WHERE company_id = $1 AND role = 'COMPANY_ADMIN' AND status = 'ACTIVE' AND email IS NOT NULL
@@ -363,6 +420,104 @@ func (q *Queries) ListCompanyAdminEmails(ctx context.Context, companyID *uuid.UU
 			return nil, err
 		}
 		items = append(items, email)
+	}
+	if err := rows.Err(); err != nil {
+		return nil, err
+	}
+	return items, nil
+}
+
+const listEmployeeMovements = `-- name: ListEmployeeMovements :many
+SELECT m.id, m.type, m.effective_date, m.remarks, m.source, m.created_at,
+       m.old_department_id, m.new_department_id, m.old_designation_id, m.new_designation_id, m.old_location_id, m.new_location_id,
+       m.old_project_id, m.new_project_id, m.old_supervisor_id, m.new_supervisor_id,
+       od.name AS old_department, nd.name AS new_department, og.name AS old_designation, ng.name AS new_designation,
+       ol.name AS old_location, nl.name AS new_location, op.code AS old_project, np.code AS new_project,
+       COALESCE(trim(os.first_name || ' ' || os.last_name), '')::text AS old_supervisor,
+       COALESCE(trim(ns.first_name || ' ' || ns.last_name), '')::text AS new_supervisor,
+       COALESCE(au.full_name, '')::text AS approved_by_name
+FROM employee_transfers_promotions m
+LEFT JOIN departments  od ON od.id = m.old_department_id  LEFT JOIN departments  nd ON nd.id = m.new_department_id
+LEFT JOIN designations og ON og.id = m.old_designation_id LEFT JOIN designations ng ON ng.id = m.new_designation_id
+LEFT JOIN locations    ol ON ol.id = m.old_location_id    LEFT JOIN locations    nl ON nl.id = m.new_location_id
+LEFT JOIN projects     op ON op.id = m.old_project_id     LEFT JOIN projects     np ON np.id = m.new_project_id
+LEFT JOIN employees    os ON os.id = m.old_supervisor_id  LEFT JOIN employees    ns ON ns.id = m.new_supervisor_id
+LEFT JOIN users        au ON au.id = m.approved_by
+WHERE m.employee_id = $1
+ORDER BY m.effective_date DESC, m.created_at DESC
+`
+
+type ListEmployeeMovementsRow struct {
+	ID               uuid.UUID
+	Type             string
+	EffectiveDate    time.Time
+	Remarks          string
+	Source           string
+	CreatedAt        time.Time
+	OldDepartmentID  *uuid.UUID
+	NewDepartmentID  *uuid.UUID
+	OldDesignationID *uuid.UUID
+	NewDesignationID *uuid.UUID
+	OldLocationID    *uuid.UUID
+	NewLocationID    *uuid.UUID
+	OldProjectID     *uuid.UUID
+	NewProjectID     *uuid.UUID
+	OldSupervisorID  *uuid.UUID
+	NewSupervisorID  *uuid.UUID
+	OldDepartment    *string
+	NewDepartment    *string
+	OldDesignation   *string
+	NewDesignation   *string
+	OldLocation      *string
+	NewLocation      *string
+	OldProject       *string
+	NewProject       *string
+	OldSupervisor    string
+	NewSupervisor    string
+	ApprovedByName   string
+}
+
+func (q *Queries) ListEmployeeMovements(ctx context.Context, employeeID uuid.UUID) ([]ListEmployeeMovementsRow, error) {
+	rows, err := q.db.Query(ctx, listEmployeeMovements, employeeID)
+	if err != nil {
+		return nil, err
+	}
+	defer rows.Close()
+	items := []ListEmployeeMovementsRow{}
+	for rows.Next() {
+		var i ListEmployeeMovementsRow
+		if err := rows.Scan(
+			&i.ID,
+			&i.Type,
+			&i.EffectiveDate,
+			&i.Remarks,
+			&i.Source,
+			&i.CreatedAt,
+			&i.OldDepartmentID,
+			&i.NewDepartmentID,
+			&i.OldDesignationID,
+			&i.NewDesignationID,
+			&i.OldLocationID,
+			&i.NewLocationID,
+			&i.OldProjectID,
+			&i.NewProjectID,
+			&i.OldSupervisorID,
+			&i.NewSupervisorID,
+			&i.OldDepartment,
+			&i.NewDepartment,
+			&i.OldDesignation,
+			&i.NewDesignation,
+			&i.OldLocation,
+			&i.NewLocation,
+			&i.OldProject,
+			&i.NewProject,
+			&i.OldSupervisor,
+			&i.NewSupervisor,
+			&i.ApprovedByName,
+		); err != nil {
+			return nil, err
+		}
+		items = append(items, i)
 	}
 	if err := rows.Err(); err != nil {
 		return nil, err
@@ -646,4 +801,31 @@ func (q *Queries) UpdateEmployee(ctx context.Context, arg UpdateEmployeeParams) 
 		&i.ProjectID,
 	)
 	return i, err
+}
+
+const updateEmployeePlacement = `-- name: UpdateEmployeePlacement :exec
+UPDATE employees SET department_id = $1, designation_id = $2, location_id = $3,
+    project_id = $4, supervisor_id = $5
+WHERE id = $6
+`
+
+type UpdateEmployeePlacementParams struct {
+	DepartmentID  *uuid.UUID
+	DesignationID uuid.UUID
+	LocationID    *uuid.UUID
+	ProjectID     *uuid.UUID
+	SupervisorID  *uuid.UUID
+	ID            uuid.UUID
+}
+
+func (q *Queries) UpdateEmployeePlacement(ctx context.Context, arg UpdateEmployeePlacementParams) error {
+	_, err := q.db.Exec(ctx, updateEmployeePlacement,
+		arg.DepartmentID,
+		arg.DesignationID,
+		arg.LocationID,
+		arg.ProjectID,
+		arg.SupervisorID,
+		arg.ID,
+	)
+	return err
 }

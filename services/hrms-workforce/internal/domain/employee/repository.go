@@ -34,6 +34,10 @@ type Tx interface {
 	// Employee writes.
 	Create(ctx context.Context, n NewEmployee) (View, error)
 	Update(ctx context.Context, id uuid.UUID, f Fields) error
+	// SetPlacement changes only department, designation, location, project and supervisor.
+	SetPlacement(ctx context.Context, id uuid.UUID, p Placement) error
+	InsertMovement(ctx context.Context, m NewMovement) error
+	Movements(ctx context.Context, employeeID uuid.UUID) ([]Movement, error)
 	// HasServiceRecords reports whether attendance, leave, salary or loan records exist for the employee.
 	HasServiceRecords(ctx context.Context, id uuid.UUID) (bool, error)
 	SetJoiningDate(ctx context.Context, id uuid.UUID, doj time.Time) error

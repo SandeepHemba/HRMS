@@ -1052,6 +1052,28 @@ type EmployeeIDSequence struct {
 	NextVal   int64
 }
 
+type EmployeeTransfersPromotion struct {
+	ID               uuid.UUID
+	CompanyID        uuid.UUID
+	EmployeeID       uuid.UUID
+	Type             string
+	EffectiveDate    time.Time
+	OldDepartmentID  *uuid.UUID
+	NewDepartmentID  *uuid.UUID
+	OldDesignationID *uuid.UUID
+	NewDesignationID *uuid.UUID
+	OldLocationID    *uuid.UUID
+	NewLocationID    *uuid.UUID
+	OldProjectID     *uuid.UUID
+	NewProjectID     *uuid.UUID
+	OldSupervisorID  *uuid.UUID
+	NewSupervisorID  *uuid.UUID
+	Remarks          string
+	Source           string
+	ApprovedBy       *uuid.UUID
+	CreatedAt        time.Time
+}
+
 type Holiday struct {
 	ID          uuid.UUID
 	CompanyID   uuid.UUID

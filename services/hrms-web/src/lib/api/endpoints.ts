@@ -47,6 +47,8 @@ export const employeeApi = {
   setStatus: (id: string, b: { status: T.EmployeeStatus; exit_date?: string; reason?: string }) =>
     http.post<T.Employee>(`/employees/${id}/status`, b),
   resetPassword: (id: string) => http.post<T.EmployeeCreated>(`/employees/${id}/reset-password`, {}),
+  movements: (id: string | 'me') => http.get<T.Items<T.Movement>>(`/employees/${id}/transfers`),
+  recordMovement: (id: string, b: T.MovementInput) => http.post<T.Employee>(`/employees/${id}/transfers`, b),
 }
 
 export const attendanceApi = {

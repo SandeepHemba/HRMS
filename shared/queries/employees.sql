@@ -90,3 +90,38 @@ WHERE e.id = $1;
 -- name: ListCompanyAdminEmails :many
 SELECT email::text AS email FROM users
 WHERE company_id = $1 AND role = 'COMPANY_ADMIN' AND status = 'ACTIVE' AND email IS NOT NULL;
+
+-- name: InsertEmployeeMovement :one
+INSERT INTO employee_transfers_promotions (
+    company_id, employee_id, type, effective_date,
+    old_department_id, new_department_id, old_designation_id, new_designation_id, old_location_id, new_location_id,
+    old_project_id, new_project_id, old_supervisor_id, new_supervisor_id, remarks, source, approved_by
+) VALUES (
+    @company_id, @employee_id, @type, @effective_date,
+    sqlc.narg(old_department_id), sqlc.narg(new_department_id), sqlc.narg(old_designation_id), sqlc.narg(new_designation_id), sqlc.narg(old_location_id), sqlc.narg(new_location_id),
+    sqlc.narg(old_project_id), sqlc.narg(new_project_id), sqlc.narg(old_supervisor_id), sqlc.narg(new_supervisor_id), @remarks, @source, sqlc.narg(approved_by)
+) RETURNING id;
+
+-- name: ListEmployeeMovements :many
+SELECT m.id, m.type, m.effective_date, m.remarks, m.source, m.created_at,
+       m.old_department_id, m.new_department_id, m.old_designation_id, m.new_designation_id, m.old_location_id, m.new_location_id,
+       m.old_project_id, m.new_project_id, m.old_supervisor_id, m.new_supervisor_id,
+       od.name AS old_department, nd.name AS new_department, og.name AS old_designation, ng.name AS new_designation,
+       ol.name AS old_location, nl.name AS new_location, op.code AS old_project, np.code AS new_project,
+       COALESCE(trim(os.first_name || ' ' || os.last_name), '')::text AS old_supervisor,
+       COALESCE(trim(ns.first_name || ' ' || ns.last_name), '')::text AS new_supervisor,
+       COALESCE(au.full_name, '')::text AS approved_by_name
+FROM employee_transfers_promotions m
+LEFT JOIN departments  od ON od.id = m.old_department_id  LEFT JOIN departments  nd ON nd.id = m.new_department_id
+LEFT JOIN designations og ON og.id = m.old_designation_id LEFT JOIN designations ng ON ng.id = m.new_designation_id
+LEFT JOIN locations    ol ON ol.id = m.old_location_id    LEFT JOIN locations    nl ON nl.id = m.new_location_id
+LEFT JOIN projects     op ON op.id = m.old_project_id     LEFT JOIN projects     np ON np.id = m.new_project_id
+LEFT JOIN employees    os ON os.id = m.old_supervisor_id  LEFT JOIN employees    ns ON ns.id = m.new_supervisor_id
+LEFT JOIN users        au ON au.id = m.approved_by
+WHERE m.employee_id = @employee_id
+ORDER BY m.effective_date DESC, m.created_at DESC;
+
+-- name: UpdateEmployeePlacement :exec
+UPDATE employees SET department_id = sqlc.narg(department_id), designation_id = @designation_id, location_id = sqlc.narg(location_id),
+    project_id = sqlc.narg(project_id), supervisor_id = sqlc.narg(supervisor_id)
+WHERE id = @id;

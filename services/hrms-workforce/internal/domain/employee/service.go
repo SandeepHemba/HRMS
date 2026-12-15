@@ -18,6 +18,8 @@ type Service struct {
 	// NewPassword and Hash default to TemporaryPassword and HashPassword; tests replace them.
 	NewPassword func() (string, error)
 	Hash        func(string) (string, error)
+	// Now is the clock; tests replace it.
+	Now func() time.Time
 }
 
 func (s *Service) newPassword() (string, error) {
@@ -281,8 +283,15 @@ func (s *Service) Update(ctx context.Context, a domain.Actor, id uuid.UUID, in I
 			return err
 		}
 		out = after
-		return tx.Audit(ctx, domain.AuditEntry{CompanyID: &cur.CompanyID, Action: "EMPLOYEE_UPDATED", EntityType: "employee", EntityID: id.String(),
-			Previous: before, New: out})
+		if err := tx.Audit(ctx, domain.AuditEntry{CompanyID: &cur.CompanyID, Action: "EMPLOYEE_UPDATED", EntityType: "employee", EntityID: id.String(),
+			Previous: before, New: out}); err != nil {
+			return err
+		}
+		// A changed department, designation, location or project is a movement: keep it in the history.
+		if typ, moved := classify(placementOf(before), placementOf(after), true); moved {
+			return s.recordMovement(ctx, tx, a, before, after, typ, SourceProfileUpdate, "", s.today())
+		}
+		return nil
 	})
 	if err != nil {
 		return nil, err

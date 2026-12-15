@@ -72,6 +72,16 @@ export interface Employee {
   supervisor_id?: string; supervisor_code?: string; supervisor_name?: string
   doj: string; doj_locked?: boolean; status: EmployeeStatus; exit_date?: string; exit_reason?: string; account_status: string; created_at: string
 }
+export type MovementType = 'TRANSFER' | 'PROMOTION' | 'TRANSFER_AND_PROMOTION'
+export interface MovementChange { from: string | null; to: string | null }
+export interface Movement {
+  id: string; type: MovementType; effective_date: string; remarks: string; source: 'ACTION' | 'PROFILE_UPDATE'; approved_by: string; created_at: string
+  department?: MovementChange; designation?: MovementChange; location?: MovementChange; project?: MovementChange; supervisor?: MovementChange
+}
+export interface MovementInput {
+  effective_date: string; remarks: string
+  department_id?: string; designation_id?: string; location_id?: string; project_id?: string; supervisor_id?: string
+}
 export interface EmployeeCreated extends Employee { temporary_password: string }
 export interface EmployeePage { items: Employee[]; total: number; page: number; page_size: number }
 export interface EmployeeInput {

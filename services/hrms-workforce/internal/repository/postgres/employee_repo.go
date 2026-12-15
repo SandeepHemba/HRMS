@@ -358,3 +358,51 @@ func (t *employeeTx) SetJoiningDate(ctx context.Context, id uuid.UUID, doj time.
 	_, err := t.tx.Exec(ctx, `UPDATE employees SET doj=$2 WHERE id=$1`, id, doj)
 	return err
 }
+
+// ---- transfer and promotion history ---------------------------------------------
+
+func (t *employeeTx) SetPlacement(ctx context.Context, id uuid.UUID, p employee.Placement) error {
+	return t.q.UpdateEmployeePlacement(ctx, db.UpdateEmployeePlacementParams{ID: id, DepartmentID: p.DepartmentID, DesignationID: p.DesignationID,
+		LocationID: p.LocationID, ProjectID: p.ProjectID, SupervisorID: p.SupervisorID})
+}
+
+func (t *employeeTx) InsertMovement(ctx context.Context, m employee.NewMovement) error {
+	by := m.ApprovedBy
+	desOld, desNew := m.Old.DesignationID, m.New.DesignationID
+	_, err := t.q.InsertEmployeeMovement(ctx, db.InsertEmployeeMovementParams{CompanyID: m.CompanyID, EmployeeID: m.EmployeeID, Type: m.Type, EffectiveDate: m.EffectiveDate,
+		OldDepartmentID: m.Old.DepartmentID, NewDepartmentID: m.New.DepartmentID, OldDesignationID: &desOld, NewDesignationID: &desNew,
+		OldLocationID: m.Old.LocationID, NewLocationID: m.New.LocationID, OldProjectID: m.Old.ProjectID, NewProjectID: m.New.ProjectID,
+		OldSupervisorID: m.Old.SupervisorID, NewSupervisorID: m.New.SupervisorID, Remarks: m.Remarks, Source: m.Source, ApprovedBy: &by})
+	return err
+}
+
+func (t *employeeTx) Movements(ctx context.Context, employeeID uuid.UUID) ([]employee.Movement, error) {
+	rows, err := t.q.ListEmployeeMovements(ctx, employeeID)
+	if err != nil {
+		return nil, err
+	}
+	str := func(s *string) *string {
+		if s == nil || *s == "" {
+			return nil
+		}
+		return s
+	}
+	change := func(oldID, newID *uuid.UUID, from, to *string) *employee.Change {
+		if (oldID == nil && newID == nil) || (oldID != nil && newID != nil && *oldID == *newID) {
+			return nil
+		}
+		return &employee.Change{From: str(from), To: str(to)}
+	}
+	out := make([]employee.Movement, 0, len(rows))
+	for _, r := range rows {
+		m := employee.Movement{ID: r.ID, Type: r.Type, EffectiveDate: r.EffectiveDate.Format(dateLayout), Remarks: r.Remarks, Source: r.Source, ApprovedBy: r.ApprovedByName, CreatedAt: r.CreatedAt}
+		m.Department = change(r.OldDepartmentID, r.NewDepartmentID, r.OldDepartment, r.NewDepartment)
+		m.Designation = change(r.OldDesignationID, r.NewDesignationID, r.OldDesignation, r.NewDesignation)
+		m.Location = change(r.OldLocationID, r.NewLocationID, r.OldLocation, r.NewLocation)
+		m.Project = change(r.OldProjectID, r.NewProjectID, r.OldProject, r.NewProject)
+		osup, nsup := r.OldSupervisor, r.NewSupervisor
+		m.Supervisor = change(r.OldSupervisorID, r.NewSupervisorID, &osup, &nsup)
+		out = append(out, m)
+	}
+	return out, nil
+}
