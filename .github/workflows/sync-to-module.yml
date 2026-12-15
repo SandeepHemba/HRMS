@@ -21,9 +21,11 @@ jobs:
             "https://x-access-token:${SOURCE_TOKEN}@github.com/${{ github.repository }}.git" \
             source.git
 
-      - name: Push to destination repository
+      - name: Sync branches and tags
         env:
           DEST_TOKEN: ${{ secrets.DEST_REPO_TOKEN }}
         run: |
-          git -C source.git push --mirror \
-            "https://x-access-token:${DEST_TOKEN}@github.com/pdhanush29/HRMS-module.git"
+          git -C source.git push --prune \
+            "https://x-access-token:${DEST_TOKEN}@github.com/pdhanush29/HRMS-module.git" \
+            '+refs/heads/*:refs/heads/*' \
+            '+refs/tags/*:refs/tags/*'
